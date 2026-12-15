@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
+import { hasPermission } from '../auth/permissions';
 import { User } from '../users/entities/user.entity';
 import { AccountingAccount } from './entities/accounting-account.entity';
 import { JournalEntry, JournalEntryType } from './entities/journal-entry.entity';
@@ -190,7 +191,9 @@ export class JournalWorkflowService {
       }
       const founder = await this.founderTransaction(m,id);
       // Preserve existing non-founder admin behavior. Founder journals always require a second actor.
-      if ((founder || actor.role !== 'admin') && (journal.createdById === userId || journal.submittedById === userId)) {
+      const own = journal.createdById === userId || journal.submittedById === userId;
+      if (actor.role === 'accountant' && !hasPermission(actor, own ? 'approveOwnJournals' : 'approveOtherJournals')) throw new ForbiddenException('Journal approval permission required');
+      if ((founder || !hasPermission(actor, 'approveOwnJournals')) && own) {
         throw new ForbiddenException('Cannot approve a journal you created or submitted');
       }
       const lines = await m.find(JournalLine, { where: { journalEntryId: id }, order: { id: 'ASC' } });
@@ -239,7 +242,8 @@ export class JournalWorkflowService {
       throw new BadRequestException('A reversal reason (up to 500 characters) is required');
     }
     return this.db.transaction(async (m) => {
-      await this.actor(m, userId, true);
+      const actor = await this.actor(m, userId, true);
+      if (!hasPermission(actor, 'reverseJournals')) throw new ForbiddenException('Journal reversal permission required');
       const journal = await this.lockedJournal(m, id);
       if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'posted') {
         throw new BadRequestException('Only posted manual journals can be reversed here');
