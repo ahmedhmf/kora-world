@@ -11,6 +11,7 @@ export function permissionForRequest(controller: string, handler: string, method
     case 'ManualJournalsController':
       if (handler === 'approve') return undefined; // service checks ownership
       if (handler === 'reverse') return 'reverseJournals';
+      if (handler === 'remove') return 'deleteJournals';
       return write ? 'approveOwnJournals' : 'financialReports';
     case 'JournalController': return write ? 'payments' : 'financialReports';
     case 'SimpleAccountingController': return 'approveOwnJournals';
