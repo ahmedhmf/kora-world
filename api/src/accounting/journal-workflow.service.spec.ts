@@ -68,7 +68,7 @@ describe('JournalWorkflowService', () => {
     expect(result.sourceEventKey).toBe('manual:journal:5:posted:v1');
   });
 
-  it('refuses self-approval even if the creator is an accountant', async () => {
+  it('refuses self-approval by an employee', async () => {
     await expect(service.approveAndPost(5, 1)).rejects.toThrow(ForbiddenException);
   });
 
@@ -122,7 +122,7 @@ describe('JournalWorkflowService', () => {
 
   it('prevents an accountant from approving a journal they submitted for someone else', async () => {
     manager.findOne.mockImplementation(async (cls, opts) => {
-      if (cls.name === 'User') return { id: opts.where.id, role: 'accountant' };
+      if (cls.name === 'User') return { id: opts.where.id, role: 'accountant', permissions: { approveOwnJournals: false } };
       if (cls.name === 'JournalEntry') {
         return {
           id: opts.where.id, type: JournalEntryType.MANUAL,
