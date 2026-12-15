@@ -500,11 +500,11 @@
             </section>
             <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <h2 class="text-lg font-bold text-white">Product Pricing Agreements</h2>
-              <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. Actual retail pricing requires a retail amount in the weekly sales report.</p>
+              <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. The agreement must cover the reporting week end, including for historical reports. Actual retail pricing requires a retail amount in the weekly sales report. Agreements already referenced by settlements cannot be edited.</p>
               @if (canManageInventory()) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label class="text-sm text-zinc-300">Product
-                    <select [(ngModel)]="pricingProductId" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
+                    <select [disabled]="editingPricingRuleId !== null || financialBusy()" [(ngModel)]="pricingProductId" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
                       <option [ngValue]="0">Select product</option>
                       @for (product of allProducts(); track product.id) { <option [ngValue]="product.id">{{ product.articleNumber }} — {{ product.name }}</option> }
                     </select>
@@ -538,15 +538,17 @@
                     <input type="date" [(ngModel)]="pricingEffectiveTo" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
                   </label>
                 </div>
-                <button type="button" [disabled]="financialBusy()" (click)="addPricingRule()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">Save Pricing Agreement</button>
+                <button type="button" [disabled]="financialBusy()" (click)="addPricingRule()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">{{ editingPricingRuleId === null ? 'Save Pricing Agreement' : 'Update Pricing Agreement' }}</button>
+                @if (editingPricingRuleId !== null) { <button type="button" [disabled]="financialBusy()" (click)="cancelPricingEdit()" class="text-zinc-300 px-3 py-2">Cancel edit</button> }
               }
               @for (rule of pricingRules(); track rule.id) {
                 <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
-                  Product #{{ rule.productId }} · {{ rule.kind }} ·
+                  {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
                   @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
                   @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
                   @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
                   · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
+                  @if (canManageInventory()) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
                 </p>
               } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
             </section>
