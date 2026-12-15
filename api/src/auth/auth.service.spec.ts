@@ -100,6 +100,7 @@ describe('AuthService', () => {
         email: mockUser.email,
         name: mockUser.name,
         role: mockUser.role,
+        permissions: {},
         supplierId: mockUser.supplierId,
       });
 
