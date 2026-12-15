@@ -26,6 +26,9 @@ export class User {
   @Column({ default: 'employee' })
   role: string;
 
+  @Column({ name: 'auto_approve_invoices', type: 'boolean', default: false })
+  autoApproveInvoices: boolean;
+
   @Column({ name: 'supplier_id', type: 'integer', nullable: true })
   supplierId?: number | null;
 
