@@ -1,7 +1,7 @@
 import { ForbiddenException, BadRequestException } from '@nestjs/common';
 
 export function requireAcademyRole(role: string, adminOnly = false): void {
-  if (role !== 'admin' && (adminOnly || role !== 'employee')) {
+  if (role !== 'admin' && (adminOnly || !['employee', 'accountant'].includes(role))) {
     throw new ForbiddenException('Academy access denied');
   }
 }
