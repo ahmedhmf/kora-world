@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { UsersStore } from '../../store/users.store';
 import { SuppliersStore } from '../../store/suppliers.store';
 import { ApiService } from '../../core/services/api.service';
+import { accountantDefaults, permissionDefinitions, restrictedPermissions, Permission } from '../../core/models/permissions';
 import { CreateUserDto } from '../../core/models/user.model';
 
 @Component({
@@ -20,6 +21,13 @@ export class UserFormComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly cdr = inject(ChangeDetectorRef);
 
+  readonly permissionDefinitions = permissionDefinitions;
+  readonly restrictedPermissions = restrictedPermissions;
+  permissionEnabled(key: Permission): boolean { return this.form.permissions?.[key] ?? accountantDefaults[key]; }
+  setPermission(key: Permission, enabled: boolean): void {
+    this.form.permissions = { ...this.form.permissions, [key]: enabled };
+  }
+  resetPermissions(): void { this.form.permissions = {}; }
   readonly isEdit = signal(false);
   private editId = signal<number | null>(null);
 
@@ -43,6 +51,7 @@ export class UserFormComponent implements OnInit {
             name: user.name,
             email: user.email,
             role: user.role,
+            permissions: user.permissions ?? {},
             supplierId: user.supplierId,
             password: '',
           };
@@ -70,6 +79,7 @@ export class UserFormComponent implements OnInit {
       delete dto.password;
     }
 
+    if (dto.role !== 'accountant') delete dto.permissions;
     if (dto.role !== 'supplier') {
       delete dto.supplierId;
     } else if (dto.supplierId) {
