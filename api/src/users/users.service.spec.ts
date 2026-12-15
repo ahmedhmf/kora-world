@@ -83,6 +83,7 @@ describe('UsersService', () => {
           email: true,
           name: true,
           role: true,
+          permissions: true,
           supplierId: true,
           createdAt: true,
           updatedAt: true,
@@ -106,6 +107,7 @@ describe('UsersService', () => {
           email: true,
           name: true,
           role: true,
+          permissions: true,
           supplierId: true,
           createdAt: true,
           updatedAt: true,
@@ -142,6 +144,7 @@ describe('UsersService', () => {
         email: 'test@example.com',
         name: 'Test User',
         role: 'employee',
+        permissions: {},
         supplierId: null,
         password: expect.any(String),
       });
