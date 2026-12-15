@@ -4,7 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { AccountingAccount } from './entities/accounting-account.entity';
 import { JournalEntry } from './entities/journal-entry.entity';
 import { JournalLine } from './entities/journal-line.entity';
@@ -241,8 +241,12 @@ export class AccountingService {
   }
 
   // --- Journal Entries ---
-  async createJournalEntry(dto: CreateJournalEntryDto): Promise<JournalEntry> {
-    const entry = this.entryRepo.create({
+  async createJournalEntry(dto: CreateJournalEntryDto, manager?: EntityManager, approvedById?: number): Promise<JournalEntry> {
+    const entryRepo = manager?.getRepository(JournalEntry) ?? this.entryRepo;
+    const accountRepo = manager?.getRepository(AccountingAccount) ?? this.accountRepo;
+    const lineRepo = manager?.getRepository(JournalLine) ?? this.lineRepo;
+    const entry = entryRepo.create({
+      ...(approvedById === undefined ? {} : { createdById: approvedById, approvedById, postedAt: new Date(), postingStatus: 'posted' as const }),
       date: new Date(dto.date),
       description: dto.description,
       reference: dto.reference,
@@ -258,7 +262,7 @@ export class AccountingService {
     const lines: JournalLine[] = [];
 
     for (const lineDto of dto.lines) {
-      const account = await this.accountRepo.findOne({
+      const account = await accountRepo.findOne({
         where: { id: lineDto.accountId },
       });
       if (!account) {
@@ -283,7 +287,7 @@ export class AccountingService {
       totalDebitEur += debitBase;
       totalCreditEur += creditBase;
 
-      const line = this.lineRepo.create({
+      const line = lineRepo.create({
         accountId: account.id,
         debit,
         credit,
@@ -331,7 +335,7 @@ export class AccountingService {
     }
 
     entry.lines = lines;
-    return this.entryRepo.save(entry);
+    return entryRepo.save(entry);
   }
 
   async findAllJournalEntries(): Promise<JournalEntry[]> {
