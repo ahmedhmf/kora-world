@@ -1,6 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { randomUUID } from 'crypto';
+import { hasPermission } from '../auth/permissions';
 import { User } from '../users/entities/user.entity';
 import { AccountingAccount, AccountType } from './entities/accounting-account.entity';
 import { JournalWorkflowService } from './journal-workflow.service';
@@ -98,7 +99,7 @@ export class SimpleAccountingService {
 
     // Employees/accountants follow approval. Admin can finish the workflow alone.
     const pending = await this.workflow.submit(draft.id, userId);
-    if (user.role !== 'admin') {
+    if (!hasPermission(user, 'approveOwnJournals')) {
       return { journalId: pending.id, status: 'pending_approval' as const };
     }
     const posted = await this.workflow.approveAndPost(draft.id, userId);
