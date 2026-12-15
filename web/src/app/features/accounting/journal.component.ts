@@ -109,14 +109,11 @@ export class JournalComponent implements OnInit {
   canApprove(entry: JournalEntry): boolean {
     return this.isAccountant() && entry.type === 'manual' &&
       entry.postingStatus === 'pending_approval' &&
-      (this.isAdmin() || (
-        entry.createdById != null && entry.createdById !== this.currentUserId() &&
-        entry.submittedById !== this.currentUserId()
-      ));
+      (this.isAdmin() || this.auth.hasPermission(entry.createdById === this.currentUserId() || entry.submittedById === this.currentUserId() ? 'approveOwnJournals' : 'approveOtherJournals'));
   }
 
   canReverse(entry: JournalEntry): boolean {
-    return this.isAccountant() && entry.type === 'manual' &&
+    return this.auth.hasPermission('reverseJournals') && entry.type === 'manual' &&
       entry.postingStatus === 'posted' && !entry.reversalOfId;
   }
 
