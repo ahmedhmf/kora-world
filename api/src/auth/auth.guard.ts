@@ -46,7 +46,7 @@ export class AuthGuard implements CanActivate {
     }
 
     // Attach user payload to request
-    const actor = await this.db.getRepository(User).findOne({ where: { id: payload.sub } });
+    const actor = await this.db.getRepository(User).findOne({ where: { id: payload.sub }, select: { id: true, role: true, name: true, email: true, supplierId: true, permissions: true } });
     if (!actor) throw new UnauthorizedException('User no longer exists');
     request.user = { ...payload, role: actor.role, name: actor.name, email: actor.email, supplierId: actor.supplierId, permissions: actor.permissions ?? {} };
     if (actor.role === 'accountant') {
