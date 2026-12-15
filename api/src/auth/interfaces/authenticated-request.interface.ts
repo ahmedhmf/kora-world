@@ -5,6 +5,7 @@ export interface ActiveUser {
   email: string;
   name: string;
   role: string;
+  permissions?: Record<string, boolean>;
   supplierId?: number | null;
   exp?: number;
 }
