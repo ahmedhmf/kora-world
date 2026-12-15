@@ -28,6 +28,10 @@ export const permissionDefinitions = [
     "label": "Reverse journal entries"
   },
   {
+    "key": "deleteJournals",
+    "label": "Delete drafts and archive reversed journals"
+  },
+  {
     "key": "financialReports",
     "label": "View financial reports"
   },
