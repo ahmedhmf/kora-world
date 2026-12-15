@@ -244,6 +244,9 @@ export class AccountDetailComponent implements OnInit {
 
   pricingRules = signal<any[]>([]);
   financialOverview = signal<any | null>(null);
+  balanceLoading = signal(false);
+  balanceError = signal(false);
+  private balanceRequest = 0;
   financialError = signal('');
   financialSuccess = signal('');
   financialBusy = signal(false);
@@ -275,9 +278,27 @@ export class AccountDetailComponent implements OnInit {
       next: rows => this.pricingRules.set(rows),
       error: () => this.financialError.set('Could not load pricing agreements'),
     });
+    this.refreshBalance();
+  }
+  refreshBalance(): void {
+    const acct = this.account();
+    if (!acct) return;
+    const request = ++this.balanceRequest;
+    this.balanceLoading.set(true);
+    this.balanceError.set(false);
     this.api.getCustomerFinancialOverview(acct.id).subscribe({
-      next: data => this.financialOverview.set(data),
-      error: () => this.financialError.set('Could not load financial balances'),
+      next: data => {
+        if (request !== this.balanceRequest || this.account()?.id !== acct.id) return;
+        this.financialOverview.set(data);
+        this.balanceLoading.set(false);
+      },
+      error: () => {
+        if (request !== this.balanceRequest || this.account()?.id !== acct.id) return;
+        this.financialOverview.set(null);
+        this.balanceLoading.set(false);
+        this.balanceError.set(true);
+        this.financialError.set('Could not load financial balances');
+      },
     });
   }
   pricingProductLabel(id: number): string {
@@ -399,7 +420,7 @@ export class AccountDetailComponent implements OnInit {
     if (!ok) return;
     this.salesBusy.set(true); this.salesError.set('');
     this.api.cancelWeeklySalesReport(report.id, reason.trim()).subscribe({
-      next: () => { this.salesBusy.set(false); this.salesSuccess.set('Report cancelled'); this.loadInventory(); },
+      next: () => { this.salesBusy.set(false); this.salesSuccess.set('Report cancelled'); this.loadInventory(); this.refreshBalance(); },
       error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not cancel report'); },
     });
   }
@@ -519,7 +540,7 @@ export class AccountDetailComponent implements OnInit {
     this.salesBusy.set(true); this.salesError.set(''); this.salesSuccess.set('');
     this.settlementPreview.set(null);
     this.api.approveWeeklySalesReport(report.id).subscribe({
-      next: () => { this.salesBusy.set(false); this.salesSuccess.set('Report approved and inventory updated.'); this.loadInventory(); },
+      next: () => { this.salesBusy.set(false); this.salesSuccess.set('Report approved and inventory updated.'); this.loadInventory(); this.refreshBalance(); },
       error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not approve report'); },
     });
   }
@@ -643,10 +664,15 @@ export class AccountDetailComponent implements OnInit {
       const id = params.get('id');
       if (id) {
         this.loading.set(true);
+        ++this.balanceRequest;
+        this.financialOverview.set(null);
+        this.balanceError.set(false);
+        this.balanceLoading.set(true);
         this.api.getAccount(+id).subscribe({
           next: (acct) => {
             this.account.set(acct);
             this.store.selectAccount(acct);
+            this.refreshBalance();
             this.loading.set(false);
           },
           error: (err) => {
