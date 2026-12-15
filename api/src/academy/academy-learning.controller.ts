@@ -30,7 +30,7 @@ export class AcademyLearningController {
  private async actor(req:AuthenticatedRequest,admin=false){
   requireAcademyRole(req.user.role,admin);
   await requireAcademyRelease(this.db,'academy');
-  return req.user;
+  return { ...req.user, role: req.user.role === 'accountant' ? 'employee' : req.user.role };
  }
  private async version(tx:EntityManager,id:number,role:string,current=true){
   const [v]=await tx.query(`SELECT v.id FROM academy_process_versions v JOIN academy_processes p ON p.id=v.process_id
@@ -67,7 +67,7 @@ export class AcademyLearningController {
  @Get('admin/training')
  async report(@Req() req:AuthenticatedRequest){
   await this.actor(req,true);
-  const users=await this.db.query("SELECT id,name,role FROM users WHERE role IN ('admin','employee') ORDER BY name");
+  const users=await this.db.query("SELECT id,name,role FROM users WHERE role IN ('admin','employee','accountant') ORDER BY name");
   const versions=await this.db.query(`SELECT v.id,p.code,v.title,v.version,v.allowed_roles FROM academy_process_versions v
     JOIN academy_processes p ON p.id=v.process_id WHERE ${currentVersion} ORDER BY v.title`);
   const assignments=await this.db.query(`SELECT t.id,u.name,v.title,v.version,t.due_at,c.completed_at,
@@ -89,9 +89,9 @@ export class AcademyLearningController {
    if(!/^\d{4}-\d{2}-\d{2}$/.test(due)||!Number.isFinite(Date.parse(due))||new Date(due).toISOString().slice(0,10)!==due)throw new BadRequestException('Invalid due date');
   }
   return this.db.transaction(async tx=>{
-   const [u]=await tx.query("SELECT role FROM users WHERE id=$1 AND role IN ('admin','employee')",[userId]);
+   const [u]=await tx.query("SELECT role FROM users WHERE id=$1 AND role IN ('admin','employee','accountant')",[userId]);
    if(!u)throw new NotFoundException('Internal employee not found');
-   await this.version(tx,versionId,u.role);
+   await this.version(tx,versionId,u.role === 'accountant' ? 'employee' : u.role);
    await tx.query(`INSERT INTO academy_training_assignments(user_id,version_id,assigned_by,due_at) VALUES($1,$2,$3,$4)
     ON CONFLICT(user_id,version_id) DO UPDATE SET due_at=EXCLUDED.due_at,assigned_by=EXCLUDED.assigned_by`,[userId,versionId,a.sub,due]);
    return {assigned:true};
