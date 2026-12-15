@@ -3,6 +3,7 @@ export interface User {
   email: string;
   name: string;
   role: string;
+  autoApproveInvoices?: boolean;
   supplierId?: number;
   createdAt?: string;
   updatedAt?: string;
@@ -13,6 +14,7 @@ export interface CreateUserDto {
   email: string;
   name: string;
   role: string;
+  autoApproveInvoices?: boolean;
   supplierId?: number;
   password?: string;
 }
