@@ -68,6 +68,37 @@ describe('Customer financial pricing and settlement calculations', () => {
     await expect(service.preview(10)).rejects.toThrow('Exactly one active pricing rule');
   });
 
+  it('explains a future pricing agreement for a historical report', async () => {
+    rules[0].effectiveFrom = '2026-11-01';
+    await expect(service.preview(10)).rejects.toThrow('No agreement covers this date');
+  });
+
+  it('accepts a pricing agreement on its inclusive end date', async () => {
+    rules[0].effectiveFrom = report.weekEnd;
+    rules[0].effectiveTo = report.weekEnd;
+    expect((await service.preview(10)).totalCents).toBe('3750');
+  });
+
+  it('allows correcting an unused agreement without overlapping itself', async () => {
+    manager.findOne.mockImplementation(async (entity: any) =>
+      entity === Account ? account : entity === CustomerPricingRule ? rules[0] : null);
+    const saved = await service.addPricing(1, {
+      productId: 5, kind: 'fixed', unitPrice: '12.50', effectiveFrom: '2025-12-01',
+    }, { sub: 7 } as any, 7);
+    expect(saved).toMatchObject({ id: 7, effectiveFrom: '2025-12-01' });
+  });
+
+  it('protects agreements referenced by existing settlements', async () => {
+    manager.findOne.mockImplementation(async (entity: any) =>
+      entity === Account ? account : entity === CustomerPricingRule ? rules[0] : null);
+    manager.find.mockImplementation(async (entity: any) =>
+      entity === SalesSettlement ? [{ lines: [{ pricingRuleId: 7 }] }] : rules);
+    await expect(service.addPricing(1, {
+      productId: 5, kind: 'fixed', unitPrice: '12.50', effectiveFrom: '2025-12-01',
+    }, { sub: 7 } as any, 7)).rejects.toThrow('referenced by a settlement');
+    expect(manager.save).not.toHaveBeenCalled();
+  });
+
   it('rejects pricing currency mismatches', async () => {
     rules[0].currency = 'USD';
     await expect(service.preview(10)).rejects.toThrow('Pricing currency mismatch');
