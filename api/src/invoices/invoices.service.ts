@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   NotFoundException,
   Inject,
   forwardRef,
@@ -62,6 +63,7 @@ export class InvoicesService {
   async create(dto: CreateInvoiceDto, actorId?: number): Promise<Invoice> {
     if (actorId !== undefined) {
       const actor = await this.invoiceRepo.manager.findOne(User, { where: { id: actorId } });
+      if (actor?.role === 'accountant' && dto.status === InvoiceStatus.PAID && !hasPermission(actor, 'payments')) throw new ForbiddenException('Payment permission required');
       if (actor?.role === 'accountant' && hasPermission(actor, 'invoiceAutoApproval') &&
           (!dto.status || dto.status === InvoiceStatus.DRAFT)) {
         return this.invoiceRepo.manager.transaction(manager =>
