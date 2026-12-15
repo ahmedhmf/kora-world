@@ -6,12 +6,14 @@ import {
   Delete,
   Param,
   Body,
+  Req,
   UseGuards,
   ParseIntPipe,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
+import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface';
 import { AuthGuard } from '../auth/auth.guard';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
@@ -22,8 +24,8 @@ export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
   @Post()
-  create(@Body() dto: CreateInvoiceDto) {
-    return this.invoicesService.create(dto);
+  create(@Body() dto: CreateInvoiceDto, @Req() req: AuthenticatedRequest) {
+    return this.invoicesService.create(dto, req.user.sub);
   }
 
   @Get()
