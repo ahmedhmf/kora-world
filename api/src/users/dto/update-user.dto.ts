@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsBoolean,
   IsNotEmpty,
   IsEmail,
   IsOptional,
@@ -31,6 +32,10 @@ export class UpdateUserDto {
   })
   @IsOptional()
   role?: string;
+
+  @IsBoolean()
+  @IsOptional()
+  autoApproveInvoices?: boolean;
 
   @IsInt()
   @IsOptional()
