@@ -6,12 +6,14 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { Invoice, InvoiceStatus, InvoiceType } from './entities/invoice.entity';
 import { InvoiceLine } from './entities/invoice-line.entity';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 import { AccountingService } from '../accounting/accounting.service';
+import { User } from '../users/entities/user.entity';
+import { hasPermission } from '../auth/permissions';
 import { JournalEntryType } from '../accounting/entities/journal-entry.entity';
 import { CreateJournalLineDto } from '../accounting/dto/create-journal-line.dto';
 import { blockLegacySupplierPilotWrite, isLocalSupplierPilotMode } from '../payments/legacy-supplier-pilot.policy';
@@ -57,7 +59,21 @@ export class InvoicesService {
     return { number };
   }
 
-  async create(dto: CreateInvoiceDto): Promise<Invoice> {
+  async create(dto: CreateInvoiceDto, actorId?: number): Promise<Invoice> {
+    if (actorId !== undefined) {
+      const actor = await this.invoiceRepo.manager.findOne(User, { where: { id: actorId } });
+      if (actor?.role === 'accountant' && hasPermission(actor, 'invoiceAutoApproval') &&
+          (!dto.status || dto.status === InvoiceStatus.DRAFT)) {
+        return this.invoiceRepo.manager.transaction(manager =>
+          this.createInvoice({ ...dto, status: InvoiceStatus.SENT }, manager, actorId));
+      }
+    }
+    return this.createInvoice(dto);
+  }
+
+  private async createInvoice(dto: CreateInvoiceDto, manager?: EntityManager, approvedById?: number): Promise<Invoice> {
+    const invoiceRepo = manager?.getRepository(Invoice) ?? this.invoiceRepo;
+    const lineRepo = manager?.getRepository(InvoiceLine) ?? this.lineRepo;
     // The legacy PAID state generates a synthetic bank/payment journal. In the
     // local pilot, payments must be real transactions through the pilot route.
     if (dto.status === InvoiceStatus.PAID ||
@@ -70,7 +86,7 @@ export class InvoicesService {
       const generated = await this.generateNextNumber();
       invoiceNumber = generated.number;
     } else {
-      const existing = await this.invoiceRepo.findOne({
+      const existing = await invoiceRepo.findOne({
         where: { number: invoiceNumber },
       });
       if (existing) {
@@ -86,7 +102,7 @@ export class InvoicesService {
         (lineDto.quantity * lineDto.unitPrice).toFixed(2),
       );
       subtotal += lineTotal;
-      return this.lineRepo.create({
+      return lineRepo.create({
         description: lineDto.description,
         quantity: lineDto.quantity,
         unitPrice: lineDto.unitPrice,
@@ -97,7 +113,7 @@ export class InvoicesService {
     const tax = dto.tax || 0;
     const total = Number((subtotal + tax).toFixed(2));
 
-    const invoice = this.invoiceRepo.create({
+    const invoice = invoiceRepo.create({
       number: invoiceNumber,
       type: dto.type,
       supplierId: dto.supplierId,
@@ -113,14 +129,14 @@ export class InvoicesService {
       lines,
     });
 
-    const savedInvoice = await this.invoiceRepo.save(invoice);
+    const savedInvoice = await invoiceRepo.save(invoice);
 
     // If invoice is created as SENT or PAID, generate the double-entry journal entry
     if (
       savedInvoice.status === InvoiceStatus.SENT ||
       savedInvoice.status === InvoiceStatus.PAID
     ) {
-      await this.generateJournalEntry(savedInvoice);
+      await this.generateJournalEntry(savedInvoice, manager, approvedById);
     }
 
     return savedInvoice;
@@ -242,7 +258,7 @@ export class InvoicesService {
   }
 
   // --- Double-Entry Posting ---
-  private async generateJournalEntry(invoice: Invoice): Promise<void> {
+  private async generateJournalEntry(invoice: Invoice, manager?: EntityManager, approvedById?: number): Promise<void> {
     console.log(
       `[generateJournalEntry] Processing invoice ID: ${invoice.id}, Number: ${invoice.number}, Status: ${invoice.status}`,
     );
@@ -339,7 +355,7 @@ export class InvoicesService {
         invoiceId: invoice.id,
         poId: invoice.poId || undefined,
         lines: linesDto,
-      });
+      }, ...(manager ? [manager, approvedById] as const : [] as const));
       console.log(
         `[generateJournalEntry] Step 1 journal entry created successfully.`,
       );
