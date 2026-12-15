@@ -26,6 +26,9 @@ export class User {
   @Column({ default: 'employee' })
   role: string;
 
+  @Column({ type: 'jsonb', default: () => "'{}'::jsonb" })
+  permissions?: Record<string, boolean>;
+
   @Column({ name: 'supplier_id', type: 'integer', nullable: true })
   supplierId?: number | null;
 
