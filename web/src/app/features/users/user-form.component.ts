@@ -27,6 +27,7 @@ export class UserFormComponent implements OnInit {
     name: '',
     email: '',
     role: '',
+          autoApproveInvoices: false,
     supplierId: undefined,
     password: '',
   };
@@ -43,6 +44,7 @@ export class UserFormComponent implements OnInit {
             name: user.name,
             email: user.email,
             role: user.role,
+            autoApproveInvoices: user.autoApproveInvoices === true,
             supplierId: user.supplierId,
             password: '',
           };
@@ -55,6 +57,7 @@ export class UserFormComponent implements OnInit {
           name: '',
           email: '',
           role: '',
+          autoApproveInvoices: false,
           supplierId: undefined,
           password: '',
         };
@@ -70,6 +73,7 @@ export class UserFormComponent implements OnInit {
       delete dto.password;
     }
 
+    if (dto.role !== 'accountant') dto.autoApproveInvoices = false;
     if (dto.role !== 'supplier') {
       delete dto.supplierId;
     } else if (dto.supplierId) {

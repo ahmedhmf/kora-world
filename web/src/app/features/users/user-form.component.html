@@ -70,6 +70,16 @@
             }
           </div>
 
+          @if (form.role === 'accountant') {
+            <div class="col-span-2 rounded-lg border border-zinc-700 p-4">
+              <label class="flex items-center gap-3 text-white text-sm font-medium">
+                <input type="checkbox" name="autoApproveInvoices" [(ngModel)]="form.autoApproveInvoices" />
+                Automatically approve new invoices
+              </label>
+              <p class="text-zinc-400 text-xs mt-2">New draft invoices created by this accountant are booked immediately. Manual journal approval rules remain unchanged.</p>
+            </div>
+          }
+
           <!-- Supplier Select (conditional on Role == supplier) -->
           @if (form.role === 'supplier') {
             <div class="col-span-2">

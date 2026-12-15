@@ -17,7 +17,9 @@ describe('InvoicesService', () => {
     getRawOne: jest.fn(),
   };
 
+  const mockManager = { findOne: jest.fn(), transaction: jest.fn(), getRepository: jest.fn() };
   const mockInvoiceRepo = {
+    manager: mockManager,
     createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -63,6 +65,38 @@ describe('InvoicesService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('accountant invoice auto approval', () => {
+    const dto = { number: 'AUTO-TEST', type: InvoiceType.OUTGOING, currency: 'EGP',
+      date: '2026-12-01', dueDate: '2026-12-31', status: InvoiceStatus.DRAFT,
+      lines: [{ description: 'Sale', quantity: 1, unitPrice: 100 }] };
+    beforeEach(() => {
+      mockInvoiceRepo.findOne.mockResolvedValue(null);
+      mockInvoiceRepo.create.mockImplementation(value => value);
+      mockInvoiceRepo.save.mockImplementation(async value => ({ ...value, id: 99 }));
+      mockLineRepo.create.mockImplementation(value => value);
+      mockManager.getRepository.mockImplementation(entity => entity === Invoice ? mockInvoiceRepo : mockLineRepo);
+      mockManager.transaction.mockImplementation(async callback => callback(mockManager));
+      mockAccountingService.findAllJournalEntries.mockResolvedValue([]);
+      mockAccountingService.findAllAccounts.mockResolvedValue([{ id: 1, code: '1200' }, { id: 2, code: '4100' }]);
+      mockAccountingService.createJournalEntry.mockResolvedValue({});
+    });
+    it('books a draft from an enabled accountant and attributes its journal', async () => {
+      mockManager.findOne.mockResolvedValue({ role: 'accountant', autoApproveInvoices: true });
+      const invoice = await service.create(dto, 12);
+      expect(invoice.status).toBe(InvoiceStatus.SENT);
+      expect(mockManager.transaction).toHaveBeenCalledTimes(1);
+      expect(mockAccountingService.createJournalEntry).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceId: 99, type: 'invoice' }), mockManager, 12);
+    });
+    it.each([{ role: 'accountant', autoApproveInvoices: false }, { role: 'employee', autoApproveInvoices: true }])(
+      'keeps draft status without the effective permission', async actor => {
+        mockManager.findOne.mockResolvedValue(actor);
+        expect((await service.create(dto, 12)).status).toBe(InvoiceStatus.DRAFT);
+        expect(mockManager.transaction).not.toHaveBeenCalled();
+        expect(mockAccountingService.createJournalEntry).not.toHaveBeenCalled();
+      });
   });
 
   describe('generateNextNumber', () => {
