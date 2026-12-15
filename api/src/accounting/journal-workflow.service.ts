@@ -237,6 +237,41 @@ export class JournalWorkflowService {
     });
   }
 
+  async remove(id: number, userId: number): Promise<{ archived: boolean }> {
+    return this.db.transaction(async m => {
+      const actor = await this.actor(m, userId, true);
+      if (!hasPermission(actor, 'deleteJournals')) throw new ForbiddenException('Journal deletion permission required');
+      const journal = await this.lockedJournal(m, id);
+      if (journal.type !== JournalEntryType.MANUAL || journal.reversalOfId ||
+          journal.invoiceId || journal.poId || !['draft', 'reversed'].includes(journal.postingStatus)) {
+        throw new BadRequestException('Only standalone manual drafts or reversed original journals may be removed');
+      }
+      if (await this.founderTransaction(m, id)) {
+        throw new BadRequestException('Founder journals must remain in their dedicated workflow');
+      }
+      if (journal.postingStatus === 'draft') {
+        if (journal.postedAt || journal.sourceEventKey || journal.approvedById ||
+            await m.exists(JournalEntry, { where: { reversalOfId: id } })) {
+          throw new BadRequestException('Journal has posting history and cannot be deleted');
+        }
+        await m.delete(JournalEntry, id);
+        return { archived: false };
+      }
+      const reversal = await m.findOne(JournalEntry, {
+        where: { reversalOfId: id }, lock: { mode: 'pessimistic_write' },
+      });
+      if (!reversal || reversal.postingStatus !== 'posted' || reversal.type !== JournalEntryType.MANUAL ||
+          await m.exists(JournalEntry, { where: { reversalOfId: reversal.id } })) {
+        throw new BadRequestException('A valid posted reversal is required before archiving');
+      }
+      if (!journal.archivedAt || !reversal.archivedAt) {
+        const archivedAt = new Date();
+        await m.update(JournalEntry, [journal.id, reversal.id], { archivedAt, archivedById: userId });
+      }
+      return { archived: true };
+    });
+  }
+
   async reverse(id: number, userId: number, reason: string) {
     if (!reason?.trim() || reason.trim().length > 500) {
       throw new BadRequestException('A reversal reason (up to 500 characters) is required');
@@ -245,7 +280,7 @@ export class JournalWorkflowService {
       const actor = await this.actor(m, userId, true);
       if (!hasPermission(actor, 'reverseJournals')) throw new ForbiddenException('Journal reversal permission required');
       const journal = await this.lockedJournal(m, id);
-      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'posted') {
+      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'posted' || journal.reversalOfId || journal.archivedAt) {
         throw new BadRequestException('Only posted manual journals can be reversed here');
       }
       // Lock the original; the unique reversal_of_id index prevents a second reversal too.
