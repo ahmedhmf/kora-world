@@ -1,6 +1,7 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
+import { Permission, hasPermission } from '../models/permissions';
 import { Observable, tap } from 'rxjs';
 
 @Injectable({
@@ -13,6 +14,11 @@ export class AuthService {
   // Live signals for authentication state
   readonly currentUser = signal<any | null>(null);
   readonly isAuthenticated = computed(() => !!this.currentUser());
+
+  hasPermission(permission: Permission): boolean {
+    const user = this.currentUser();
+    return !!user && hasPermission(user, permission);
+  }
 
   constructor() {
     this.loadUserFromServer();
