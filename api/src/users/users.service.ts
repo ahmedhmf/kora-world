@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { permissionDefinitions, restrictedPermissions, Permission } from '../auth/permissions';
 import { User } from './entities/user.entity';
 import { hashPassword, verifyPassword } from '../auth/crypto-auth.helper';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -16,6 +17,16 @@ export class UsersService {
     @InjectRepository(User)
     private usersRepository: Repository<User>,
   ) {}
+
+  private validatePermissions(value: Record<string, boolean> | undefined): Record<string, boolean> {
+    if (value === undefined) return {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new BadRequestException('Invalid permissions');
+    for (const [key, enabled] of Object.entries(value)) {
+      if (!permissionDefinitions.some(p => p.key === key) || typeof enabled !== 'boolean' ||
+          (enabled && restrictedPermissions.includes(key as Permission))) throw new BadRequestException('Invalid or administrator-only permission: ' + key);
+    }
+    return { ...value };
+  }
 
   async findByEmail(email: string): Promise<User | null> {
     return this.usersRepository.findOneBy({
@@ -31,6 +42,7 @@ export class UsersService {
         email: true,
         name: true,
         role: true,
+        permissions: true,
         supplierId: true,
         createdAt: true,
         updatedAt: true,
@@ -47,6 +59,7 @@ export class UsersService {
         email: true,
         name: true,
         role: true,
+        permissions: true,
         supplierId: true,
         createdAt: true,
         updatedAt: true,
@@ -76,6 +89,7 @@ export class UsersService {
       email,
       name: dto.name,
       role: dto.role || 'employee',
+      permissions: dto.role === 'accountant' ? this.validatePermissions(dto.permissions) : {},
       supplierId: dto.supplierId || null,
       password: hashedPassword,
     });
@@ -118,6 +132,9 @@ export class UsersService {
     } else if (dto.supplierId !== undefined) {
       user.supplierId = dto.supplierId;
     }
+
+    if (user.role !== 'accountant') user.permissions = {};
+    else if (dto.permissions !== undefined) user.permissions = this.validatePermissions(dto.permissions);
 
     if (dto.password && dto.password.trim() !== '') {
       user.password = hashPassword(dto.password);
