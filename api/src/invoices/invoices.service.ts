@@ -349,7 +349,7 @@ export class InvoicesService {
       console.log(
         `[generateJournalEntry] Submitting Step 1 journal entry DTO...`,
       );
-      await this.accountingService.createJournalEntry({
+      const journalDto = {
         date: dateStr,
         description: `Auto-generated from Invoice #${invoice.number}`,
         reference: invoice.number,
@@ -357,7 +357,12 @@ export class InvoicesService {
         invoiceId: invoice.id,
         poId: invoice.poId || undefined,
         lines: linesDto,
-      }, ...(manager ? [manager, approvedById] as const : [] as const));
+      };
+      if (manager) {
+        await this.accountingService.createJournalEntry(journalDto, manager, approvedById);
+      } else {
+        await this.accountingService.createJournalEntry(journalDto);
+      }
       console.log(
         `[generateJournalEntry] Step 1 journal entry created successfully.`,
       );
