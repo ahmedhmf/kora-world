@@ -31,6 +31,7 @@ export class UsersService {
         email: true,
         name: true,
         role: true,
+        autoApproveInvoices: true,
         supplierId: true,
         createdAt: true,
         updatedAt: true,
@@ -47,6 +48,7 @@ export class UsersService {
         email: true,
         name: true,
         role: true,
+        autoApproveInvoices: true,
         supplierId: true,
         createdAt: true,
         updatedAt: true,
@@ -76,6 +78,7 @@ export class UsersService {
       email,
       name: dto.name,
       role: dto.role || 'employee',
+      autoApproveInvoices: dto.role === 'accountant' && dto.autoApproveInvoices === true,
       supplierId: dto.supplierId || null,
       password: hashedPassword,
     });
@@ -118,6 +121,9 @@ export class UsersService {
     } else if (dto.supplierId !== undefined) {
       user.supplierId = dto.supplierId;
     }
+
+    if (user.role !== 'accountant') user.autoApproveInvoices = false;
+    else if (dto.autoApproveInvoices !== undefined) user.autoApproveInvoices = dto.autoApproveInvoices === true;
 
     if (dto.password && dto.password.trim() !== '') {
       user.password = hashPassword(dto.password);
