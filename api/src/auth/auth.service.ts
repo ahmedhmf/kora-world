@@ -52,6 +52,7 @@ export class AuthService {
         email: user.email,
         name: user.name,
         role: user.role,
+        permissions: user.permissions ?? {},
         supplierId: user.supplierId,
       },
     };
