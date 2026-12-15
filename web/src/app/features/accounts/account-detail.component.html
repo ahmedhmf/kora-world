@@ -75,10 +75,29 @@
         <!-- ── Stats Bar ────────────────────────────────────── -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
           <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Credit Limit</p>
-            <p class="text-white text-xl font-bold font-mono">
-              {{ acct.creditLimit | currency: acct.defaultCurrency:'symbol':'1.0-0' }}
-            </p>
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Amount Owed to KORA</p>
+            @if (balanceLoading()) {
+              <p class="text-zinc-400 text-sm" role="status">Loading…</p>
+            } @else if (balanceError()) {
+              <p class="text-red-400 text-sm">Balance unavailable</p>
+              <button type="button" class="text-blue-400 text-xs" (click)="refreshBalance()">Retry</button>
+            } @else if (financialOverview(); as fin) {
+              @if (fin.byCurrency.length) {
+                @for (group of fin.byCurrency; track group.currency) {
+                  <p class="text-xl font-bold font-mono" [class.text-amber-400]="+group.netExposure > 0" [class.text-emerald-400]="+group.netExposure <= 0">
+                    {{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}
+                  </p>
+                  @if (+group.netExposure < 0) {
+                    <p class="text-emerald-400 text-xs">Credit: {{ -group.netExposure | currency:group.currency:'code':'1.2-2' }}</p>
+                  }
+                }
+              } @else {
+                <p class="text-emerald-400 text-xl font-bold font-mono">{{ 0 | currency:acct.defaultCurrency:'code':'1.2-2' }}</p>
+              }
+              <p class="text-zinc-500 text-xs mt-1">After received payments</p>
+            } @else {
+              <p class="text-zinc-400 text-xl">—</p>
+            }
           </div>
           <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
             <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Currency</p>
