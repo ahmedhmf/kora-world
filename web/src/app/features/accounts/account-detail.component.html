@@ -202,7 +202,7 @@
             </div>
             @if (salesError()) { <p class="text-red-400 text-sm">{{ salesError() }}</p> }
             @if (salesSuccess()) { <p class="text-emerald-400 text-sm">{{ salesSuccess() }}</p> }
-            @if (canManageInventory()) {
+            @if (canManageInventory('weeklySales')) {
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
                 <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
@@ -248,12 +248,12 @@
                   </div>
                   <div class="flex gap-3 items-center">
                     <button type="button" (click)="viewSalesPdf(report)" class="text-blue-400 text-sm">View PDF</button>
-                    @if (canManageInventory() && report.status === 'draft') {
+                    @if (canManageInventory('weeklySales') && report.status === 'draft') {
                       <button type="button" [disabled]="salesBusy()" (click)="startEditReport(report)" class="text-blue-400 text-sm">Edit Draft</button>
                       <button type="button" [disabled]="salesBusy()" (click)="previewReport(report)" class="text-amber-400 text-sm">Preview amount owed</button>
                       <button type="button" [disabled]="salesBusy()" (click)="approveSalesReport(report)" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm disabled:opacity-50">Approve &amp; Deduct</button>
                     }
-                    @if (canManageInventory() && report.status !== 'cancelled') {
+                    @if (canManageInventory('weeklySales') && report.status !== 'cancelled') {
                       <button type="button" [disabled]="salesBusy()" (click)="cancelReport(report)" class="text-red-400 text-sm">Cancel</button>
                     }
                   </div>
@@ -303,7 +303,7 @@
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <h2 class="text-lg font-bold text-white">Stock Corrections</h2>
             <p class="text-sm text-zinc-400">Use a negative quantity to remove damaged, missing, or incorrectly counted stock. Use a positive quantity to restore stock. Every adjustment is recorded.</p>
-            @if (canManageInventory()) {
+            @if (canManageInventory('warehouseModify')) {
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label class="text-sm text-zinc-300">Product
                   <select [(ngModel)]="correctionProductId" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -339,7 +339,7 @@
               </div>
             } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
           </section>
-          @if (canManageInventory()) {
+          @if (canManageInventory('warehouseModify')) {
             <div class="mb-8"><app-customer-returns [accountId]="acct.id" (returned)="loadInventory()" /></div>
           }
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
@@ -476,7 +476,7 @@
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" [disabled]="statementBusy()" (click)="previewStatement()" class="px-4 py-2 bg-zinc-700 text-white rounded-lg text-sm">Preview statement</button>
-                @if (canManageInventory()) {
+                @if (canManageInventory('customerStatements')) {
                   <button type="button" [disabled]="statementBusy()" (click)="saveStatement()" class="px-4 py-2 bg-blue-700 text-white rounded-lg text-sm">Save statement snapshot</button>
                 }
                 @if (statementPreview()) {
@@ -520,7 +520,7 @@
             <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <h2 class="text-lg font-bold text-white">Product Pricing Agreements</h2>
               <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. The agreement must cover the reporting week end, including for historical reports. Actual retail pricing requires a retail amount in the weekly sales report. Agreements already referenced by settlements cannot be edited.</p>
-              @if (canManageInventory()) {
+              @if (canManageInventory('pricingAgreements')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label class="text-sm text-zinc-300">Product
                     <select [disabled]="editingPricingRuleId !== null || financialBusy()" [(ngModel)]="pricingProductId" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -567,13 +567,13 @@
                   @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
                   @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
                   · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
-                  @if (canManageInventory()) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
+                  @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
                 </p>
               } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
             </section>
             <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <h2 class="text-lg font-bold text-white">Payments &amp; Reconciliation</h2>
-              @if (canManageInventory()) {
+              @if (canManageInventory('customerPayments')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <input [(ngModel)]="paymentAmount" placeholder="Amount received" aria-label="Payment amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
                   <input type="date" [(ngModel)]="paymentDate" aria-label="Payment date" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
@@ -592,7 +592,7 @@
                     {{ +payment.amount | currency:fin.currency }} received · {{ +payment.unallocated | currency:fin.currency }} unallocated
                   </p>
                 } @empty { <p class="text-sm text-zinc-500">No payments recorded.</p> }
-                @if (canManageInventory()) {
+                @if (canManageInventory('customerPayments')) {
                   <h3 class="font-semibold text-white">Allocate payment to settlement</h3>
                   <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <select [(ngModel)]="allocationPaymentId" aria-label="Payment to allocate" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
