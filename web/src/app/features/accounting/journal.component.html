@@ -42,6 +42,7 @@
     <button type="button" (click)="setFilter('reversed')"
       [class.bg-white]="filter() === 'reversed'" [class.text-zinc-950]="filter() === 'reversed'"
       class="border border-zinc-700 px-3 py-1.5 rounded-lg text-xs">Reversed</button>
+    <button type="button" (click)="setFilter('archived')" [class.bg-white]="filter() === 'archived'" [class.text-zinc-950]="filter() === 'archived'" class="border border-zinc-700 px-3 py-1.5 rounded-lg text-xs">Archived</button>
   </div>
 
   <div class="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
@@ -92,7 +93,10 @@
                     <button type="button" (click)="startReversal(entry)" [disabled]="busy()"
                       class="px-2.5 py-1.5 rounded border border-amber-800 text-amber-300 text-xs disabled:opacity-40">Reverse</button>
                   }
-                  @if (!canSubmit(entry) && !canApprove(entry) && !canReverse(entry)) {
+                  @if (canRemove(entry)) {
+                    <button type="button" (click)="remove(entry)" [disabled]="busy()" class="px-2.5 py-1.5 rounded border border-red-800 text-red-300 text-xs disabled:opacity-40">{{ entry.postingStatus === 'draft' ? 'Delete' : 'Archive' }}</button>
+                  }
+                  @if (!canSubmit(entry) && !canApprove(entry) && !canReverse(entry) && !canRemove(entry)) {
                     <span class="text-zinc-600 text-xs">—</span>
                   }
                 </div>
@@ -107,6 +111,7 @@
                     <div>Approved by user #{{ entry.approvedById ?? '—' }}</div>
                     <div>Posted: {{ entry.postedAt ? (entry.postedAt | date:'medium') : 'Not posted' }}</div>
                     <div>Reversed by user #{{ entry.reversedById ?? '—' }}</div>
+                    @if (entry.archivedAt) { <div>Archived by user #{{ entry.archivedById }} · {{ entry.archivedAt | date:'medium' }}</div> }
                     <div>Reversal of: {{ entry.reversalOfId ? ('#' + entry.reversalOfId) : '—' }}</div>
                   </div>
                   <div class="overflow-x-auto border border-zinc-800 rounded">
