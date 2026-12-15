@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Req, UseGuards, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Req, UseGuards, Query } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -43,6 +43,13 @@ export class CustomerFinancialsController {
   addPricing(@Param('accountId', ParseIntPipe) id: number,
     @Body() dto: { productId: number; kind: PricingKind; unitPrice?: string; commissionPercent?: string; agreedRetailPrice?: string; effectiveFrom: string; effectiveTo?: string },
     @Req() req: AuthenticatedRequest) { return this.service.addPricing(id, dto, req.user); }
+
+  @Roles('admin', 'employee')
+  @Patch('account/:accountId/pricing/:ruleId')
+  updatePricing(@Param('accountId', ParseIntPipe) id: number,
+    @Param('ruleId', ParseIntPipe) ruleId: number,
+    @Body() dto: { productId: number; kind: PricingKind; unitPrice?: string; commissionPercent?: string; agreedRetailPrice?: string; effectiveFrom: string; effectiveTo?: string },
+    @Req() req: AuthenticatedRequest) { return this.service.addPricing(id, dto, req.user, ruleId); }
 
   @Get('sales/:reportId/preview')
   preview(@Param('reportId', ParseIntPipe) id: number) { return this.service.preview(id); }

@@ -264,6 +264,9 @@ export class ApiService {
   addCustomerPricing(accountId: number, dto: any): Observable<any> {
     return this.http.post<any>(`${this.base}/customer-financials/account/${accountId}/pricing`, dto);
   }
+  updateCustomerPricing(accountId: number, ruleId: number, dto: any): Observable<any> {
+    return this.http.patch<any>(`${this.base}/customer-financials/account/${accountId}/pricing/${ruleId}`, dto);
+  }
   getCustomerFinancialOverview(accountId: number): Observable<any> {
     return this.http.get<any>(`${this.base}/customer-financials/account/${accountId}/overview`);
   }

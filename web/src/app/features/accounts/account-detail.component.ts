@@ -247,6 +247,7 @@ export class AccountDetailComponent implements OnInit {
   financialError = signal('');
   financialSuccess = signal('');
   financialBusy = signal(false);
+  editingPricingRuleId: number | null = null;
   pricingProductId = 0;
   pricingKind = 'customer_fixed';
   pricingUnitPrice = '';
@@ -279,17 +280,45 @@ export class AccountDetailComponent implements OnInit {
       error: () => this.financialError.set('Could not load financial balances'),
     });
   }
+  pricingProductLabel(id: number): string {
+    const product = this.allProducts().find(p => p.id === id);
+    return product ? product.articleNumber + ' — ' + product.name : 'Product #' + id;
+  }
+  editPricingRule(rule: any): void {
+    this.editingPricingRuleId = rule.id;
+    this.pricingProductId = rule.productId;
+    this.pricingKind = rule.kind;
+    this.pricingUnitPrice = rule.unitPrice ?? '';
+    this.pricingCommission = rule.commissionPercent ?? '20';
+    this.pricingRetailPrice = rule.agreedRetailPrice ?? '';
+    this.pricingEffectiveFrom = rule.effectiveFrom;
+    this.pricingEffectiveTo = rule.effectiveTo ?? '';
+    this.financialError.set('');
+    this.financialSuccess.set('');
+  }
+  cancelPricingEdit(): void {
+    this.editingPricingRuleId = null;
+    this.pricingProductId = 0;
+    this.pricingKind = 'customer_fixed';
+    this.pricingUnitPrice = '';
+    this.pricingCommission = '20';
+    this.pricingRetailPrice = '';
+    this.pricingEffectiveFrom = new Date().toISOString().slice(0, 10);
+    this.pricingEffectiveTo = '';
+  }
   addPricingRule(): void {
     const acct = this.account();
     if (!acct || !this.pricingProductId) { this.financialError.set('Select a product'); return; }
     this.financialBusy.set(true); this.financialError.set('');
-    this.api.addCustomerPricing(acct.id, {
+    const dto = {
       productId: Number(this.pricingProductId), kind: this.pricingKind,
       unitPrice: this.pricingUnitPrice, commissionPercent: this.pricingCommission,
       agreedRetailPrice: this.pricingRetailPrice, effectiveFrom: this.pricingEffectiveFrom,
       effectiveTo: this.pricingEffectiveTo || undefined,
-    }).subscribe({
-      next: () => { this.financialBusy.set(false); this.financialSuccess.set('Pricing agreement saved'); this.loadFinancials(); },
+    };
+    const request = this.editingPricingRuleId === null ? this.api.addCustomerPricing(acct.id, dto) : this.api.updateCustomerPricing(acct.id, this.editingPricingRuleId, dto);
+    request.subscribe({
+      next: () => { this.financialBusy.set(false); this.cancelPricingEdit(); this.financialSuccess.set('Pricing agreement saved'); this.loadFinancials(); },
       error: err => { this.financialBusy.set(false); this.financialError.set(err.error?.message || 'Could not save pricing agreement'); },
     });
   }

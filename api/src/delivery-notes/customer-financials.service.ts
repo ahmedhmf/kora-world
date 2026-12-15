@@ -45,7 +45,7 @@ export class CustomerFinancialsService {
   async addPricing(accountId: number, dto: {
     productId: number; kind: PricingKind; unitPrice?: string; commissionPercent?: string;
     agreedRetailPrice?: string; effectiveFrom: string; effectiveTo?: string;
-  }, user: ActiveUser) {
+  }, user: ActiveUser, ruleId?: number) {
     return this.db.transaction(async m => {
       const account = await this.account(m, accountId, true);
       if (!Number.isInteger(dto.productId) || !await m.exists(Product, { where: { id: dto.productId } })) throw new BadRequestException('Invalid product');
@@ -56,17 +56,26 @@ export class CustomerFinancialsService {
       const commission = fixed ? null : percentBps(dto.commissionPercent);
       const retail = dto.kind === 'commission_agreed' ? cents(dto.agreedRetailPrice) : null;
       if ((fixed && unit! <= 0) || (dto.kind === 'commission_agreed' && retail! <= 0)) throw new BadRequestException('Price must be positive');
+      const existing = ruleId === undefined ? null : await m.findOne(CustomerPricingRule, { where: { id: ruleId, accountId } });
+      if (ruleId !== undefined && !existing) throw new NotFoundException('Pricing agreement not found');
+      if (existing) {
+        if (existing.productId !== dto.productId) throw new BadRequestException('Cannot change the product of a pricing agreement');
+        const settlements = await m.find(SalesSettlement, { where: { accountId } });
+        const used = settlements.some(s => s.lines.some(line => line.pricingRuleId === existing.id));
+        if (used) throw new BadRequestException('Pricing agreement is referenced by a settlement and cannot be edited');
+      }
       const prior = await m.find(CustomerPricingRule, { where: { accountId, productId: dto.productId } });
       const to = dto.effectiveTo || null;
-      if (prior.some(p => p.effectiveFrom <= (to || '9999-12-31') && (p.effectiveTo || '9999-12-31') >= dto.effectiveFrom)) {
+      if (prior.some(p => p.id !== ruleId && p.effectiveFrom <= (to || '9999-12-31') && (p.effectiveTo || '9999-12-31') >= dto.effectiveFrom)) {
         throw new BadRequestException('Pricing date range overlaps an existing agreement');
       }
       return m.save(CustomerPricingRule, m.create(CustomerPricingRule, {
+        ...(existing ? { id: existing.id } : {}),
         accountId, productId: dto.productId, kind: dto.kind, currency: account.defaultCurrency,
         unitPrice: unit === null ? null : amount(unit),
         commissionPercent: commission === null ? null : amount(commission),
         agreedRetailPrice: retail === null ? null : amount(retail),
-        effectiveFrom: dto.effectiveFrom, effectiveTo: to, createdById: user.sub,
+        effectiveFrom: dto.effectiveFrom, effectiveTo: to, createdById: existing?.createdById ?? user.sub,
       }));
     });
   }
@@ -78,8 +87,14 @@ export class CustomerFinancialsService {
     let total = 0;
     const lines: SalesSettlement['lines'] = [];
     for (const item of report.items) {
-      const matches = rules.filter(p => p.productId === item.productId && p.effectiveFrom <= report.weekEnd && (!p.effectiveTo || p.effectiveTo >= report.weekEnd));
-      if (matches.length !== 1) throw new BadRequestException('Exactly one active pricing rule required for ' + item.articleNumber + ' at week end');
+      const productRules = rules.filter(p => p.productId === item.productId);
+      const matches = productRules.filter(p => p.effectiveFrom <= report.weekEnd && (!p.effectiveTo || p.effectiveTo >= report.weekEnd));
+      if (matches.length !== 1) {
+        const reason = matches.length > 1 ? `Overlapping agreements (${matches.length} matches)` :
+          !productRules.length ? 'No pricing agreement for this product' :
+          `No agreement covers this date. Configured periods: ${productRules.map(p => p.effectiveFrom + ' to ' + (p.effectiveTo || 'ongoing')).join('; ')}`;
+        throw new BadRequestException(`Exactly one active pricing rule required for ${item.articleNumber} at week end ${report.weekEnd}: ${reason}. Review Product Pricing Agreements in Financials.`);
+      }
       const p = matches[0];
       if (p.currency !== account.defaultCurrency) throw new BadRequestException('Pricing currency mismatch for ' + item.articleNumber);
       const commission = p.kind.startsWith('commission') ? percentBps(p.commissionPercent) : null;
