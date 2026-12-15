@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsObject,
   IsNotEmpty,
   IsEmail,
   IsOptional,
@@ -30,6 +31,10 @@ export class CreateUserDto {
   })
   @IsOptional()
   role?: string;
+
+  @IsObject()
+  @IsOptional()
+  permissions?: Record<string, boolean>;
 
   @IsInt()
   @IsOptional()

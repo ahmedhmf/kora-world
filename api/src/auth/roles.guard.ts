@@ -1,5 +1,7 @@
 import { Injectable, CanActivate, ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { permissionForRequest } from './permission-routes';
+import { hasPermission } from './permissions';
 import { ROLES_KEY } from './roles.decorator';
 import { AuthenticatedRequest } from './interfaces/authenticated-request.interface';
 
@@ -24,6 +26,11 @@ export class RolesGuard implements CanActivate {
       return false;
     }
 
+    if (user.role === 'accountant' && request.method) {
+      const permission = permissionForRequest(context.getClass().name, context.getHandler().name, request.method);
+      // Do not open experimental/admin-only endpoints unless explicitly mapped.
+      if (permission && (requiredRoles.includes('employee') || context.getClass().name === 'Phase2LBankController')) return hasPermission(user, permission);
+    }
     return requiredRoles.includes(user.role);
   }
 }

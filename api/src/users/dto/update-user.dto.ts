@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsObject,
   IsNotEmpty,
   IsEmail,
   IsOptional,
@@ -31,6 +32,10 @@ export class UpdateUserDto {
   })
   @IsOptional()
   role?: string;
+
+  @IsObject()
+  @IsOptional()
+  permissions?: Record<string, boolean>;
 
   @IsInt()
   @IsOptional()

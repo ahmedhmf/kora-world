@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { DhlTrackingController } from './dhl-tracking.controller';
@@ -32,6 +33,10 @@ describe('DhlTrackingController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [DhlTrackingController],
       providers: [
+        {
+          provide: DataSource,
+          useValue: { getRepository: jest.fn().mockReturnValue({ findOne: jest.fn().mockResolvedValue(null) }) },
+        },
         {
           provide: ConfigService,
           useValue: mockConfigService,

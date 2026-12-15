@@ -13,7 +13,7 @@ export class AcademyController {
   private async authorize(req: AuthenticatedRequest): Promise<string> {
     requireAcademyRole(req.user.role);
     await requireAcademyRelease(this.db,'academy');
-    return req.user.role;
+    return req.user.role === 'accountant' ? 'employee' : req.user.role;
   }
 
   @Get('categories')

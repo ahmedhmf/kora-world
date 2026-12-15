@@ -1,4 +1,5 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { AuthGuard } from './auth.guard';
@@ -20,6 +21,8 @@ describe('AuthGuard', () => {
     role: 'admin',
     supplierId: null,
   };
+
+  const db = { getRepository: () => ({ findOne: async () => ({ ...mockActiveUser, permissions: {} }) }) } as unknown as DataSource;
 
   const createMockExecutionContext = (reqProps: Partial<AuthenticatedRequest>): ExecutionContext => {
     return {
@@ -52,6 +55,7 @@ describe('AuthGuard', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthGuard,
+        { provide: DataSource, useValue: db },
         {
           provide: ConfigService,
           useValue: configService,
@@ -73,7 +77,7 @@ describe('AuthGuard', () => {
         return undefined;
       });
 
-      expect(() => new AuthGuard(configService as ConfigService)).toThrow(
+      expect(() => new AuthGuard(configService as ConfigService, db)).toThrow(
         'PRODUCTION SECURITY VIOLATION',
       );
     });
@@ -85,7 +89,7 @@ describe('AuthGuard', () => {
         return undefined;
       });
 
-      expect(() => new AuthGuard(configService as ConfigService)).toThrow(
+      expect(() => new AuthGuard(configService as ConfigService, db)).toThrow(
         'PRODUCTION SECURITY VIOLATION',
       );
     });
@@ -97,23 +101,23 @@ describe('AuthGuard', () => {
         return undefined;
       });
 
-      expect(() => new AuthGuard(configService as ConfigService)).not.toThrow();
+      expect(() => new AuthGuard(configService as ConfigService, db)).not.toThrow();
     });
   });
 
   describe('canActivate', () => {
-    it('should throw UnauthorizedException if no token is provided in cookies or headers', () => {
+    it('should throw UnauthorizedException if no token is provided in cookies or headers', async () => {
       const context = createMockExecutionContext({
         cookies: {},
         headers: {},
       } as unknown as AuthenticatedRequest);
 
-      expect(() => guard.canActivate(context)).toThrow(
+      await expect(guard.canActivate(context)).rejects.toThrow(
         new UnauthorizedException('Missing authentication token'),
       );
     });
 
-    it('should throw UnauthorizedException if token type is not Bearer in authorization header', () => {
+    it('should throw UnauthorizedException if token type is not Bearer in authorization header', async () => {
       const context = createMockExecutionContext({
         cookies: {},
         headers: {
@@ -121,12 +125,12 @@ describe('AuthGuard', () => {
         },
       } as unknown as AuthenticatedRequest);
 
-      expect(() => guard.canActivate(context)).toThrow(
+      await expect(guard.canActivate(context)).rejects.toThrow(
         new UnauthorizedException('Missing authentication token'),
       );
     });
 
-    it('should extract token from kora_token cookie and throw if verification fails', () => {
+    it('should extract token from kora_token cookie and throw if verification fails', async () => {
       const context = createMockExecutionContext({
         cookies: {
           kora_token: 'invalid-cookie-token',
@@ -136,13 +140,13 @@ describe('AuthGuard', () => {
 
       (verifyJwt as jest.Mock).mockReturnValue(null);
 
-      expect(() => guard.canActivate(context)).toThrow(
+      await expect(guard.canActivate(context)).rejects.toThrow(
         new UnauthorizedException('Invalid or expired authentication token'),
       );
       expect(verifyJwt).toHaveBeenCalledWith('invalid-cookie-token', 'custom_jwt_secret');
     });
 
-    it('should extract token from Authorization header and throw if verification fails', () => {
+    it('should extract token from Authorization header and throw if verification fails', async () => {
       const context = createMockExecutionContext({
         cookies: {},
         headers: {
@@ -152,13 +156,13 @@ describe('AuthGuard', () => {
 
       (verifyJwt as jest.Mock).mockReturnValue(null);
 
-      expect(() => guard.canActivate(context)).toThrow(
+      await expect(guard.canActivate(context)).rejects.toThrow(
         new UnauthorizedException('Invalid or expired authentication token'),
       );
       expect(verifyJwt).toHaveBeenCalledWith('invalid-header-token', 'custom_jwt_secret');
     });
 
-    it('should attach user payload to request and return true for valid cookie token', () => {
+    it('should attach user payload to request and return true for valid cookie token', async () => {
       const requestMock = {
         cookies: {
           kora_token: 'valid-cookie-token',
@@ -170,14 +174,14 @@ describe('AuthGuard', () => {
       const context = createMockExecutionContext(requestMock);
       (verifyJwt as jest.Mock).mockReturnValue(mockActiveUser);
 
-      const result = guard.canActivate(context);
+      const result = await guard.canActivate(context);
 
       expect(result).toBe(true);
-      expect(requestMock.user).toEqual(mockActiveUser);
+      expect(requestMock.user).toEqual({ ...mockActiveUser, permissions: {} });
       expect(verifyJwt).toHaveBeenCalledWith('valid-cookie-token', 'custom_jwt_secret');
     });
 
-    it('should attach user payload to request and return true for valid header token', () => {
+    it('should attach user payload to request and return true for valid header token', async () => {
       const requestMock = {
         cookies: {},
         headers: {
@@ -189,10 +193,10 @@ describe('AuthGuard', () => {
       const context = createMockExecutionContext(requestMock);
       (verifyJwt as jest.Mock).mockReturnValue(mockActiveUser);
 
-      const result = guard.canActivate(context);
+      const result = await guard.canActivate(context);
 
       expect(result).toBe(true);
-      expect(requestMock.user).toEqual(mockActiveUser);
+      expect(requestMock.user).toEqual({ ...mockActiveUser, permissions: {} });
       expect(verifyJwt).toHaveBeenCalledWith('valid-header-token', 'custom_jwt_secret');
     });
   });

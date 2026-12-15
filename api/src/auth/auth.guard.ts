@@ -3,7 +3,12 @@ import {
   ExecutionContext,
   Injectable,
   UnauthorizedException,
+  ForbiddenException,
 } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import { User } from '../users/entities/user.entity';
+import { permissionForRequest } from './permission-routes';
+import { hasPermission } from './permissions';
 import { ConfigService } from '@nestjs/config';
 import { verifyJwt } from './crypto-auth.helper';
 import { AuthenticatedRequest } from './interfaces/authenticated-request.interface';
@@ -12,7 +17,7 @@ import { AuthenticatedRequest } from './interfaces/authenticated-request.interfa
 export class AuthGuard implements CanActivate {
   private jwtSecret: string;
 
-  constructor(private configService: ConfigService) {
+  constructor(private configService: ConfigService, private readonly db: DataSource) {
     const secret = this.configService.get<string>('JWT_SECRET');
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
     const defaultSecret = 'kora_super_secret_jwt_key_2026';
@@ -26,7 +31,7 @@ export class AuthGuard implements CanActivate {
     this.jwtSecret = secret || defaultSecret;
   }
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const token = this.extractToken(request);
     if (!token) {
@@ -41,7 +46,13 @@ export class AuthGuard implements CanActivate {
     }
 
     // Attach user payload to request
-    request.user = payload;
+    const actor = await this.db.getRepository(User).findOne({ where: { id: payload.sub }, select: { id: true, role: true, name: true, email: true, supplierId: true, permissions: true } });
+    if (!actor) throw new UnauthorizedException('User no longer exists');
+    request.user = { ...payload, role: actor.role, name: actor.name, email: actor.email, supplierId: actor.supplierId, permissions: actor.permissions ?? {} };
+    if (actor.role === 'accountant') {
+      const required = permissionForRequest(context.getClass().name, context.getHandler().name, request.method);
+      if (required && !hasPermission(actor, required)) throw new ForbiddenException('Permission required: ' + required);
+    }
     return true;
   }
 

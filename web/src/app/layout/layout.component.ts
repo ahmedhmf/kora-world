@@ -32,7 +32,7 @@ export class LayoutComponent {
   private readonly router = inject(Router);
   academyHelpCategory(): string | null {
     const role = this.authService.currentUser()?.role;
-    if (role !== 'admin' && role !== 'employee') return null;
+    if (role !== 'admin' && role !== 'employee' && !this.authService.hasPermission('academy')) return null;
     const path = this.router.url.split(/[?#]/)[0];
     if (/^\/purchase-orders(?:\/|$)/.test(path)) return 'purchasing';
     if (/^\/accounts(?:\/|$)/.test(path)) return 'sales';
@@ -186,12 +186,20 @@ export class LayoutComponent {
         { label: 'Purchase Orders', route: '/purchase-orders', icon: 'clipboard-list' },
       ];
     }
+    const allowed = (item: {route: string; roles?: string[]}) => {
+      if (role === 'accountant') {
+        if (item.route === '/academy') return this.authService.hasPermission('academy');
+        if (item.route.startsWith('/warehouse')) return this.authService.hasPermission('warehouseView');
+        if (item.route === '/accounting/bank-reconciliation') return this.authService.hasPermission('bankReconciliation');
+        if (item.route === '/accounting/reports') return this.authService.hasPermission('financialReports');
+      }
+      return !item.roles || (!!role && item.roles.includes(role));
+    };
     return this.navItems
-      .filter(item => !item.roles || (!!role && item.roles.includes(role)))
+      .filter(allowed)
       .map(item => !item.subItems ? item : ({
         ...item,
-        subItems: item.subItems.filter(sub => !sub.roles ||
-          (!!role && sub.roles.includes(role))),
+        subItems: item.subItems.filter(allowed),
       }));
   }
 }

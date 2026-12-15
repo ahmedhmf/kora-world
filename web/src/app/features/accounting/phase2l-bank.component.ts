@@ -19,7 +19,7 @@ export class Phase2LBankComponent implements OnInit {
   readonly allowed = computed(() => {
     const h = window.location.hostname;
     return (h === 'localhost' || h === '127.0.0.1') &&
-      this.auth.currentUser()?.role === 'admin';
+      this.auth.hasPermission('bankReconciliation');
   });
   readonly accounts = signal<AccountingAccount[]>([]);
   readonly view = signal<Phase2LView | null>(null);

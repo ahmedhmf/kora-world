@@ -384,8 +384,8 @@ export class AccountDetailComponent implements OnInit {
   editingReportId: number | null = null;
   editingItems: Array<{ productId: number; quantity: number }> = [];
   editingRemarks = '';
-  canManageInventory(): boolean {
-    return ['admin', 'employee'].includes(this.authService.currentUser()?.role || '');
+  canManageInventory(permission: import('../../core/models/permissions').Permission = 'warehouseModify'): boolean {
+    return ['admin', 'employee'].includes(this.authService.currentUser()?.role || '') || this.authService.hasPermission(permission);
   }
 
   startEditReport(report: any): void {
