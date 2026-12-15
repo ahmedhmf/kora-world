@@ -25,7 +25,7 @@ export function permissionForRequest(controller: string, handler: string, method
       return 'financialReports';
     case 'DeliveryNotesController':
       if (/Sales/i.test(handler)) return write ? 'weeklySales' : undefined;
-      if (/adjust|returnStock/i.test(handler)) return 'warehouseModify';
+      if (/adjust|returnStock|listReturns/i.test(handler)) return write ? 'warehouseModify' : 'warehouseView';
       return write ? 'deliveryNotes' : undefined;
     case 'ProductsController': return write ? 'products' : undefined;
     case 'SuppliersController': return write ? 'suppliers' : undefined;
