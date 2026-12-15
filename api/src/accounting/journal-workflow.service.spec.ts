@@ -6,6 +6,8 @@ import { JournalEntryType } from './entities/journal-entry.entity';
 describe('JournalWorkflowService', () => {
   const manager = {
     query: jest.fn(),
+    delete: jest.fn(),
+    update: jest.fn(),
     findOne: jest.fn(),
     find: jest.fn(),
     exists: jest.fn(),
@@ -44,6 +46,44 @@ describe('JournalWorkflowService', () => {
       { id: 10, journalEntryId: 5, accountId: 1, debit: 12.34, credit: 0, amountBase: 12.34, exchangeRate: 1, currency: 'EGP' },
       { id: 11, journalEntryId: 5, accountId: 2, debit: 0, credit: 12.34, amountBase: -12.34, exchangeRate: 1, currency: 'EGP' },
     ]);
+  });
+
+  describe('journal removal', () => {
+    function setup(role: string, status: string, permissions = {}, reversal = true) {
+      manager.findOne.mockImplementation(async (cls, opts) => {
+        if (cls.name === 'User') return { id: 2, role, permissions };
+        if (opts.where.reversalOfId) return reversal ? { id: 6, type: JournalEntryType.MANUAL, postingStatus: 'posted', reversalOfId: 5 } : null;
+        return { id: 5, type: JournalEntryType.MANUAL, postingStatus: status };
+      });
+    }
+    it.each(['admin', 'accountant'])('allows %s to delete an unposted draft', async role => {
+      setup(role, 'draft');
+      expect(await service.remove(5, 2)).toEqual({ archived: false });
+      expect(manager.delete).toHaveBeenCalledWith(expect.anything(), 5);
+    });
+    it('archives both entries of a reversed pair without deleting ledger rows', async () => {
+      setup('accountant', 'reversed');
+      expect(await service.remove(5, 2)).toEqual({ archived: true });
+      expect(manager.update).toHaveBeenCalledWith(expect.anything(), [5, 6], expect.objectContaining({ archivedById: 2, archivedAt: expect.any(Date) }));
+      expect(manager.delete).not.toHaveBeenCalled();
+    });
+    it.each(['posted', 'pending_approval'])('rejects removal of %s journals', async status => {
+      setup('admin', status);
+      await expect(service.remove(5, 2)).rejects.toThrow(BadRequestException);
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+    it('requires an actual posted reversal', async () => {
+      setup('admin', 'reversed', {}, false);
+      await expect(service.remove(5, 2)).rejects.toThrow(BadRequestException);
+    });
+    it('blocks employees and accountants with the permission disabled', async () => {
+      setup('employee', 'draft');
+      await expect(service.remove(5, 2)).rejects.toThrow(ForbiddenException);
+      setup('accountant', 'draft', { deleteJournals: false });
+      await expect(service.remove(5, 2)).rejects.toThrow(ForbiddenException);
+      expect(manager.delete).not.toHaveBeenCalled();
+    });
   });
 
   it('creates a balanced draft without posting it', async () => {
