@@ -347,15 +347,20 @@
   </section>
 </div>
 }
-<details id="account-stock" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
-  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
-    <span class="min-w-0"><span class="block font-semibold">Stock Corrections</span><span class="block text-xs text-zinc-400 mt-1">Adjust inventory with a recorded reason</span></span>
-    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
-  </summary>
-<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
-            <h2 class="text-lg font-bold text-white">Stock Corrections</h2>
-            <p class="text-sm text-zinc-400">Use a negative quantity to remove damaged, missing, or incorrectly counted stock. Use a positive quantity to restore stock. Every adjustment is recorded.</p>
-            @if (canManageInventory('warehouseModify')) {
+<section id="account-stock" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-white">Stock Corrections</h2><p class="text-sm text-zinc-400">Audited stock changes with explanations.</p></div>@if (canManageInventory('warehouseModify')) {<button type="button" (click)="stockCorrectionOpen.set(true)" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ Record correction</button>}</div>            <h3 class="text-sm font-semibold text-white">Correction History</h3>
+            @for (change of adjustments(); track change.id) {
+              <div class="border-t border-zinc-800 pt-3 text-sm text-zinc-300">
+                <p><strong>{{ change.articleNumber }}</strong> — {{ change.quantity > 0 ? '+' : '' }}{{ change.quantity }} · {{ change.reason }}</p>
+                <p class="text-zinc-400">{{ change.notes }}</p>
+                <p class="text-xs text-zinc-500">{{ change.createdByName }} · {{ change.createdAt | date:'medium' }}</p>
+              </div>
+            } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
+</section>
+@if (stockCorrectionOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closestockCorrection()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Record stock correction" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record stock correction</h2><button type="button" aria-label="Close" (click)="closestockCorrection()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">            @if (canManageInventory('warehouseModify')) {
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label class="text-sm text-zinc-300">Product
                   <select [(ngModel)]="correctionProductId" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -382,15 +387,9 @@
               </div>
               <button type="button" [disabled]="salesBusy()" (click)="saveCorrection()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Record Stock Correction</button>
             }
-            <h3 class="text-sm font-semibold text-white">Correction History</h3>
-            @for (change of adjustments(); track change.id) {
-              <div class="border-t border-zinc-800 pt-3 text-sm text-zinc-300">
-                <p><strong>{{ change.articleNumber }}</strong> — {{ change.quantity > 0 ? '+' : '' }}{{ change.quantity }} · {{ change.reason }}</p>
-                <p class="text-zinc-400">{{ change.notes }}</p>
-                <p class="text-xs text-zinc-500">{{ change.createdByName }} · {{ change.createdAt | date:'medium' }}</p>
-              </div>
-            } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
-          </section></details>
+</div>
+</section></div>
+}
           @if (canManageInventory('warehouseModify')) {
             <div class="mb-8"><app-customer-returns [accountId]="acct.id" (returned)="loadInventory()" /></div>
           }
@@ -569,15 +568,22 @@
                 </div>
               } @empty { <p class="text-sm text-zinc-500">No saved statements yet.</p> }
             </section>
-            <details id="account-pricing" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
-  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
-    <span class="min-w-0"><span class="block font-semibold">Product Pricing Agreements</span><span class="block text-xs text-zinc-400 mt-1">Manage effective dates and agreed prices</span></span>
-    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
-  </summary>
-<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
-              <h2 class="text-lg font-bold text-white">Product Pricing Agreements</h2>
-              <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. The agreement must cover the reporting week end, including for historical reports. Actual retail pricing requires a retail amount in the weekly sales report. Agreements already referenced by settlements cannot be edited.</p>
-              @if (canManageInventory('pricingAgreements')) {
+            <section id="account-pricing" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap justify-between items-center gap-3"><div><h2 class="font-semibold text-white">Product Pricing Agreements</h2><p class="text-sm text-zinc-400">Effective dates, wholesale prices and commission rules.</p></div>@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openPricingEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ New agreement</button>}</div>              @for (rule of pricingRules(); track rule.id) {
+                <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
+                  {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
+                  @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
+                  @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
+                  @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
+                  · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
+                  @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
+                </p>
+              } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
+</section>
+@if (pricingEntryOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closepricingEntry()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Product pricing agreement" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Product pricing agreement</h2><button type="button" aria-label="Close" (click)="closepricingEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">              @if (canManageInventory('pricingAgreements')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label class="text-sm text-zinc-300">Product
                     <select [disabled]="editingPricingRuleId !== null || financialBusy()" [(ngModel)]="pricingProductId" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -617,36 +623,10 @@
                 <button type="button" [disabled]="financialBusy()" (click)="addPricingRule()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">{{ editingPricingRuleId === null ? 'Save Pricing Agreement' : 'Update Pricing Agreement' }}</button>
                 @if (editingPricingRuleId !== null) { <button type="button" [disabled]="financialBusy()" (click)="cancelPricingEdit()" class="text-zinc-300 px-3 py-2">Cancel edit</button> }
               }
-              @for (rule of pricingRules(); track rule.id) {
-                <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
-                  {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
-                  @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
-                  @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
-                  @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
-                  · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
-                  @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
-                </p>
-              } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
-            </section></details>
-            <details id="account-payments" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
-  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
-    <span class="min-w-0"><span class="block font-semibold">Payments &amp; Reconciliation</span><span class="block text-xs text-zinc-400 mt-1">Record receipts and allocate balances</span></span>
-    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
-  </summary>
-<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
-              <h2 class="text-lg font-bold text-white">Payments &amp; Reconciliation</h2>
-              @if (canManageInventory('customerPayments')) {
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <input [(ngModel)]="paymentAmount" placeholder="Amount received" aria-label="Payment amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <input type="date" [(ngModel)]="paymentDate" aria-label="Payment date" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <input [(ngModel)]="paymentReference" placeholder="Bank/payment reference" aria-label="Payment reference" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <select [(ngModel)]="paymentMethod" aria-label="Payment method" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                    <option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
-                  </select>
-                </div>
-                <button type="button" [disabled]="financialBusy()" (click)="recordPayment()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">Record Payment</button>
-              }
-              @if (financialOverview(); as fin) {
+</div>
+</section></div>
+}
+<section id="account-payments" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-white">Payments &amp; Reconciliation</h2><p class="text-sm text-zinc-400">Record receipts and allocate funds to settlements.</p></div>@if (canManageInventory('customerPayments')) {<button type="button" (click)="paymentEntryOpen.set(true)" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ Record payment</button>}</div>              @if (financialOverview(); as fin) {
                 <h3 class="font-semibold text-white">Received payments</h3>
                 @for (payment of fin.payments; track payment.id) {
                   <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
@@ -674,7 +654,25 @@
                   <button type="button" [disabled]="financialBusy()" (click)="allocatePayment()" class="bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold">Allocate Payment</button>
                 }
               }
-            </section></details>
+</section>
+@if (paymentEntryOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closepaymentEntry()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Record customer payment" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record customer payment</h2><button type="button" aria-label="Close" (click)="closepaymentEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">              @if (canManageInventory('customerPayments')) {
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <input [(ngModel)]="paymentAmount" placeholder="Amount received" aria-label="Payment amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+                  <input type="date" [(ngModel)]="paymentDate" aria-label="Payment date" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+                  <input [(ngModel)]="paymentReference" placeholder="Bank/payment reference" aria-label="Payment reference" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+                  <select [(ngModel)]="paymentMethod" aria-label="Payment method" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
+                    <option value="bank_transfer">Bank transfer</option><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option>
+                  </select>
+                </div>
+                <button type="button" [disabled]="financialBusy()" (click)="recordPayment()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">Record Payment</button>
+              }
+</div>
+</section></div>
+}
           </div>
         } @else if (activeTab() === 'details') {
           <!-- ── Detail Sections ──────────────────────────────── -->
