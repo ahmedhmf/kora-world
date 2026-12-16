@@ -17,14 +17,14 @@
         [class.kw-sidebar-collapsed]="isSidebarCollapsed()" class="fixed inset-y-0 left-0 z-45 w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col flex-shrink-0 transition-transform duration-300 ease-in-out md:static md:translate-x-0 print:hidden" aria-label="Primary navigation"
       >
         <!-- Logo -->
-        <div class="px-4 py-5 border-b border-zinc-800">
+        <div [class.md:!px-2]="isSidebarCollapsed()" class="px-4 py-5 border-b border-zinc-800">
           <a
             routerLink="/dashboard"
             (click)="isMobileOpen.set(false)"
             class="flex items-center hover:opacity-80 transition-opacity overflow-hidden"
           >
             <svg
-              width="150"
+              [attr.width]="isSidebarCollapsed() ? 48 : 150"
               height="32"
               viewBox="0 0 224 48"
               fill="none"
@@ -123,7 +123,7 @@
                   type="button"
                   (click)="isSidebarCollapsed() ? (isSidebarCollapsed.set(false), toggleSubmenu(item.label)) : toggleSubmenu(item.label)"
                   [attr.aria-expanded]="isSubmenuOpen(item.label)"
-                  [attr.title]="item.label" class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm font-medium cursor-pointer text-left"
+                  [attr.title]="item.label" [class.bg-zinc-800]="isNavigationActive(item)" [class.text-white]="isNavigationActive(item)" class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm font-medium cursor-pointer text-left"
                 >
                   <div class="flex items-center gap-3">
                     <lucide-icon [name]="item.icon" class="w-4 h-4 text-zinc-400 shrink-0"></lucide-icon>
@@ -144,7 +144,7 @@
                       <a
                         [routerLink]="sub.route"
                         (click)="isMobileOpen.set(false)"
-                        routerLinkActive="bg-zinc-850 text-white"
+                        routerLinkActive="bg-zinc-800 text-white border-l-2 border-red-500"
                         [routerLinkActiveOptions]="{ exact: true }"
                         class="flex items-center gap-2.5 px-3 py-2 rounded text-zinc-450 hover:text-white transition-colors text-xs font-medium"
                       >
@@ -157,7 +157,7 @@
                 <a
                   [routerLink]="item.route"
                   (click)="isMobileOpen.set(false)"
-                  [attr.title]="item.label" routerLinkActive="bg-zinc-800 text-white"
+                  [attr.title]="item.label" [class.border-l-2]="isNavigationActive(item)" [class.border-red-500]="isNavigationActive(item)" routerLinkActive="bg-zinc-800 text-white"
                   [routerLinkActiveOptions]="{ exact: false }"
                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm font-medium"
                 >
