@@ -35,7 +35,6 @@ export class SupplierFormComponent implements OnInit {
     leadTimeDays: undefined,
     currency: '',
     notes: '',
-    shippingRatePerKg: undefined,
   };
 
   get filteredCountries(): string[] {
@@ -80,7 +79,6 @@ export class SupplierFormComponent implements OnInit {
               leadTimeDays: supplier.leadTimeDays,
               currency: supplier.currency,
               notes: supplier.notes,
-              shippingRatePerKg: supplier.shippingRatePerKg,
             };
             this.contacts = supplier.contacts ? JSON.parse(JSON.stringify(supplier.contacts)) : [];
             this.cdr.detectChanges();
@@ -99,8 +97,7 @@ export class SupplierFormComponent implements OnInit {
           leadTimeDays: undefined,
           currency: '',
           notes: '',
-          shippingRatePerKg: undefined,
-        };
+              };
         // Default with 1 contact
         this.contacts = [{
           name: '',
@@ -126,7 +123,6 @@ export class SupplierFormComponent implements OnInit {
       paymentTerms: this.form.paymentTerms || undefined,
       leadTimeDays: this.form.leadTimeDays ? +this.form.leadTimeDays : undefined,
       notes: this.form.notes || undefined,
-      shippingRatePerKg: this.form.shippingRatePerKg ? +this.form.shippingRatePerKg : undefined,
       contacts: this.contacts.map((c) => ({
         id: c.id,
         name: c.name,
