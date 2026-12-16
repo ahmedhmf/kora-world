@@ -359,8 +359,12 @@
 
         } @else if (activeTab() === 'financials') {
           <div class="space-y-6">
+<nav aria-label="Finance workspace" class="flex flex-wrap gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-2">
+@for (area of financeAreas; track area.id) {<button type="button" (click)="financeArea.set(area.id)" [attr.aria-current]="financeArea() === area.id ? 'page' : null" class="rounded-lg px-4 py-2 text-sm font-medium" [class.bg-red-600]="financeArea() === area.id" [class.text-white]="financeArea() === area.id" [class.text-zinc-400]="financeArea() !== area.id">{{ area.label }}</button>}
+</nav>
             @if (financialError()) { <p class="text-red-400 text-sm">{{ financialError() }}</p> }
             @if (financialSuccess()) { <p class="text-emerald-400 text-sm">{{ financialSuccess() }}</p> }
+@if (financeArea() === 'summary') {
             <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <div class="flex justify-between items-center">
                 <h2 class="text-lg font-bold text-white">Customer Financials</h2>
@@ -467,7 +471,9 @@
                 </div>
               } @empty { <p class="text-sm text-zinc-500">No saved statements yet.</p> }
             </section>
-            <section id="account-pricing" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap justify-between items-center gap-3"><div><h2 class="font-semibold text-white">Product Pricing Agreements</h2><p class="text-sm text-zinc-400">Effective dates, wholesale prices and commission rules.</p></div>@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openPricingEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ New agreement</button>}</div>              @for (rule of pricingRules(); track rule.id) {
+            }
+@if (financeArea() === 'pricing') {
+<section id="account-pricing" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap justify-between items-center gap-3"><div><h2 class="font-semibold text-white">Product Pricing Agreements</h2><p class="text-sm text-zinc-400">Effective dates, wholesale prices and commission rules.</p></div>@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openPricingEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ New agreement</button>}</div>              @for (rule of pricingRules(); track rule.id) {
                 <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
                   {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
                   @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
@@ -525,6 +531,8 @@
 </div>
 </section></div>
 }
+}
+@if (financeArea() === 'payments') {
 <section id="account-payments" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-white">Payments &amp; Reconciliation</h2><p class="text-sm text-zinc-400">Record receipts and allocate funds to settlements.</p></div>@if (canManageInventory('customerPayments')) {<button type="button" (click)="paymentEntryOpen.set(true)" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ Record payment</button>}</div>              @if (financialOverview(); as fin) {
                 <h3 class="font-semibold text-white">Received payments</h3>
                 @for (payment of fin.payments; track payment.id) {
@@ -562,6 +570,7 @@
 </div>
 </section></div>
 }
+          }
           </div>
         } @else if (activeTab() === 'details') {
         <!-- Account locations and contacts -->
