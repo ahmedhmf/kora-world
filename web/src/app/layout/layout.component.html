@@ -1,11 +1,12 @@
 <div
       class="flex h-screen bg-zinc-950 text-white overflow-hidden print:bg-white print:text-black print:h-auto print:overflow-visible"
     >
+      <a href="#main-content" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-black print:hidden">Skip to main content</a>
       <!-- Sidebar backdrop for mobile -->
       @if (isMobileOpen()) {
         <div
           (click)="isMobileOpen.set(false)"
-          class="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 md:hidden print:hidden"
+          class="fixed inset-0 bg-black/70 backdrop-blur-sm z-30 md:hidden print:hidden"
         ></div>
       }
 
@@ -13,7 +14,7 @@
       <aside
         [class.translate-x-0]="isMobileOpen()"
         [class.-translate-x-full]="!isMobileOpen()"
-        class="fixed inset-y-0 left-0 z-45 w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col flex-shrink-0 transition-transform duration-300 ease-in-out md:static md:translate-x-0 print:hidden"
+        class="fixed inset-y-0 left-0 z-45 w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col flex-shrink-0 transition-transform duration-300 ease-in-out md:static md:translate-x-0 print:hidden" aria-label="Primary navigation"
       >
         <!-- Logo -->
         <div class="px-6 py-5 border-b border-zinc-800">
@@ -332,8 +333,13 @@
           </button>
         </header>
 
+        <!-- Consistent workspace context bar -->
+        <div class="hidden shrink-0 items-center justify-between gap-4 border-b border-zinc-800 bg-zinc-950/90 px-6 py-3 md:flex print:hidden">
+          <div class="flex items-center gap-2 text-sm"><span class="font-semibold tracking-widest text-white">KORA</span><span class="text-zinc-600">/</span><span class="text-zinc-400">World Workspace</span></div>
+          <div class="flex items-center gap-3"><span class="h-2 w-2 rounded-full bg-red-500" aria-hidden="true"></span><span class="text-xs text-zinc-400">Operations</span></div>
+        </div>
         <!-- Main content -->
-        <main class="flex-1 overflow-auto print:overflow-visible">
+        <main id="main-content" tabindex="-1" class="flex-1 overflow-auto print:overflow-visible">
           @if (academyHelpCategory(); as category) {
             <div class="flex justify-end px-4 pt-3 print:hidden">
               <a routerLink="/academy" [queryParams]="{category: category}" target="_blank" rel="noopener" class="rounded border border-zinc-500 px-3 py-1.5 text-sm">How to do this · Academy ↗</a>
