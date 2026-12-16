@@ -16,7 +16,7 @@ export interface RetailPriceView {
   updatedAt: Date | null;
 }
 
-function positiveInteger(value: unknown, field: string): asserts value is number {
+export function positiveInteger(value: unknown, field: string): asserts value is number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0 || value > MAX_INT) {
     throw new BadRequestException(field + ' must be a positive 32-bit integer');
   }

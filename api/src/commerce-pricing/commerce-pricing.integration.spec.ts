@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { DataSource, QueryRunner } from 'typeorm';
 import { CreateCommerceRetailPricing1795800000001 } from '../migrations/1795800000001-CreateCommerceRetailPricing';
 import { CommercePricingService } from './commerce-pricing.service';
+import { B2bPricingService } from './b2b-pricing.service';
+import { CreateCommerceB2bPricing1795800000002 } from '../migrations/1795800000002-CreateCommerceB2bPricing';
 
 const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
 
@@ -13,6 +15,9 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
   let runner: QueryRunner;
   let service: CommercePricingService;
   let listId: number;
+  let b2bListId: number;
+  let b2b: B2bPricingService;
+  const b2bMigration = new CreateCommerceB2bPricing1795800000002();
   const migration = new CreateCommerceRetailPricing1795800000001();
 
   beforeAll(async () => {
@@ -47,13 +52,16 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     await runner.query("INSERT INTO products VALUES (1, TRUE, 12.50, 'USD', 15, 3199, 2500), (2, TRUE, 8, 'USD', NULL, NULL, NULL)");
     await runner.query('INSERT INTO users VALUES (7), (8)');
     await migration.up(runner);
-    const [list] = await runner.query('SELECT id FROM price_lists');
+    // Existing retail configuration must survive the additive B2B migration.
+    const [list] = await runner.query("SELECT id FROM price_lists WHERE channel = 'retail'");
     listId = list.id;
     // Keep service operations on this transaction's isolated schema.
-    service = new CommercePricingService({
+    const isolatedDb = {
       query: (sql: string, values?: unknown[]) => runner.query(sql, values),
       transaction: async (work: (manager: QueryRunner['manager']) => Promise<unknown>) => work(runner.manager),
-    } as unknown as DataSource);
+    } as unknown as DataSource;
+    service = new CommercePricingService(isolatedDb);
+    b2b = new B2bPricingService(isolatedDb);
   }, 30000);
 
   afterAll(async () => {
@@ -76,7 +84,7 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     }
   }
 
-  it('creates only the market list, persists a retail price separately, and enforces constraints', async () => {
+  it('preserves retail prices, isolates B2B tiers per product, and enforces database constraints', async () => {
     expect(await runner.query('SELECT * FROM product_prices')).toEqual([]);
     expect(await service.list(1)).toEqual([
       expect.objectContaining({ priceListId: listId, currency: 'EGP', taxTreatment: 'inclusive', amountMinor: null, priceReady: false }),
@@ -97,6 +105,36 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     await rejectedSql(insert, [2, listId, 0], '23514');
     await rejectedSql(insert, [999, listId, 10], '23503');
     await rejectedSql(insert, [2, 999, 10], '23503');
+    await b2bMigration.up(runner);
+    const [wholesale] = await runner.query("SELECT id FROM price_lists WHERE channel = 'wholesale'");
+    b2bListId = wholesale.id;
+    expect(await runner.query('SELECT * FROM product_b2b_prices')).toEqual([]);
+    expect(await b2b.list(1)).toEqual([
+      expect.objectContaining({ tier: '50_plus', minimumQuantity: 50, manualOnly: false, amountMinor: null, currency: 'EGP', taxTreatment: 'inclusive' }),
+      expect.objectContaining({ tier: '100_plus', minimumQuantity: 100, manualOnly: false, amountMinor: null }),
+      expect.objectContaining({ tier: 'bulk', minimumQuantity: null, manualOnly: true, amountMinor: null }),
+    ]);
+    await b2b.set(1, b2bListId, '50_plus', { amountMinor: 260000 }, 7);
+    await b2b.set(1, b2bListId, '100_plus', { amountMinor: 240000 }, 7);
+    await b2b.set(1, b2bListId, 'bulk', { amountMinor: 210000 }, 8);
+    await b2b.set(1, b2bListId, '50_plus', { amountMinor: 250000 }, 8);
+    expect((await b2b.list(1)).map(p => p.amountMinor)).toEqual([250000, 240000, 210000]);
+    expect((await b2b.list(2)).map(p => p.amountMinor)).toEqual([null, null, null]);
+    expect(await service.list(1)).toEqual([expect.objectContaining({ amountMinor: 299900, priceListId: listId })]);
+    expect(await runner.query('SELECT * FROM products ORDER BY id')).toEqual(before);
+    await expect(service.set(1, b2bListId, { amountMinor: 100 }, 7)).rejects.toThrow('Active retail price list not found');
+    await expect(b2b.set(1, listId, 'bulk', { amountMinor: 100 }, 7)).rejects.toThrow('Active B2B price list not found');
+    const insertB2b = 'INSERT INTO product_b2b_prices (product_id, price_list_id, tier, amount_minor) VALUES ($1,$2,$3,$4)';
+    await rejectedSql(insertB2b, [1, b2bListId, '50_plus', 100], '23505');
+    await rejectedSql(insertB2b, [2, b2bListId, '500_plus', 100], '23514');
+    await rejectedSql(insertB2b, [2, b2bListId, 'bulk', 0], '23514');
+    await rejectedSql(insertB2b, [2, listId, 'bulk', 100], '23503');
+    await rejectedSql(insertB2b, [999, b2bListId, 'bulk', 100], '23503');
+    await rejectedSql(insert, [2, b2bListId, 100], '23503');
+    await expect(b2bMigration.down(runner)).rejects.toThrow('B2B prices exist');
+    await runner.query('DELETE FROM product_b2b_prices');
+    await b2bMigration.down(runner);
+    expect(await runner.query("SELECT to_regclass('product_b2b_prices') AS table_name")).toEqual([{ table_name: null }]);
     await runner.query('UPDATE products SET is_active = FALSE WHERE id = 1');
     expect(await service.list(1)).toEqual([expect.objectContaining({ amountMinor: 299900, priceReady: false })]);
     await expect(migration.down(runner)).rejects.toThrow('Retail prices exist');
