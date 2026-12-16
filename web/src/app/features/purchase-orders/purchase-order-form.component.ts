@@ -34,7 +34,6 @@ export class PurchaseOrderFormComponent implements OnInit {
   lineItems: { productId: number; quantity: number }[] = [];
   readOnlyLineItems: any[] = [];
   poTotalValue = 0;
-  poShippingCost = 0;
 
   form: any = {
     supplierId: 0,
@@ -45,7 +44,6 @@ export class PurchaseOrderFormComponent implements OnInit {
     currency: 'USD',
     carrier: '',
     trackingNumber: '',
-    shippingCost: 0,
     shippingCost: 0,
   };
 
@@ -75,7 +73,6 @@ export class PurchaseOrderFormComponent implements OnInit {
             this.supplierName = po.supplier?.name || '';
             this.readOnlyLineItems = po.lineItems || [];
             this.poTotalValue = po.totalValue || 0;
-            this.poShippingCost = po.shippingCost || 0;
             this.cdr.detectChanges();
           },
           error: (err) => console.error('PurchaseOrderForm: error loading data:', err)
@@ -92,12 +89,12 @@ export class PurchaseOrderFormComponent implements OnInit {
           currency: 'USD',
           carrier: '',
           trackingNumber: '',
+          shippingCost: 0,
         };
         this.supplierName = '';
         this.readOnlyLineItems = [];
         this.lineItems = [];
         this.poTotalValue = 0;
-        this.poShippingCost = 0;
 
         this.api.getSuppliers().subscribe({
           next: (suppliers) => {
