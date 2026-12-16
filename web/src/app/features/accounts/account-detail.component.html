@@ -319,23 +319,13 @@
             <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
               <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
             </label>
-            <div class="space-y-3">
-              <h3 class="text-sm font-semibold text-zinc-200">Quantities sold</h3>
-              @for (item of salesItems; track $index; let i = $index) {
-                <div class="flex items-center gap-3 flex-wrap">
-                  <select [(ngModel)]="item.productId" class="flex-1 min-w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                    <option [ngValue]="0">Select delivered product...</option>
-                    @for (product of inventory(); track product.productId) {
-                      <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }} ({{ product.quantity }} remaining)</option>
-                    }
-                  </select>
-                  <input type="number" min="1" step="1" [(ngModel)]="item.quantity" aria-label="Quantity sold" class="w-24 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" placeholder="Actual retail/unit (if applicable)" aria-label="Actual retail price per unit" class="w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <button type="button" (click)="removeSalesItem(i)" class="text-red-400 text-sm">Remove</button>
-                </div>
-              }
-              <button type="button" (click)="addSalesItem()" class="text-blue-400 text-sm">+ Add product</button>
-            </div>
+            <div class="space-y-3"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-sm font-semibold text-white">Products sold</h3><span class="text-xs text-zinc-400">{{ salesItems.length }} line(s) · {{ salesTotalQuantity() }} balls</span></div>
+<label class="block text-xs text-zinc-400">Search available stock
+<input [(ngModel)]="salesProductSearch" placeholder="Search article number or product name" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></label>
+<div class="overflow-x-auto rounded-lg border border-zinc-700"><table class="w-full min-w-[690px] text-left text-sm"><thead class="bg-zinc-800/80 text-zinc-300"><tr><th class="p-3">Product</th><th class="p-3">Available</th><th class="p-3">Sold</th><th class="p-3">Actual retail / unit</th><th class="p-3">Action</th></tr></thead><tbody class="divide-y divide-zinc-800">
+@for (item of salesItems; track $index; let i = $index) {<tr><td class="p-2"><select [(ngModel)]="item.productId" [attr.aria-label]="'Product on line ' + (i + 1)" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white"><option [ngValue]="0">Select product</option>@for (product of inventory(); track product.productId) {@if (product.productId === item.productId || matchesSalesSearch(product.articleNumber, product.productName)) {<option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }}</option>}}</select></td><td class="p-2 text-zinc-300">{{ salesAvailableQuantity(item.productId) }}</td><td class="p-2"><input type="number" min="1" step="1" [(ngModel)]="item.quantity" [attr.aria-label]="'Quantity sold on line ' + (i + 1)" class="w-24 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" [disabled]="!item.productId" [attr.aria-label]="'Actual retail price on line ' + (i + 1)" placeholder="Optional" class="w-40 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><button type="button" (click)="removeSalesItem(i)" class="text-red-400 hover:text-red-300">Remove</button></td></tr>}
+</tbody></table></div><button type="button" (click)="addSalesItem()" class="rounded-lg border border-zinc-600 px-3 py-2 text-sm text-white hover:bg-zinc-800">+ Add product</button>
+<p class="text-xs text-zinc-400">Only products in the customer's recorded inventory can be selected. Drafts do not deduct stock.</p></div>
             <label class="block text-sm text-zinc-300">Remarks (optional)
               <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
             </label>
@@ -357,9 +347,9 @@
             } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
 </section>
 @if (stockCorrectionOpen()) {
-<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closestockCorrection()" role="presentation">
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closeStockCorrection()" role="presentation">
 <section role="dialog" aria-modal="true" aria-label="Record stock correction" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
-<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record stock correction</h2><button type="button" aria-label="Close" (click)="closestockCorrection()" class="text-zinc-300 hover:text-white">✕</button></header>
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record stock correction</h2><button type="button" aria-label="Close" (click)="closeStockCorrection()" class="text-zinc-300 hover:text-white">✕</button></header>
 <div class="space-y-4 p-5">            @if (canManageInventory('warehouseModify')) {
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label class="text-sm text-zinc-300">Product
@@ -580,9 +570,9 @@
               } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
 </section>
 @if (pricingEntryOpen()) {
-<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closepricingEntry()" role="presentation">
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closePricingEntry()" role="presentation">
 <section role="dialog" aria-modal="true" aria-label="Product pricing agreement" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
-<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Product pricing agreement</h2><button type="button" aria-label="Close" (click)="closepricingEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Product pricing agreement</h2><button type="button" aria-label="Close" (click)="closePricingEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
 <div class="space-y-4 p-5">@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}              @if (canManageInventory('pricingAgreements')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label class="text-sm text-zinc-300">Product
@@ -635,30 +625,20 @@
                   </p>
                 } @empty { <p class="text-sm text-zinc-500">No payments recorded.</p> }
                 @if (canManageInventory('customerPayments')) {
-                  <h3 class="font-semibold text-white">Allocate payment to settlement</h3>
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <select [(ngModel)]="allocationPaymentId" aria-label="Payment to allocate" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                      <option [ngValue]="0">Select payment</option>
-                      @for (payment of fin.payments; track payment.id) {
-                        @if (+payment.unallocated > 0) { <option [ngValue]="payment.id">#{{ payment.id }} · {{ payment.reference }} ({{ +payment.unallocated | currency:fin.currency }})</option> }
-                      }
-                    </select>
-                    <select [(ngModel)]="allocationSettlementId" aria-label="Settlement to pay" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                      <option [ngValue]="0">Select settlement</option>
-                      @for (settlement of fin.settlements; track settlement.id) {
-                        @if (settlement.status === 'active' && +settlement.outstanding > 0) { <option [ngValue]="settlement.id">Report #{{ settlement.reportId }} ({{ +settlement.outstanding | currency:fin.currency }})</option> }
-                      }
-                    </select>
-                    <input [(ngModel)]="allocationAmount" placeholder="Amount to allocate" aria-label="Allocation amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  </div>
-                  <button type="button" [disabled]="financialBusy()" (click)="allocatePayment()" class="bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold">Allocate Payment</button>
+                  <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-4 space-y-4"><div><h3 class="font-semibold text-white">Allocate payment to settlement</h3><p class="text-xs text-zinc-400">Choose an unallocated receipt and an outstanding settlement. The amount cannot exceed either balance.</p></div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-3"><label class="text-xs text-zinc-400">Available payment<select [(ngModel)]="allocationPaymentId" aria-label="Payment to allocate" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white"><option [ngValue]="0">Select payment</option>@for (payment of fin.payments; track payment.id) {@if (+payment.unallocated > 0) {<option [ngValue]="payment.id">#{{ payment.id }} · {{ payment.reference }} ({{ +payment.unallocated | currency:fin.currency }})</option>}}</select></label>
+<label class="text-xs text-zinc-400">Outstanding settlement<select [(ngModel)]="allocationSettlementId" aria-label="Settlement to pay" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white"><option [ngValue]="0">Select settlement</option>@for (settlement of fin.settlements; track settlement.id) {@if (settlement.status === 'active' && +settlement.outstanding > 0) {<option [ngValue]="settlement.id">Report #{{ settlement.reportId }} ({{ +settlement.outstanding | currency:fin.currency }})</option>}}</select></label>
+<label class="text-xs text-zinc-400">Amount to allocate<input [(ngModel)]="allocationAmount" inputmode="decimal" placeholder="0.00" aria-label="Allocation amount" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white" /></label></div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Payment available<div class="mt-1 text-base font-semibold text-white">{{ allocationAvailable(fin) | currency:fin.currency }}</div></div><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Settlement outstanding<div class="mt-1 text-base font-semibold text-white">{{ allocationOutstanding(fin) | currency:fin.currency }}</div></div><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Maximum allocatable<div class="mt-1 text-base font-semibold text-white">{{ allocationMaximum(fin) | currency:fin.currency }}</div></div></div>
+@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}
+<button type="button" [disabled]="financialBusy() || !validAllocation(fin)" (click)="allocatePayment()" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Allocate payment</button></div>
                 }
               }
 </section>
 @if (paymentEntryOpen()) {
-<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closepaymentEntry()" role="presentation">
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closePaymentEntry()" role="presentation">
 <section role="dialog" aria-modal="true" aria-label="Record customer payment" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
-<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record customer payment</h2><button type="button" aria-label="Close" (click)="closepaymentEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record customer payment</h2><button type="button" aria-label="Close" (click)="closePaymentEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
 <div class="space-y-4 p-5">@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}              @if (canManageInventory('customerPayments')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <input [(ngModel)]="paymentAmount" placeholder="Amount received" aria-label="Payment amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
