@@ -67,6 +67,28 @@ describe('JournalWorkflowService', () => {
       expect(manager.update).toHaveBeenCalledWith(expect.anything(), [5, 6], expect.objectContaining({ archivedById: 2, archivedAt: expect.any(Date) }));
       expect(manager.delete).not.toHaveBeenCalled();
     });
+    it.each(['admin', 'accountant'])('allows %s to archive a reversed founder journal without removing linked records', async role => {
+      setup(role, 'reversed');
+      manager.query.mockResolvedValueOnce([{present:true}]).mockResolvedValueOnce([{account_id:1,kind:'expense'}]).mockResolvedValueOnce([{account_id:1}]);
+      expect(await service.remove(5, 2)).toEqual({ archived: true });
+      expect(manager.query).toHaveBeenCalledWith('SELECT account_id,kind FROM founder_transactions WHERE journal_id=$1', [5]);
+      expect(manager.update).toHaveBeenCalledWith(expect.anything(), [5, 6], expect.objectContaining({ archivedById: 2, archivedAt: expect.any(Date) }));
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(manager.query).toHaveBeenCalledTimes(3);
+    });
+    it('does not hard delete founder drafts or their evidence', async () => {
+      setup('admin', 'draft');
+      manager.query.mockResolvedValueOnce([{present:true}]).mockResolvedValueOnce([{account_id:1,kind:'expense'}]).mockResolvedValueOnce([{account_id:1}]);
+      await expect(service.remove(5, 2)).rejects.toThrow('Founder drafts cannot be deleted here');
+      expect(manager.delete).not.toHaveBeenCalled();
+      expect(manager.update).not.toHaveBeenCalled();
+    });
+    it('still requires a posted reversal for founder journals', async () => {
+      setup('admin', 'reversed', {}, false);
+      manager.query.mockResolvedValueOnce([{present:true}]).mockResolvedValueOnce([{account_id:1,kind:'loan'}]).mockResolvedValueOnce([{account_id:1}]);
+      await expect(service.remove(5, 2)).rejects.toThrow('A valid posted reversal is required before archiving');
+      expect(manager.update).not.toHaveBeenCalled();
+    });
     it.each(['posted', 'pending_approval'])('rejects removal of %s journals', async status => {
       setup('admin', status);
       await expect(service.remove(5, 2)).rejects.toThrow(BadRequestException);
