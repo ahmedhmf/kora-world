@@ -8,7 +8,12 @@ import {
   IsInt,
   IsIn,
   Max,
+  IsArray,
+  ValidateNested,
+  IsEmail,
+  IsBoolean,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export enum AccountStatus {
   UNDER_DISCUSSION = 'under_discussion',
@@ -24,6 +29,23 @@ export enum CustomerType {
   SCHOOL_ACADEMY = 'School / Academy',
   CORPORATE = 'Corporate',
   OTHER = 'Other',
+}
+
+export class AccountContactDto {
+  @IsString() @IsNotEmpty()
+  name: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsString() @IsOptional()
+  phone?: string;
+
+  @IsString() @IsOptional()
+  jobTitle?: string;
+
+  @IsBoolean()
+  isPrimary: boolean;
 }
 
 export class CreateAccountDto {
@@ -42,6 +64,12 @@ export class CreateAccountDto {
   @IsString()
   @IsOptional()
   website?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountContactDto)
+  @IsOptional()
+  contacts?: AccountContactDto[];
 
   @IsString()
   @IsNotEmpty()
