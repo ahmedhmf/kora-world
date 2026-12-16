@@ -148,6 +148,14 @@ export class LayoutComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
+  openNavigationGroup(label: string): void {
+    if (this.isSidebarCollapsed()) {
+      this.isSidebarCollapsed.set(false);
+      try { localStorage.setItem('kora.sidebar.collapsed', 'false'); } catch { /* Optional storage. */ }
+    }
+    this.toggleSubmenu(label);
+  }
+
   isSubmenuOpen(label: string): boolean {
     return !!this.openSubmenus()[label];
   }
