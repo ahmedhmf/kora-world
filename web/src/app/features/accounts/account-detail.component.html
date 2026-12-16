@@ -220,10 +220,10 @@
             </div>
           </section>
           <nav aria-label="Account operations" class="mb-5 flex flex-wrap gap-2">
-  <a href="#account-sales" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Sales reports</a>
-  <a href="#account-stock" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Stock corrections</a>
-  <a href="#account-pricing" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Pricing agreements</a>
-  <a href="#account-payments" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Payments</a>
+  <button type="button" (click)="openAccountOperation('sales')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Sales reports</button>
+  <button type="button" (click)="openAccountOperation('stock')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Stock corrections</button>
+  <button type="button" (click)="openAccountOperation('pricing')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Pricing agreements</button>
+  <button type="button" (click)="openAccountOperation('payments')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Payments</button>
 </nav>
 <details id="account-sales" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" open>
   <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
