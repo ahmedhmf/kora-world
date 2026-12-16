@@ -32,9 +32,9 @@ export class AccountDetailComponent implements OnInit {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  activeTab = signal<'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'>('overview');
-  readonly workspaceTabs: Array<{id: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'; label: string}> = [{id:'overview',label:'Overview'},{id:'inventory',label:'Inventory & Sales'},{id:'financials',label:'Finance & Pricing'},{id:'forecasts',label:'Forecasts'},{id:'details',label:'Account Details'}];
-  selectWorkspaceTab(tab: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'): void { if (tab === 'inventory') this.showInventory(); else if (tab === 'financials') this.showFinancials(); else this.activeTab.set(tab); }
+  activeTab = signal<'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'>('overview');
+  readonly workspaceTabs: Array<{id: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'; label: string}> = [{id:'overview',label:'Overview'},{id:'inventory',label:'Inventory'},{id:'sales',label:'Sales Reports'},{id:'financials',label:'Finance & Pricing'},{id:'forecasts',label:'Forecasts'},{id:'details',label:'Account Details'}];
+  selectWorkspaceTab(tab: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'): void { if (tab === 'inventory') this.showInventory(); else if (tab === 'financials') this.showFinancials(); else if (tab === 'sales') { this.activeTab.set('sales'); this.loadInventory(); } else this.activeTab.set(tab); }
   overviewStockTotal(): number { return this.inventory().reduce((sum, item) => sum + Number(item.quantity || 0), 0); }
   overviewDraftCount(): number { return this.salesReports().filter(report => report.status === 'draft').length; }
   refreshWorkspaceOverview(): void { this.loadInventory(); this.refreshBalance(); }
@@ -882,12 +882,12 @@ export class AccountDetailComponent implements OnInit {
   }
 
   openAccountOperation(section: 'sales' | 'stock' | 'pricing' | 'payments'): void {
-    if (section === 'sales' || section === 'stock') this.showInventory(); else this.showFinancials();
+    if (section === 'sales') this.selectWorkspaceTab('sales'); else if (section === 'stock') this.showInventory(); else this.showFinancials();
     // The target is inside a conditional tab; wait for Angular to render it.
     setTimeout(() => {
-      const panel = document.getElementById('account-' + section) as HTMLDetailsElement | null;
+      const panel = document.getElementById('account-' + section) as HTMLElement | null;
       if (!panel) return;
-      panel.open = true;
+      if (panel instanceof HTMLDetailsElement) panel.open = true;
       panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 0);
   }
