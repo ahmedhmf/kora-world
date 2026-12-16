@@ -93,7 +93,7 @@ export class AccountsService {
     if (!account.contacts?.length) {
       account.contacts = [{
         name: account.primaryContactName,
-        email: account.primaryContactEmail,
+        email: account.primaryContactEmail ?? undefined,
         phone: account.primaryContactPhone,
         jobTitle: '',
         isPrimary: true,
