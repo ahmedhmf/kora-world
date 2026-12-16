@@ -275,6 +275,14 @@ export class AccountDetailComponent implements OnInit {
   salesEntryOpen = signal(false);
   openSalesEntry(): void { this.salesError.set(''); this.salesEntryOpen.set(true); }
   closeSalesEntry(): void { if (!this.salesBusy()) this.salesEntryOpen.set(false); }
+  salesProductSearch = '';
+  matchesSalesSearch(article: string, name: string): boolean { return (article + ' ' + name).toLowerCase().includes(this.salesProductSearch.trim().toLowerCase()); }
+  salesAvailableQuantity(id: number): number { return this.inventory().find(p => p.productId === Number(id))?.quantity ?? 0; }
+  salesTotalQuantity(): number { return this.salesItems.reduce((sum, item) => sum + (Number(item.quantity) > 0 ? Number(item.quantity) : 0), 0); }
+  allocationAvailable(fin: any): number { return Number(fin.payments?.find((p: any) => p.id === Number(this.allocationPaymentId))?.unallocated ?? 0); }
+  allocationOutstanding(fin: any): number { return Number(fin.settlements?.find((s: any) => s.id === Number(this.allocationSettlementId) && s.status === 'active')?.outstanding ?? 0); }
+  allocationMaximum(fin: any): number { return Math.min(this.allocationAvailable(fin), this.allocationOutstanding(fin)); }
+  validAllocation(fin: any): boolean { const amount = Number(this.allocationAmount); return !!this.allocationPaymentId && !!this.allocationSettlementId && this.allocationMaximum(fin) > 0 && Number.isFinite(amount) && amount > 0 && amount <= this.allocationMaximum(fin); }
   salesRetailPrices: Record<string, string> = {};
   editingRetailPrices: Record<string, string> = {};
   settlementPreview = signal<any | null>(null);
