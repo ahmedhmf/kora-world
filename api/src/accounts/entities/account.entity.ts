@@ -29,6 +29,9 @@ export class Account {
   @Column({ length: 255, nullable: true })
   website?: string;
 
+  @Column({ name: 'contacts', type: 'jsonb', default: () => "'[]'::jsonb" })
+  contacts: { name: string; email: string; phone?: string; jobTitle?: string; isPrimary: boolean }[];
+
   @Column({ name: 'primary_contact_name', length: 150 })
   primaryContactName: string;
 
