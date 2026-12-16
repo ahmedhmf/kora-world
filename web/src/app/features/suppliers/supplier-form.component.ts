@@ -3,7 +3,11 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { SuppliersStore } from '../../store/suppliers.store';
 import { ApiService } from '../../core/services/api.service';
-import { CreateSupplierDto, SupplierContact } from '../../core/models/supplier.model';
+import {
+  CreateSupplierDto,
+  SupplierContact,
+  SupplierStatus,
+} from '../../core/models/supplier.model';
 import { COUNTRIES } from '../../core/constants/countries';
 import { LucideAngularModule } from 'lucide-angular';
 
@@ -23,6 +27,7 @@ export class SupplierFormComponent implements OnInit {
   readonly isEdit = signal(false);
   private editId = signal<number | null>(null);
 
+  readonly SupplierStatus = SupplierStatus;
   showCountryDropdown = false;
   countrySearchQuery = '';
 
@@ -36,6 +41,7 @@ export class SupplierFormComponent implements OnInit {
     currency: '',
     notes: '',
     shippingRatePerKg: undefined,
+    relationshipStatus: SupplierStatus.TRIAL,
   };
 
   get filteredCountries(): string[] {
@@ -81,13 +87,14 @@ export class SupplierFormComponent implements OnInit {
               currency: supplier.currency,
               notes: supplier.notes,
               shippingRatePerKg: supplier.shippingRatePerKg,
+              relationshipStatus: supplier.relationshipStatus,
             };
             this.contacts = supplier.contacts ? JSON.parse(JSON.stringify(supplier.contacts)) : [];
             this.cdr.detectChanges();
           },
           error: (err) => {
             console.error('SupplierForm: error fetching supplier:', err);
-          }
+          },
         });
       } else {
         this.isEdit.set(false);
@@ -100,16 +107,19 @@ export class SupplierFormComponent implements OnInit {
           currency: '',
           notes: '',
           shippingRatePerKg: undefined,
+          relationshipStatus: SupplierStatus.TRIAL,
         };
         // Default with 1 contact
-        this.contacts = [{
-          name: '',
-          email: '',
-          phone: '',
-          role: 'Sales',
-          sendInfo: true,
-          sendPo: true,
-        }];
+        this.contacts = [
+          {
+            name: '',
+            email: '',
+            phone: '',
+            role: 'Sales',
+            sendInfo: true,
+            sendPo: true,
+          },
+        ];
         this.cdr.detectChanges();
       }
     });
@@ -127,6 +137,7 @@ export class SupplierFormComponent implements OnInit {
       leadTimeDays: this.form.leadTimeDays ? +this.form.leadTimeDays : undefined,
       notes: this.form.notes || undefined,
       shippingRatePerKg: this.form.shippingRatePerKg ? +this.form.shippingRatePerKg : undefined,
+      relationshipStatus: this.form.relationshipStatus ?? SupplierStatus.TRIAL,
       contacts: this.contacts.map((c) => ({
         id: c.id,
         name: c.name,

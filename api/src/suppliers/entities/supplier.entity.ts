@@ -8,7 +8,7 @@ import {
 import { Product } from 'src/products/entities/product.entity';
 import { SupplierContact } from './supplier-contact.entity';
 import { PurchaseOrder } from 'src/purchase-orders/entities/purchase-order.entity';
-
+import { SupplierStatus } from './supplier-status.enum';
 @Entity('suppliers')
 export class Supplier {
   @PrimaryGeneratedColumn()
@@ -46,6 +46,14 @@ export class Supplier {
     default: 0,
   })
   shippingRatePerKg: number;
+
+  @Column({
+    name: 'relationship_status',
+    type: 'varchar',
+    length: 30,
+    default: SupplierStatus.TRIAL,
+  })
+  relationshipStatus: SupplierStatus;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

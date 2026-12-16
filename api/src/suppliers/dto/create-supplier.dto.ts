@@ -10,8 +10,10 @@ import {
   IsArray,
   ValidateNested,
   IsBoolean,
+  IsEnum,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { SupplierStatus } from '../entities/supplier-status.enum';
 
 export class SupplierContactDto {
   @IsString()
@@ -75,4 +77,8 @@ export class CreateSupplierDto {
   @Min(0)
   @IsOptional()
   shippingRatePerKg?: number;
+
+  @IsOptional()
+  @IsEnum(SupplierStatus)
+  relationshipStatus?: SupplierStatus;
 }
