@@ -76,12 +76,26 @@ describe('JournalWorkflowService', () => {
       expect(manager.delete).not.toHaveBeenCalled();
       expect(manager.query).toHaveBeenCalledTimes(3);
     });
-    it('does not hard delete founder drafts or their evidence', async () => {
-      setup('admin', 'draft');
-      manager.query.mockResolvedValueOnce([{present:true}]).mockResolvedValueOnce([{account_id:1,kind:'expense'}]).mockResolvedValueOnce([{account_id:1}]);
-      await expect(service.remove(5, 2)).rejects.toThrow('Founder drafts cannot be deleted here');
+    it.each(['admin', 'accountant'])('allows %s to cancel founder drafts without deleting evidence', async role => {
+      setup(role, 'draft');
+      manager.query.mockResolvedValueOnce([{present:true}]).mockResolvedValueOnce([{account_id:1,kind:'repayment'}]).mockResolvedValueOnce([{account_id:1}]);
+      expect(await service.remove(5, 2)).toEqual({ archived: true });
+      expect(manager.update).toHaveBeenCalledWith(expect.anything(), 5, expect.objectContaining({ archivedById: 2, archivedAt: expect.any(Date) }));
       expect(manager.delete).not.toHaveBeenCalled();
-      expect(manager.update).not.toHaveBeenCalled();
+    });
+    it('does not allow archived drafts to be submitted', async () => {
+      manager.findOne.mockImplementation(async (cls) => cls.name === 'User'
+        ? { id: 2, role: 'admin' }
+        : { id: 5, type: JournalEntryType.MANUAL, postingStatus: 'draft', archivedAt: new Date() });
+      await expect(service.submit(5, 2)).rejects.toThrow(BadRequestException);
+      expect(manager.save).not.toHaveBeenCalled();
+    });
+    it('does not allow an archived pending journal to be approved', async () => {
+      manager.findOne.mockImplementation(async (cls) => cls.name === 'User'
+        ? { id: 2, role: 'admin' }
+        : { id: 5, type: JournalEntryType.MANUAL, postingStatus: 'pending_approval', archivedAt: new Date() });
+      await expect(service.approveAndPost(5, 2)).rejects.toThrow(BadRequestException);
+      expect(manager.save).not.toHaveBeenCalled();
     });
     it('still requires a posted reversal for founder journals', async () => {
       setup('admin', 'reversed', {}, false);
