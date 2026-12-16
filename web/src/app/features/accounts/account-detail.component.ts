@@ -316,6 +316,7 @@ export class AccountDetailComponent implements OnInit {
     return product ? product.articleNumber + ' — ' + product.name : 'Product #' + id;
   }
   editPricingRule(rule: any): void {
+    this.pricingEntryOpen.set(true);
     this.editingPricingRuleId = rule.id;
     this.pricingProductId = rule.productId;
     this.pricingKind = rule.kind;
@@ -349,7 +350,7 @@ export class AccountDetailComponent implements OnInit {
     };
     const request = this.editingPricingRuleId === null ? this.api.addCustomerPricing(acct.id, dto) : this.api.updateCustomerPricing(acct.id, this.editingPricingRuleId, dto);
     request.subscribe({
-      next: () => { this.financialBusy.set(false); this.cancelPricingEdit(); this.financialSuccess.set('Pricing agreement saved'); this.loadFinancials(); },
+      next: () => { this.financialBusy.set(false); this.cancelPricingEdit(); this.financialSuccess.set('Pricing agreement saved'); this.pricingEntryOpen.set(false); this.loadFinancials(); },
       error: err => { this.financialBusy.set(false); this.financialError.set(err.error?.message || 'Could not save pricing agreement'); },
     });
   }
@@ -361,7 +362,7 @@ export class AccountDetailComponent implements OnInit {
       amount: this.paymentAmount, paymentDate: this.paymentDate,
       reference: this.paymentReference, method: this.paymentMethod,
     }).subscribe({
-      next: () => { this.financialBusy.set(false); this.paymentAmount = ''; this.paymentReference = ''; this.financialSuccess.set('Payment recorded; allocate it to a settlement below'); this.loadFinancials(); },
+      next: () => { this.financialBusy.set(false); this.paymentAmount = ''; this.paymentReference = ''; this.financialSuccess.set('Payment recorded; allocate it to a settlement below'); this.paymentEntryOpen.set(false); this.loadFinancials(); },
       error: err => { this.financialBusy.set(false); this.financialError.set(err.error?.message || 'Could not record payment'); },
     });
   }
@@ -451,7 +452,7 @@ export class AccountDetailComponent implements OnInit {
       productId: Number(this.correctionProductId), quantity: Number(this.correctionQuantity),
       reason: this.correctionReason, notes: this.correctionNotes.trim(),
     }).subscribe({
-      next: () => { this.salesBusy.set(false); this.correctionNotes = ''; this.salesSuccess.set('Stock correction recorded'); this.loadInventory(); },
+      next: () => { this.salesBusy.set(false); this.correctionNotes = ''; this.salesSuccess.set('Stock correction recorded'); this.stockCorrectionOpen.set(false); this.loadInventory(); },
       error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not record correction'); },
     });
   }
