@@ -32,7 +32,15 @@ export class AccountDetailComponent implements OnInit {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  activeTab = signal<'details' | 'forecasts' | 'inventory' | 'financials'>('details');
+  activeTab = signal<'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'>('overview');
+  readonly workspaceTabs: Array<{id: 'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'; label: string}> = [{id:'overview',label:'Overview'},{id:'inventory',label:'Inventory'},{id:'sales',label:'Sales Reports'},{id:'financials',label:'Finance & Pricing'},{id:'forecasts',label:'Forecasts'},{id:'details',label:'Account Details'}];
+  financeArea = signal<'summary' | 'pricing' | 'payments'>('summary');
+  readonly financeAreas: Array<{id: 'summary' | 'pricing' | 'payments'; label: string}> = [{id:'summary',label:'Financial overview & statements'},{id:'payments',label:'Payments & reconciliation'},{id:'pricing',label:'Pricing agreements'}];
+  selectWorkspaceTab(tab: 'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'): void { if (tab === 'inventory') this.showInventory(); else if (tab === 'financials') this.showFinancials(); else if (tab === 'sales') { this.activeTab.set('sales'); this.loadInventory(); } else this.activeTab.set(tab); }
+  overviewStockTotal(): number { return this.inventory().reduce((sum, item) => sum + Number(item.quantity || 0), 0); }
+  overviewDraftCount(): number { return this.salesReports().filter(report => report.status === 'draft').length; }
+  refreshWorkspaceOverview(): void { this.loadInventory(); this.refreshBalance(); }
+
   inventory = signal<Array<{
     productId: number; articleNumber: string; productName: string; quantity: number;
     deliveries: Array<{ noteId: number; noteNumber: string; deliveryDate: string; quantity: number }>;
@@ -265,6 +273,34 @@ export class AccountDetailComponent implements OnInit {
   allocationPaymentId = 0;
   allocationSettlementId = 0;
   allocationAmount = '';
+  stockCorrectionOpen = signal(false);
+  closeStockCorrection(): void { if (!this.salesBusy()) this.stockCorrectionOpen.set(false); }
+  pricingEntryOpen = signal(false);
+  openPricingEntry(): void { this.cancelPricingEdit(); this.pricingEntryOpen.set(true); }
+  closePricingEntry(): void { if (!this.financialBusy()) this.pricingEntryOpen.set(false); }
+  paymentEntryOpen = signal(false);
+  closePaymentEntry(): void { if (!this.financialBusy()) this.paymentEntryOpen.set(false); }
+  salesEntryOpen = signal(false);
+  salesWizardStep = signal(1);
+  readonly salesWizardLabels = ['Period & PDF', 'Products', 'Review', 'Save draft'];
+  salesProductLabel(id: number): string { const product = this.inventory().find(p => p.productId === Number(id)); return product ? product.articleNumber + ' — ' + product.productName : 'Select product'; }
+  salesWizardBack(): void { this.salesError.set(''); if (this.salesWizardStep() === 1) this.closeSalesEntry(); else this.salesWizardStep.update(step => step - 1); }
+  salesWizardNext(): void {
+    this.salesError.set('');
+    if (this.salesWizardStep() === 1 && (!this.isoWeekDates(Number(this.salesYear), Number(this.salesWeek)) || !this.salesFile)) { this.salesError.set('Select a valid ISO week and year and attach a PDF under 15 MB.'); return; }
+    if (this.salesWizardStep() === 2 && (!this.salesItems.length || this.salesItems.some(i => !i.productId || !Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1 || Number(i.quantity) > this.salesAvailableQuantity(i.productId)) || new Set(this.salesItems.map(i => Number(i.productId))).size !== this.salesItems.length)) { this.salesError.set('Select unique products with positive whole-number quantities that do not exceed available stock.'); return; }
+    if (this.salesWizardStep() < 4) this.salesWizardStep.update(step => step + 1);
+  }
+  openSalesEntry(): void { this.salesError.set(''); this.salesWizardStep.set(1); this.salesEntryOpen.set(true); }
+  closeSalesEntry(): void { if (!this.salesBusy()) this.salesEntryOpen.set(false); }
+  salesProductSearch = '';
+  matchesSalesSearch(article: string, name: string): boolean { return (article + ' ' + name).toLowerCase().includes(this.salesProductSearch.trim().toLowerCase()); }
+  salesAvailableQuantity(id: number): number { return this.inventory().find(p => p.productId === Number(id))?.quantity ?? 0; }
+  salesTotalQuantity(): number { return this.salesItems.reduce((sum, item) => sum + (Number(item.quantity) > 0 ? Number(item.quantity) : 0), 0); }
+  allocationAvailable(fin: any): number { return Number(fin.payments?.find((p: any) => p.id === Number(this.allocationPaymentId))?.unallocated ?? 0); }
+  allocationOutstanding(fin: any): number { return Number(fin.settlements?.find((s: any) => s.id === Number(this.allocationSettlementId) && s.status === 'active')?.outstanding ?? 0); }
+  allocationMaximum(fin: any): number { return Math.min(this.allocationAvailable(fin), this.allocationOutstanding(fin)); }
+  validAllocation(fin: any): boolean { const amount = Number(this.allocationAmount); return !!this.allocationPaymentId && !!this.allocationSettlementId && this.allocationMaximum(fin) > 0 && Number.isFinite(amount) && amount > 0 && amount <= this.allocationMaximum(fin); }
   salesRetailPrices: Record<string, string> = {};
   editingRetailPrices: Record<string, string> = {};
   settlementPreview = signal<any | null>(null);
@@ -306,6 +342,7 @@ export class AccountDetailComponent implements OnInit {
     return product ? product.articleNumber + ' — ' + product.name : 'Product #' + id;
   }
   editPricingRule(rule: any): void {
+    this.pricingEntryOpen.set(true);
     this.editingPricingRuleId = rule.id;
     this.pricingProductId = rule.productId;
     this.pricingKind = rule.kind;
@@ -339,7 +376,7 @@ export class AccountDetailComponent implements OnInit {
     };
     const request = this.editingPricingRuleId === null ? this.api.addCustomerPricing(acct.id, dto) : this.api.updateCustomerPricing(acct.id, this.editingPricingRuleId, dto);
     request.subscribe({
-      next: () => { this.financialBusy.set(false); this.cancelPricingEdit(); this.financialSuccess.set('Pricing agreement saved'); this.loadFinancials(); },
+      next: () => { this.financialBusy.set(false); this.cancelPricingEdit(); this.financialSuccess.set('Pricing agreement saved'); this.pricingEntryOpen.set(false); this.loadFinancials(); },
       error: err => { this.financialBusy.set(false); this.financialError.set(err.error?.message || 'Could not save pricing agreement'); },
     });
   }
@@ -351,7 +388,7 @@ export class AccountDetailComponent implements OnInit {
       amount: this.paymentAmount, paymentDate: this.paymentDate,
       reference: this.paymentReference, method: this.paymentMethod,
     }).subscribe({
-      next: () => { this.financialBusy.set(false); this.paymentAmount = ''; this.paymentReference = ''; this.financialSuccess.set('Payment recorded; allocate it to a settlement below'); this.loadFinancials(); },
+      next: () => { this.financialBusy.set(false); this.paymentAmount = ''; this.paymentReference = ''; this.financialSuccess.set('Payment recorded; allocate it to a settlement below'); this.paymentEntryOpen.set(false); this.loadFinancials(); },
       error: err => { this.financialBusy.set(false); this.financialError.set(err.error?.message || 'Could not record payment'); },
     });
   }
@@ -441,7 +478,7 @@ export class AccountDetailComponent implements OnInit {
       productId: Number(this.correctionProductId), quantity: Number(this.correctionQuantity),
       reason: this.correctionReason, notes: this.correctionNotes.trim(),
     }).subscribe({
-      next: () => { this.salesBusy.set(false); this.correctionNotes = ''; this.salesSuccess.set('Stock correction recorded'); this.loadInventory(); },
+      next: () => { this.salesBusy.set(false); this.correctionNotes = ''; this.salesSuccess.set('Stock correction recorded'); this.stockCorrectionOpen.set(false); this.loadInventory(); },
       error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not record correction'); },
     });
   }
@@ -524,6 +561,7 @@ export class AccountDetailComponent implements OnInit {
           this.salesRetailPrices = {};
           this.salesFile = null; this.salesRemarks = ''; this.salesItems = [{ productId: 0, quantity: 1 }];
           this.salesSuccess.set('Draft saved. Review and approve it to deduct inventory.');
+          this.salesEntryOpen.set(false);
           this.loadInventory();
         },
         error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not save sales report'); },
@@ -675,7 +713,7 @@ export class AccountDetailComponent implements OnInit {
             const tab = this.route.snapshot.queryParamMap.get('tab');
             if (tab === 'financials' && (['admin', 'employee'].includes(this.authService.currentUser()?.role || '') || this.authService.hasPermission('financialReports'))) this.showFinancials();
             else if (tab === 'inventory') { this.refreshBalance(); this.showInventory(); }
-            else { this.activeTab.set('details'); this.refreshBalance(); }
+            else { this.activeTab.set('overview'); this.refreshWorkspaceOverview(); }
             this.loading.set(false);
           },
           error: (err) => {
@@ -853,6 +891,17 @@ export class AccountDetailComponent implements OnInit {
         this.closePOModal();
       },
     });
+  }
+
+  openAccountOperation(section: 'sales' | 'stock' | 'pricing' | 'payments'): void {
+    if (section === 'sales') this.selectWorkspaceTab('sales'); else if (section === 'stock') this.showInventory(); else { this.financeArea.set(section === 'pricing' ? 'pricing' : 'payments'); this.showFinancials(); }
+    // The target is inside a conditional tab; wait for Angular to render it.
+    setTimeout(() => {
+      const panel = document.getElementById('account-' + section) as HTMLElement | null;
+      if (!panel) return;
+      if (panel instanceof HTMLDetailsElement) panel.open = true;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
   }
 
   getProductName(id: number): string {

@@ -35,7 +35,8 @@ export class AccountContactDto {
   @IsString() @IsNotEmpty()
   name: string;
 
-  @IsEmail() @IsOptional()
+  @IsOptional()
+  @IsEmail()
   email?: string;
 
   @IsString() @IsOptional()

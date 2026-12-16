@@ -205,7 +205,7 @@ export class AccountFormComponent implements OnInit {
       customerType: this.form.customerType!,
       website: this.form.website || undefined,
       addresses: this.addresses.map(a => ({ ...a })),
-      contacts: this.contacts.map(c => ({ ...c, name: c.name.trim(), email: c.email?.trim() || '', jobTitle: c.jobTitle?.trim() || '', phone: c.phone?.trim() || '' })),
+      contacts: this.contacts.map(c => ({ ...c, name: c.name.trim(), email: c.email?.trim() || undefined, jobTitle: c.jobTitle?.trim() || '', phone: c.phone?.trim() || '' })),
       primaryContactName: primary.name.trim(),
       primaryContactEmail: primary.email?.trim() || undefined,
       primaryContactPhone: primary.phone || undefined,

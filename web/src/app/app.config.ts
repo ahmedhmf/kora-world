@@ -45,6 +45,9 @@ import {
   Plus,
   X,
   FileText,
+  Wallet,
+  ClipboardCheck,
+  ShieldCheck,
 } from 'lucide-angular';
 
 export const appConfig: ApplicationConfig = {
@@ -93,6 +96,9 @@ export const appConfig: ApplicationConfig = {
         Plus,
         X,
         FileText,
+        Wallet,
+        ClipboardCheck,
+        ShieldCheck,
       })
     ),
   ]
