@@ -34,6 +34,8 @@ export class AccountDetailComponent implements OnInit {
 
   activeTab = signal<'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'>('overview');
   readonly workspaceTabs: Array<{id: 'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'; label: string}> = [{id:'overview',label:'Overview'},{id:'inventory',label:'Inventory'},{id:'sales',label:'Sales Reports'},{id:'financials',label:'Finance & Pricing'},{id:'forecasts',label:'Forecasts'},{id:'details',label:'Account Details'}];
+  financeArea = signal<'summary' | 'pricing' | 'payments'>('summary');
+  readonly financeAreas: Array<{id: 'summary' | 'pricing' | 'payments'; label: string}> = [{id:'summary',label:'Financial overview & statements'},{id:'payments',label:'Payments & reconciliation'},{id:'pricing',label:'Pricing agreements'}];
   selectWorkspaceTab(tab: 'overview' | 'details' | 'forecasts' | 'inventory' | 'sales' | 'financials'): void { if (tab === 'inventory') this.showInventory(); else if (tab === 'financials') this.showFinancials(); else if (tab === 'sales') { this.activeTab.set('sales'); this.loadInventory(); } else this.activeTab.set(tab); }
   overviewStockTotal(): number { return this.inventory().reduce((sum, item) => sum + Number(item.quantity || 0), 0); }
   overviewDraftCount(): number { return this.salesReports().filter(report => report.status === 'draft').length; }
@@ -892,7 +894,7 @@ export class AccountDetailComponent implements OnInit {
   }
 
   openAccountOperation(section: 'sales' | 'stock' | 'pricing' | 'payments'): void {
-    if (section === 'sales') this.selectWorkspaceTab('sales'); else if (section === 'stock') this.showInventory(); else this.showFinancials();
+    if (section === 'sales') this.selectWorkspaceTab('sales'); else if (section === 'stock') this.showInventory(); else { this.financeArea.set(section === 'pricing' ? 'pricing' : 'payments'); this.showFinancials(); }
     // The target is inside a conditional tab; wait for Angular to render it.
     setTimeout(() => {
       const panel = document.getElementById('account-' + section) as HTMLElement | null;
