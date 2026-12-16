@@ -23,11 +23,11 @@ export enum AccountStatus {
 }
 
 export enum CustomerType {
-  RETAILER = 'Retailer',
+  CLUB = 'Club',
+  ACADEMY = 'Academy',
   DISTRIBUTOR = 'Distributor',
-  SPORTS_CLUB = 'Sports Club',
-  SCHOOL_ACADEMY = 'School / Academy',
-  CORPORATE = 'Corporate',
+  SHOP = 'Shop',
+  COMPANY = 'Company',
   OTHER = 'Other',
 }
 
