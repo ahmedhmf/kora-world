@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ProductsStore } from '../../store/products.store';
@@ -8,11 +8,15 @@ import { ApiService } from '../../core/services/api.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { AuthService } from '../../core/services/auth.service';
 import { LucideAngularModule } from 'lucide-angular';
+import { WorkspaceHeaderComponent } from '../../shared/ui/workspace-header.component';
+import { WorkspaceStatusComponent } from '../../shared/ui/workspace-status.component';
+import { WorkspaceEmptyStateComponent } from '../../shared/ui/workspace-empty-state.component';
+import { WorkspaceFilterBarComponent } from '../../shared/ui/workspace-filter-bar.component';
 
 @Component({
   selector: 'app-products-list',
   standalone: true,
-  imports: [RouterLink, FormsModule, LucideAngularModule],
+  imports: [RouterLink, FormsModule, LucideAngularModule, WorkspaceHeaderComponent, WorkspaceStatusComponent, WorkspaceEmptyStateComponent, WorkspaceFilterBarComponent],
   templateUrl: './products-list.component.html',
 })
 export class ProductsListComponent implements OnInit {
@@ -23,6 +27,24 @@ export class ProductsListComponent implements OnInit {
   private readonly dialogService = inject(DialogService);
 
   readonly Object = Object;
+  searchQuery = signal('');
+  readonly visibleProducts = computed(() => {
+    const query = this.searchQuery().trim().toLowerCase();
+    const products = this.store.filteredProducts();
+    if (!query) return products;
+    return products.filter(p => [p.name, p.articleNumber, p.category, p.collection, p.supplier?.name]
+      .some(value => String(value ?? '').toLowerCase().includes(query)));
+  });
+  readonly activeProducts = computed(() => this.store.filteredProducts().filter(p => p.isActive).length);
+  readonly categoriesCount = computed(() => new Set(this.store.filteredProducts().map(p => p.category).filter(Boolean)).size);
+  readonly suppliersCount = computed(() => new Set(this.store.filteredProducts().map(p => p.supplierId)).size);
+  clearFilters(): void {
+    this.searchQuery.set('');
+    this.selectedSupplier = null;
+    this.selectedCategory = null;
+    this.applyFilter();
+  }
+
 
   selectedSupplier: number | null = null;
   selectedCategory: ProductCategory | null = null;
