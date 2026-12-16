@@ -279,7 +279,17 @@ export class AccountDetailComponent implements OnInit {
   paymentEntryOpen = signal(false);
   closePaymentEntry(): void { if (!this.financialBusy()) this.paymentEntryOpen.set(false); }
   salesEntryOpen = signal(false);
-  openSalesEntry(): void { this.salesError.set(''); this.salesEntryOpen.set(true); }
+  salesWizardStep = signal(1);
+  readonly salesWizardLabels = ['Period & PDF', 'Products', 'Review', 'Save draft'];
+  salesProductLabel(id: number): string { const product = this.inventory().find(p => p.productId === Number(id)); return product ? product.articleNumber + ' — ' + product.productName : 'Select product'; }
+  salesWizardBack(): void { this.salesError.set(''); if (this.salesWizardStep() === 1) this.closeSalesEntry(); else this.salesWizardStep.update(step => step - 1); }
+  salesWizardNext(): void {
+    this.salesError.set('');
+    if (this.salesWizardStep() === 1 && (!this.isoWeekDates(Number(this.salesYear), Number(this.salesWeek)) || !this.salesFile)) { this.salesError.set('Select a valid ISO week and year and attach a PDF under 15 MB.'); return; }
+    if (this.salesWizardStep() === 2 && (!this.salesItems.length || this.salesItems.some(i => !i.productId || !Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1 || Number(i.quantity) > this.salesAvailableQuantity(i.productId)) || new Set(this.salesItems.map(i => Number(i.productId))).size !== this.salesItems.length)) { this.salesError.set('Select unique products with positive whole-number quantities that do not exceed available stock.'); return; }
+    if (this.salesWizardStep() < 4) this.salesWizardStep.update(step => step + 1);
+  }
+  openSalesEntry(): void { this.salesError.set(''); this.salesWizardStep.set(1); this.salesEntryOpen.set(true); }
   closeSalesEntry(): void { if (!this.salesBusy()) this.salesEntryOpen.set(false); }
   salesProductSearch = '';
   matchesSalesSearch(article: string, name: string): boolean { return (article + ' ' + name).toLowerCase().includes(this.salesProductSearch.trim().toLowerCase()); }
