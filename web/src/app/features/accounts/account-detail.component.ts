@@ -265,6 +265,9 @@ export class AccountDetailComponent implements OnInit {
   allocationPaymentId = 0;
   allocationSettlementId = 0;
   allocationAmount = '';
+  salesEntryOpen = signal(false);
+  openSalesEntry(): void { this.salesError.set(''); this.salesEntryOpen.set(true); }
+  closeSalesEntry(): void { if (!this.salesBusy()) this.salesEntryOpen.set(false); }
   salesRetailPrices: Record<string, string> = {};
   editingRetailPrices: Record<string, string> = {};
   settlementPreview = signal<any | null>(null);
@@ -524,6 +527,7 @@ export class AccountDetailComponent implements OnInit {
           this.salesRetailPrices = {};
           this.salesFile = null; this.salesRemarks = ''; this.salesItems = [{ productId: 0, quantity: 1 }];
           this.salesSuccess.set('Draft saved. Review and approve it to deduct inventory.');
+          this.salesEntryOpen.set(false);
           this.loadInventory();
         },
         error: err => { this.salesBusy.set(false); this.salesError.set(err.error?.message || 'Could not save sales report'); },
