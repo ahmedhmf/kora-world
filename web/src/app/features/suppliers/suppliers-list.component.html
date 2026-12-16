@@ -77,7 +77,7 @@
         <tbody>
           @for (supplier of filteredSuppliers(); track supplier.id) {
             <tr class="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
-              <td class="px-6 py-4 font-medium text-white">{{ supplier.name }}</td>
+              <td class="px-6 py-4 font-medium text-white"><a [routerLink]="['/suppliers', supplier.id]" class="hover:underline hover:text-zinc-200">{{ supplier.name }}</a></td>
               <td class="px-6 py-4 text-zinc-400">{{ supplier.country ?? '—' }}</td>
 
               <td class="px-6 py-4">
@@ -91,10 +91,11 @@
 
               <td class="px-6 py-4 text-zinc-400">{{ supplier.currency ?? '—' }}</td>
               <td class="px-6 py-4 text-zinc-400">
-                {{ supplier.leadTimeDays ? supplier.leadTimeDays + ' days' : '—' }}
+                {{ supplier.leadTimeTiers?.length ? 'Quantity-based (' + supplier.leadTimeTiers?.length + ' ranges)' : (supplier.leadTimeDays ? supplier.leadTimeDays + ' days (legacy)' : 'Not configured') }}
               </td>
               <td class="px-6 py-4 text-zinc-400">{{ getPrimaryContact(supplier) }}</td>
               <td class="px-6 py-4 text-right">
+                <a [routerLink]="['/suppliers', supplier.id]" class="text-zinc-300 hover:text-white text-xs underline mr-4">View</a>
                 <a
                   [routerLink]="['/suppliers', supplier.id, 'edit']"
                   class="text-zinc-400 hover:text-white text-xs underline mr-4"
