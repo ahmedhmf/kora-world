@@ -219,7 +219,18 @@
               </table>
             </div>
           </section>
-          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-5">
+          <nav aria-label="Account operations" class="mb-5 flex flex-wrap gap-2">
+  <a href="#account-sales" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Sales reports</a>
+  <a href="#account-stock" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Stock corrections</a>
+  <a href="#account-pricing" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Pricing agreements</a>
+  <a href="#account-payments" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Payments</a>
+</nav>
+<details id="account-sales" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" open>
+  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
+    <span class="min-w-0"><span class="block font-semibold">Weekly Sales Report</span><span class="block text-xs text-zinc-400 mt-1">Weekly sales · draft, review and approve</span></span>
+    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
+  </summary>
+<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-5">
             <div>
               <h2 class="text-lg font-bold text-white">Weekly Sales Report</h2>
               <p class="text-sm text-zinc-400">Attach the customer's PDF, enter sold quantities manually, then approve the draft to deduct stock. Saving a draft does not change inventory.</p>
@@ -260,7 +271,7 @@
             </label>
             <button type="button" [disabled]="salesBusy()" (click)="saveSalesDraft()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Save Draft</button>
             }
-          </section>
+          </section></details>
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <h2 class="text-lg font-bold text-white">Sales Report History</h2>
             @for (report of salesReports(); track report.id) {
@@ -324,7 +335,12 @@
               <p class="text-zinc-500 text-sm">No weekly sales reports yet.</p>
             }
           </section>
-          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
+          <details id="account-stock" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
+  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
+    <span class="min-w-0"><span class="block font-semibold">Stock Corrections</span><span class="block text-xs text-zinc-400 mt-1">Adjust inventory with a recorded reason</span></span>
+    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
+  </summary>
+<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <h2 class="text-lg font-bold text-white">Stock Corrections</h2>
             <p class="text-sm text-zinc-400">Use a negative quantity to remove damaged, missing, or incorrectly counted stock. Use a positive quantity to restore stock. Every adjustment is recorded.</p>
             @if (canManageInventory('warehouseModify')) {
@@ -362,7 +378,7 @@
                 <p class="text-xs text-zinc-500">{{ change.createdByName }} · {{ change.createdAt | date:'medium' }}</p>
               </div>
             } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
-          </section>
+          </section></details>
           @if (canManageInventory('warehouseModify')) {
             <div class="mb-8"><app-customer-returns [accountId]="acct.id" (returned)="loadInventory()" /></div>
           }
@@ -541,7 +557,12 @@
                 </div>
               } @empty { <p class="text-sm text-zinc-500">No saved statements yet.</p> }
             </section>
-            <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
+            <details id="account-pricing" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
+  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
+    <span class="min-w-0"><span class="block font-semibold">Product Pricing Agreements</span><span class="block text-xs text-zinc-400 mt-1">Manage effective dates and agreed prices</span></span>
+    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
+  </summary>
+<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <h2 class="text-lg font-bold text-white">Product Pricing Agreements</h2>
               <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. The agreement must cover the reporting week end, including for historical reports. Actual retail pricing requires a retail amount in the weekly sales report. Agreements already referenced by settlements cannot be edited.</p>
               @if (canManageInventory('pricingAgreements')) {
@@ -594,8 +615,13 @@
                   @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
                 </p>
               } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
-            </section>
-            <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
+            </section></details>
+            <details id="account-payments" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
+  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
+    <span class="min-w-0"><span class="block font-semibold">Payments &amp; Reconciliation</span><span class="block text-xs text-zinc-400 mt-1">Record receipts and allocate balances</span></span>
+    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
+  </summary>
+<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <h2 class="text-lg font-bold text-white">Payments &amp; Reconciliation</h2>
               @if (canManageInventory('customerPayments')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -636,7 +662,7 @@
                   <button type="button" [disabled]="financialBusy()" (click)="allocatePayment()" class="bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold">Allocate Payment</button>
                 }
               }
-            </section>
+            </section></details>
           </div>
         } @else if (activeTab() === 'details') {
           <!-- ── Detail Sections ──────────────────────────────── -->
