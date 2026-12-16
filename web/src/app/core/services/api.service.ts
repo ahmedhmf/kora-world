@@ -5,6 +5,7 @@ import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, Wa
 import { Supplier, CreateSupplierDto } from '../models/supplier.model';
 import { Product, CreateProductDto } from '../models/product.model';
 import { RetailPrice, B2bPrice, B2bPriceTier } from '../models/commerce-pricing.model';
+import { ListingDraft, ListingState, ListingTarget, ListingView } from '../models/store-listing.model';
 import { ProductGroupSummary, ProductGroupDetail, ProductGroupVariant, ProductGroupCandidate, ProductGroupMembership, SetGroupVariantInput } from '../models/commerce-groups.model';
 import { Sample, CreateSampleDto } from '../models/sample.model';
 import { PurchaseOrder, CreatePurchaseOrderDto } from '../models/purchase-order.model';
@@ -21,6 +22,16 @@ export class ApiService {
   private get base(): string {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     return isLocal ? 'http://localhost:3000' : '/api';
+  }
+
+  getStoreListing(kind: ListingTarget, id: number) {
+    return this.http.get<ListingView>(`${this.base}/store-listings/${kind}/${id}`);
+  }
+  saveStoreListing(kind: 'sku' | 'group', id: number, draft: ListingDraft) {
+    return this.http.put<ListingView>(`${this.base}/store-listings/${kind}/${id}`, draft);
+  }
+  transitionStoreListing(kind: 'sku' | 'group', id: number, input: { revision: number; state: ListingState }) {
+    return this.http.put<ListingView>(`${this.base}/store-listings/${kind}/${id}/state`, input);
   }
 
   getGoodsReceipts(id: number) {

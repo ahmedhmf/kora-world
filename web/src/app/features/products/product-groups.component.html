@@ -37,7 +37,10 @@
           <p class="text-sm text-zinc-400" role="status">Loading variants…</p>
         } @else if (detail(); as group) {
           <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
-            <h2 class="font-bold text-white text-lg">{{ group.name }}</h2>
+            <div class="flex flex-wrap justify-between items-center gap-2">
+              <h2 class="font-bold text-white text-lg">{{ group.name }}</h2>
+              <a [routerLink]="['/products/store-listing','group',group.id]" class="px-3 py-2 rounded-lg border border-zinc-700 text-sm font-semibold text-white hover:bg-zinc-800">Store Listing</a>
+            </div>
             <label for="rename-group" class="text-xs text-zinc-400">Group name</label>
             <div class="flex flex-wrap gap-2">
               <input id="rename-group" maxlength="150" [value]="groupName()" [disabled]="busy() || loading()" (input)="groupName.set($any($event.target).value)" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">

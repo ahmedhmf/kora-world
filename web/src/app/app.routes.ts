@@ -114,6 +114,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/products/product-groups.component').then(m => m.ProductGroupsComponent),
       },
       {
+        path: 'products/store-listing/:kind/:id',
+        canActivate: [() => {
+          const role = inject(AuthService).currentUser()?.role;
+          return role === 'admin' || role === 'employee' || inject(Router).createUrlTree(['/products']);
+        }],
+        loadComponent: () => import('./features/products/store-listing.component').then(m => m.StoreListingComponent),
+      },
+      {
         path: 'products/:id',
         loadComponent: () =>
           import('./features/products/product-detail.component').then((m) => m.ProductDetailComponent),
