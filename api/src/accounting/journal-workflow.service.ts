@@ -169,8 +169,8 @@ export class JournalWorkflowService {
         throw new ForbiddenException('Your role cannot submit manual journals');
       }
       const journal = await this.lockedJournal(m, id);
-      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'draft') {
-        throw new BadRequestException('Only draft manual journals can be submitted');
+      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'draft' || journal.archivedAt) {
+        throw new BadRequestException('Only active draft manual journals can be submitted');
       }
       if (actor.role !== 'admin' && journal.createdById !== userId) {
         throw new ForbiddenException('Only the draft creator or an administrator can submit it');
@@ -186,7 +186,7 @@ export class JournalWorkflowService {
     return this.db.transaction(async (m) => {
       const actor = await this.actor(m, userId, true);
       const journal = await this.lockedJournal(m, id);
-      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'pending_approval') {
+      if (journal.type !== JournalEntryType.MANUAL || journal.postingStatus !== 'pending_approval' || journal.archivedAt) {
         throw new BadRequestException('Journal is not awaiting approval');
       }
       const founder = await this.founderTransaction(m,id);
@@ -246,17 +246,19 @@ export class JournalWorkflowService {
           journal.invoiceId || journal.poId || !['draft', 'reversed'].includes(journal.postingStatus)) {
         throw new BadRequestException('Only standalone manual drafts or reversed original journals may be removed');
       }
-      // Founder transactions and their evidence reference the journal with restrictive
-      // foreign keys. Only hard deletion of a founder draft is prohibited here.
-      // Archiving a reversed pair retains both journals, lines and founder evidence.
+      // Serialize with founder repayment creation. Linked founder drafts require
+      // cancellation by archiving so their transaction and evidence remain intact.
       const founder = await this.founderTransaction(m, id);
-      if (founder && journal.postingStatus === 'draft') {
-        throw new BadRequestException('Founder drafts cannot be deleted here because their transaction and evidence must be retained');
-      }
       if (journal.postingStatus === 'draft') {
         if (journal.postedAt || journal.sourceEventKey || journal.approvedById ||
             await m.exists(JournalEntry, { where: { reversalOfId: id } })) {
           throw new BadRequestException('Journal has posting history and cannot be deleted');
+        }
+        if (founder) {
+          if (!journal.archivedAt) {
+            await m.update(JournalEntry, id, { archivedAt: new Date(), archivedById: userId });
+          }
+          return { archived: true };
         }
         await m.delete(JournalEntry, id);
         return { archived: false };

@@ -50,7 +50,7 @@ export class FounderAccountsController{
     FROM founder_accounts f JOIN accounting_accounts a ON a.id=f.account_id
     LEFT JOIN journal_lines l ON l.account_id=a.id LEFT JOIN journal_entries j ON j.id=l.journal_entry_id
     GROUP BY f.account_id,f.founder_name,a.code ORDER BY f.founder_name`);
-  const transactions=await this.db.query(`SELECT t.id,t.account_id,t.kind,t.evidence_reference,j.id AS journal_id,j.date,j.description,j.posting_status,
+  const transactions=await this.db.query(`SELECT t.id,t.account_id,t.kind,t.evidence_reference,j.id AS journal_id,j.date,j.description,j.posting_status,j.archived_at,
     (SELECT ABS(l.credit-l.debit)*100 FROM journal_lines l WHERE l.journal_entry_id=j.id AND l.account_id=t.account_id LIMIT 1)::text AS amount_cents
     FROM founder_transactions t JOIN journal_entries j ON j.id=t.journal_id ORDER BY t.id DESC`);
   const accounts=await this.db.query(`SELECT a.id,a.code,a.name,a.type FROM accounting_accounts a WHERE a.is_active AND upper(a.currency)='EGP'
@@ -82,14 +82,14 @@ export class FounderAccountsController{
    if(!f)throw new BadRequestException('Select a registered founder');
    const [duplicate]=await tx.query('SELECT journal_id FROM founder_transactions WHERE request_key=$1',[key]);
    if(duplicate)throw new ConflictException('Request already recorded; refresh history');
-   const [sameEvidence]=await tx.query('SELECT id FROM founder_transactions WHERE account_id=$1 AND kind=$2 AND lower(evidence_reference)=lower($3)',[founder,kind,evidence]);
+   const [sameEvidence]=await tx.query('SELECT t.id FROM founder_transactions t JOIN journal_entries j ON j.id=t.journal_id WHERE t.account_id=$1 AND t.kind=$2 AND lower(t.evidence_reference)=lower($3) AND NOT (j.posting_status=\'draft\' AND j.archived_at IS NOT NULL)',[founder,kind,evidence]);
    if(sameEvidence)throw new ConflictException('Evidence reference already used for this founder and transaction type');
    const fa=await this.leaf(tx,founder),oa=await this.leaf(tx,other);
    if(fa.type!=='liability')throw new BadRequestException('Founder liability account is no longer valid');
    if(kind==='expense' ? oa.type!=='expense' : oa.type!=='asset'||!oa.code.startsWith('11')||oa.code==='1103')throw new BadRequestException('Use an expense account or an eligible company cash/bank account');
    if(kind==='repayment'){
     const [balance]=await tx.query(`SELECT COALESCE(SUM(CASE WHEN j.posting_status IN ('posted','reversed') THEN (l.credit-l.debit)*100
-      WHEN j.posting_status IN ('draft','pending_approval') AND l.debit>0 THEN -l.debit*100 ELSE 0 END),0)::text AS available
+      WHEN j.posting_status IN ('draft','pending_approval') AND j.archived_at IS NULL AND l.debit>0 THEN -l.debit*100 ELSE 0 END),0)::text AS available
       FROM journal_lines l JOIN journal_entries j ON j.id=l.journal_entry_id WHERE l.account_id=$1 AND l.currency='EGP'`,[founder]);
     if(Number(balance.available)<amount)throw new BadRequestException('Repayment exceeds posted liability less pending repayments');
    }

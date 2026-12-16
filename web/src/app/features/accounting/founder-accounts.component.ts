@@ -24,6 +24,7 @@ interface Transaction {
   date: string;
   description: string;
   posting_status: string;
+  archived_at?: string | null;
   amount_cents: string;
 }
 interface Evidence {
@@ -178,7 +179,7 @@ interface Data {
             >{{ founderName(t.account_id) }} · {{ t.kind }} ·
             {{ money(t.amount_cents) }} EGP</strong
           >
-          <p>{{ t.date }} · Journal #{{ t.journal_id }} · {{ t.posting_status }}</p>
+          <p>{{ t.date }} · Journal #{{ t.journal_id }} · {{ t.archived_at ? (t.posting_status === 'draft' ? 'cancelled (archived)' : t.posting_status + ' (archived)') : t.posting_status }}</p>
           <p>{{ t.description }} · Evidence: {{ t.evidence_reference }}</p>
           <div class="mt-3 space-y-2">
             @for (a of attachments(t.id); track a.id) {

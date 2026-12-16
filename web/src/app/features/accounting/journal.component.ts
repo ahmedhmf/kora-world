@@ -102,12 +102,12 @@ export class JournalComponent implements OnInit {
   }
 
   canSubmit(entry: JournalEntry): boolean {
-    return entry.type === 'manual' && entry.postingStatus === 'draft' &&
+    return entry.type === 'manual' && !entry.archivedAt && entry.postingStatus === 'draft' &&
       this.currentUserId() > 0 && (this.isAdmin() || entry.createdById === this.currentUserId());
   }
 
   canApprove(entry: JournalEntry): boolean {
-    return this.isAccountant() && entry.type === 'manual' &&
+    return this.isAccountant() && entry.type === 'manual' && !entry.archivedAt &&
       entry.postingStatus === 'pending_approval' &&
       (this.isAdmin() || this.auth.hasPermission(entry.createdById === this.currentUserId() || entry.submittedById === this.currentUserId() ? 'approveOwnJournals' : 'approveOtherJournals'));
   }
@@ -119,8 +119,8 @@ export class JournalComponent implements OnInit {
   remove(entry: JournalEntry): void {
     if (!this.canRemove(entry) || this.busy()) return;
     const draft = entry.postingStatus === 'draft';
-    if (!confirm(draft ? 'Permanently delete this unposted draft?' : 'Archive the reversed journal and its reversal? Both remain in the accounting ledger.')) return;
-    this.execute(() => this.accounting.removeManualJournal(entry.id), draft ? 'Draft deleted.' : 'Reversed journal archived. Ledger history retained.');
+    if (!confirm(draft ? 'Remove this unposted draft? Standalone drafts are deleted; founder drafts and their evidence are retained in Archived.' : 'Archive the reversed journal and its reversal? Both remain in the accounting ledger.')) return;
+    this.execute(() => this.accounting.removeManualJournal(entry.id), draft ? 'Draft removed. Linked founder records, if any, are retained in Archived.' : 'Reversed journal archived. Ledger history retained.');
   }
 
   canReverse(entry: JournalEntry): boolean {
@@ -138,7 +138,7 @@ export class JournalComponent implements OnInit {
   }
 
   getStatus(entry: JournalEntry): string {
-    return entry.postingStatus ?? 'posted';
+    return entry.archivedAt && entry.postingStatus === 'draft' ? 'cancelled' : (entry.postingStatus ?? 'posted');
   }
 
   getStatusClass(entry: JournalEntry): string {
