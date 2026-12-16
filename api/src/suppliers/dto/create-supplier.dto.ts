@@ -40,6 +40,17 @@ export class SupplierContactDto {
   sendPo?: boolean;
 }
 
+export class SupplierLeadTimeTierDto {
+  @IsInt() @Min(1)
+  minQuantity: number;
+
+  @IsInt() @Min(1) @IsOptional()
+  maxQuantity?: number | null;
+
+  @IsInt() @Min(1)
+  leadTimeDays: number;
+}
+
 export class CreateSupplierDto {
   @IsString()
   @IsNotEmpty()
@@ -62,6 +73,12 @@ export class CreateSupplierDto {
   @Min(1)
   @IsOptional()
   leadTimeDays?: number;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SupplierLeadTimeTierDto)
+  @IsOptional()
+  leadTimeTiers?: SupplierLeadTimeTierDto[];
 
   @IsString()
   @IsNotEmpty()
