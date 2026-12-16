@@ -106,15 +106,19 @@ export class PurchaseOrdersService {
     // Shipping is entered manually per purchase order.
     const shippingCost = dto.shippingCost ?? 0;
     const totalValue = itemsSubtotal + shippingCost;
+    const totalQuantity = dto.lineItems.reduce((sum, item) => sum + item.quantity, 0);
+    const tiers = supplier.leadTimeTiers ?? [];
+    const matchingTier = tiers.find(t => totalQuantity >= t.minQuantity && (t.maxQuantity == null || totalQuantity <= t.maxQuantity));
+    const productionLeadTimeDays = matchingTier?.leadTimeDays ?? supplier.leadTimeDays ?? null;
 
     // 4. Calculate expectedDelivery based on leadTimeDays if not provided
     let expectedDelivery: Date | null = null;
     if (dto.expectedDelivery) {
       expectedDelivery = new Date(dto.expectedDelivery);
-    } else if (supplier.leadTimeDays) {
+    } else if (productionLeadTimeDays) {
       const orderDate = new Date(dto.orderDate);
       expectedDelivery = new Date(
-        orderDate.getTime() + supplier.leadTimeDays * 24 * 60 * 60 * 1000,
+        orderDate.getTime() + productionLeadTimeDays * 24 * 60 * 60 * 1000,
       );
     }
 
@@ -127,6 +131,7 @@ export class PurchaseOrdersService {
       status: dto.status || POStatus.DRAFT,
       notes: dto.notes,
       shippingCost,
+      productionLeadTimeDays,
       totalValue,
       currency: supplier.currency || 'USD',
       lineItems: lineItemsData,
