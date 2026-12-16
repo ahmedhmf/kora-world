@@ -54,20 +54,6 @@ jobs:
   commerce-pricing-postgres:
     name: Commerce pricing and groups PostgreSQL rehearsal
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: kora_test
-          POSTGRES_USER: kora_test_user
-          POSTGRES_PASSWORD: local_ci_only_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U kora_test_user -d kora_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: api
@@ -86,5 +72,21 @@ jobs:
           cache: npm
           cache-dependency-path: api/package-lock.json
       - run: npm ci
+      - name: Prepare disposable PostgreSQL 16 on the CI runner
+        run: |
+          set -euo pipefail
+          if ! command -v pg_lsclusters >/dev/null || ! pg_lsclusters --no-header | grep -q '^16 '; then
+            sudo apt-get update
+            sudo apt-get install -y postgresql-16
+          fi
+          cluster="$(pg_lsclusters --no-header | awk '$1 == 16 && $3 == 5432 {print $2; exit}')"
+          test -n "$cluster"
+          if ! pg_isready -h 127.0.0.1 -p 5432; then
+            sudo pg_ctlcluster 16 "$cluster" start
+          fi
+          version="$(sudo -u postgres psql -p 5432 -Atc "SHOW server_version_num")"
+          test "$version" -ge 160000 && test "$version" -lt 170000
+          sudo -u postgres psql -p 5432 -v ON_ERROR_STOP=1 -c "CREATE ROLE kora_test_user LOGIN PASSWORD 'local_ci_only_password';"
+          sudo -u postgres createdb -p 5432 -O kora_test_user kora_test
       - name: Rehearse commerce migrations in disposable PostgreSQL
         run: npm test -- --runInBand commerce-pricing.integration.spec.ts commerce-groups.integration.spec.ts
