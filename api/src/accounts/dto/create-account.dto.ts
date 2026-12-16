@@ -35,14 +35,37 @@ export class AccountContactDto {
   @IsString() @IsNotEmpty()
   name: string;
 
-  @IsEmail()
-  email: string;
+  @IsEmail() @IsOptional()
+  email?: string;
 
   @IsString() @IsOptional()
   phone?: string;
 
   @IsString() @IsOptional()
   jobTitle?: string;
+
+  @IsBoolean()
+  isPrimary: boolean;
+}
+
+export class AccountAddressDto {
+  @IsIn(['head_office', 'shop', 'warehouse', 'other'])
+  type: 'head_office' | 'shop' | 'warehouse' | 'other';
+
+  @IsString() @IsOptional()
+  label?: string;
+
+  @IsString() @IsOptional()
+  street?: string;
+
+  @IsString() @IsOptional()
+  city?: string;
+
+  @IsString() @IsOptional()
+  zip?: string;
+
+  @IsString() @IsOptional()
+  country?: string;
 
   @IsBoolean()
   isPrimary: boolean;
@@ -75,13 +98,19 @@ export class CreateAccountDto {
   @IsNotEmpty()
   primaryContactName: string;
 
-  @IsString()
-  @IsNotEmpty()
-  primaryContactEmail: string;
+  @IsEmail()
+  @IsOptional()
+  primaryContactEmail?: string;
 
   @IsString()
   @IsOptional()
   primaryContactPhone?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountAddressDto)
+  @IsOptional()
+  addresses?: AccountAddressDto[];
 
   @IsString()
   @IsOptional()
