@@ -1,4 +1,4 @@
-<div class="p-8 max-w-5xl mx-auto">
+<div class="px-4 py-6 sm:px-6 lg:px-8 max-w-7xl mx-auto">
 
       <!-- Back nav -->
       <a routerLink="/accounts" class="text-zinc-500 hover:text-zinc-300 text-sm mb-6 inline-flex items-center gap-1 transition-colors">
@@ -21,30 +21,6 @@
       }
 
       @if (account(); as acct) {
-
-        <!-- Account locations and contacts -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
-            <h2 class="text-white font-semibold mb-3">Contacts</h2>
-            @for (person of (acct.contacts || []); track $index) {
-              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
-                <div class="text-white font-medium">{{ person.name }} @if (person.isPrimary) { <span class="text-xs text-zinc-400">(Primary)</span> }</div>
-                <div class="text-zinc-400">{{ person.jobTitle || 'No job title' }}</div>
-                @if (person.email) { <a [href]="'mailto:' + person.email" class="block text-zinc-300 hover:underline">{{ person.email }}</a> }
-                @if (person.phone) { <a [href]="'tel:' + person.phone" class="block text-zinc-300 hover:underline">{{ person.phone }}</a> }
-              </div>
-            } @empty { <p class="text-zinc-500 text-sm">{{ acct.primaryContactName }}</p> }
-          </section>
-          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
-            <h2 class="text-white font-semibold mb-3">Locations</h2>
-            @for (location of (acct.addresses || []); track $index) {
-              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
-                <div class="text-white font-medium">{{ location.label || (location.type === 'head_office' ? 'Head Office' : location.type === 'shop' ? 'Shop' : location.type === 'warehouse' ? 'Warehouse' : 'Other') }} @if (location.isPrimary) { <span class="text-xs text-zinc-400">(Main)</span> }</div>
-                <div class="text-zinc-400">{{ location.street }}</div><div class="text-zinc-400">{{ location.zip }} {{ location.city }} {{ location.country }}</div>
-              </div>
-            } @empty { <p class="text-zinc-500 text-sm">No locations added.</p> }
-          </section>
-        </div>
 
         <!-- ── Page Header ──────────────────────────────────── -->
         <div class="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-8">
@@ -96,95 +72,30 @@
           </div>
         </div>
 
-        <!-- ── Stats Bar ────────────────────────────────────── -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Amount Owed to KORA</p>
-            @if (balanceLoading()) {
-              <p class="text-zinc-400 text-sm" role="status">Loading…</p>
-            } @else if (balanceError()) {
-              <p class="text-red-400 text-sm">Balance unavailable</p>
-              <button type="button" class="text-blue-400 text-xs" (click)="refreshBalance()">Retry</button>
-            } @else if (financialOverview(); as fin) {
-              @if (fin.byCurrency.length) {
-                @for (group of fin.byCurrency; track group.currency) {
-                  <p class="text-xl font-bold font-mono" [class.text-amber-400]="+group.netExposure > 0" [class.text-emerald-400]="+group.netExposure <= 0">
-                    {{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}
-                  </p>
-                  @if (+group.netExposure < 0) {
-                    <p class="text-emerald-400 text-xs">Credit: {{ -group.netExposure | currency:group.currency:'code':'1.2-2' }}</p>
-                  }
-                }
-              } @else {
-                <p class="text-emerald-400 text-xl font-bold font-mono">{{ 0 | currency:acct.defaultCurrency:'code':'1.2-2' }}</p>
-              }
-              <p class="text-zinc-500 text-xs mt-1">After received payments</p>
-            } @else {
-              <p class="text-zinc-400 text-xl">—</p>
-            }
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Currency</p>
-            <p class="text-white text-xl font-bold">{{ acct.defaultCurrency }}</p>
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Payment Arrangement</p>
-            <p class="text-white text-lg font-semibold">{{ acct.paymentModel || 'Not set' }}</p>
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Member Since</p>
-            <p class="text-white text-lg font-semibold">{{ acct.createdAt | date:'MMM yyyy' }}</p>
-          </div>
-        </div>
-
-        @if (acct.paymentModel === 'Split Payment' || acct.paymentModel === 'Consignment') {
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 mb-6 text-sm text-zinc-300">
-            @if (acct.paymentModel === 'Split Payment') {
-              <strong>Split Payment:</strong> {{ acct.upfrontPercent }}% upfront, {{ 100 - (acct.upfrontPercent || 0) }}% {{ acct.balanceDue }}
-            } @else {
-              <strong>Consignment:</strong> {{ acct.consignmentPricingMethod === 'percentage' ? 'Percentage of sales' : 'Fixed wholesale price per product' }}
-              @if (acct.consignmentPricingMethod === 'percentage') { — Kora share: {{ acct.consignmentSharePercent }}% }
-              — settlement due on day {{ acct.settlementDueDay }} of each month
-            }
-          </div>
-        }
-
-        <!-- ── Navigation Tabs ─────────────────────────────── -->
-        <div class="flex border-b border-zinc-850 mb-6">
-          <button
-            (click)="activeTab.set('details')"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'details'"
-            [class.text-white]="activeTab() === 'details'"
-            [class.border-transparent]="activeTab() !== 'details'"
-            [class.text-zinc-400]="activeTab() !== 'details'"
-            [class.hover:text-zinc-200]="activeTab() !== 'details'"
-          >
-            Details
-          </button>
-          <button
-            (click)="activeTab.set('forecasts')"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'forecasts'"
-            [class.text-white]="activeTab() === 'forecasts'"
-            [class.border-transparent]="activeTab() !== 'forecasts'"
-            [class.text-zinc-400]="activeTab() !== 'forecasts'"
-            [class.hover:text-zinc-200]="activeTab() !== 'forecasts'"
-          >
-            Forecasts
-          </button>
-          <button
-            (click)="showInventory()"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'inventory'"
-            [class.text-white]="activeTab() === 'inventory'"
-            [class.border-transparent]="activeTab() !== 'inventory'"
-            [class.text-zinc-400]="activeTab() !== 'inventory'"
-            [class.hover:text-zinc-200]="activeTab() !== 'inventory'"
-          >Inventory</button>
-          <button type="button" (click)="showFinancials()" class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors" [class.border-white]="activeTab() === 'financials'" [class.text-white]="activeTab() === 'financials'" [class.border-transparent]="activeTab() !== 'financials'" [class.text-zinc-400]="activeTab() !== 'financials'">Financials</button>
-        </div>
-
+        <!-- Hybrid account workspace navigation -->
+<nav aria-label="Account workspace" class="mb-6 overflow-x-auto border-b border-zinc-800"><div class="flex min-w-max gap-1">
+@for (tab of workspaceTabs; track tab.id) {
+<button type="button" (click)="selectWorkspaceTab(tab.id)" [attr.aria-current]="activeTab() === tab.id ? 'page' : null" class="whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors" [class.border-red-500]="activeTab() === tab.id" [class.text-white]="activeTab() === tab.id" [class.border-transparent]="activeTab() !== tab.id" [class.text-zinc-400]="activeTab() !== tab.id">{{ tab.label }}</button>
+}
+</div></nav>
+@if (activeTab() === 'overview') {
+<section class="space-y-6" aria-label="Account overview">
+<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-semibold text-white">Overview</h2><p class="mt-1 text-sm text-zinc-400">Account status, inventory and the next actions.</p></div><button type="button" (click)="refreshWorkspaceOverview()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-800">Refresh overview</button></div>
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Stock held</p><p class="mt-2 text-2xl font-bold text-white">{{ overviewStockTotal() }} <span class="text-sm font-normal text-zinc-400">balls</span></p><button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 text-sm text-red-400">View inventory</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Amount owed to KORA</p>@if (balanceLoading()) {<p class="mt-2 text-sm text-zinc-400">Loading…</p>} @else if (balanceError()) {<p class="mt-2 text-sm text-red-400">Balance unavailable</p>} @else if (financialOverview(); as fin) {@for (group of fin.byCurrency; track group.currency) {<p class="mt-2 text-xl font-bold text-white">{{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}</p>} @empty {<p class="mt-2 text-xl font-bold text-white">{{ 0 | currency:acct.defaultCurrency }}</p>}}<button type="button" (click)="selectWorkspaceTab('financials')" class="mt-3 text-sm text-red-400">View finance</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Draft sales reports</p><p class="mt-2 text-2xl font-bold text-white">{{ overviewDraftCount() }}</p><button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 text-sm text-red-400">Review reports</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Payment arrangement</p><p class="mt-2 text-lg font-semibold text-white">{{ acct.paymentModel || 'Not set' }}</p><p class="mt-1 text-xs text-zinc-400">{{ acct.defaultCurrency }} · Since {{ acct.createdAt | date:'MMM yyyy' }}</p></section>
+</div>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Quick actions</h3><p class="mt-1 text-sm text-zinc-400">Start a task without searching through the account page.</p><div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+@if (canManageInventory('weeklySales')) {<button type="button" (click)="openAccountOperation('sales')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">+ New sales report</button>}
+@if (canManageInventory('warehouseModify')) {<button type="button" (click)="openAccountOperation('stock')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Adjust stock</button>}
+@if (canManageInventory('customerPayments')) {<button type="button" (click)="openAccountOperation('payments')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Record payment</button>}
+@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openAccountOperation('pricing')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Pricing agreement</button>}
+</div></section>
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-2"><section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Needs attention</h3>@if (overviewDraftCount()) {<button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 block text-left text-sm text-amber-400">{{ overviewDraftCount() }} sales report(s) awaiting approval</button>} @else {<p class="mt-3 text-sm text-zinc-400">No pending sales drafts.</p>}</section><section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Account at a glance</h3><p class="mt-3 text-sm text-zinc-300">{{ acct.customerType }} · {{ acct.accountNumber }}</p><p class="mt-2 text-sm text-zinc-400">{{ acct.primaryContactName || 'No primary contact' }}</p><button type="button" (click)="selectWorkspaceTab('details')" class="mt-3 text-sm text-red-400">View account details</button></section></div>
+</section>
+}
         @if (activeTab() === 'inventory') {
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <div class="flex items-center justify-between gap-3">
@@ -655,6 +566,85 @@
 }
           </div>
         } @else if (activeTab() === 'details') {
+        <!-- Account locations and contacts -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
+            <h2 class="text-white font-semibold mb-3">Contacts</h2>
+            @for (person of (acct.contacts || []); track $index) {
+              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
+                <div class="text-white font-medium">{{ person.name }} @if (person.isPrimary) { <span class="text-xs text-zinc-400">(Primary)</span> }</div>
+                <div class="text-zinc-400">{{ person.jobTitle || 'No job title' }}</div>
+                @if (person.email) { <a [href]="'mailto:' + person.email" class="block text-zinc-300 hover:underline">{{ person.email }}</a> }
+                @if (person.phone) { <a [href]="'tel:' + person.phone" class="block text-zinc-300 hover:underline">{{ person.phone }}</a> }
+              </div>
+            } @empty { <p class="text-zinc-500 text-sm">{{ acct.primaryContactName }}</p> }
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
+            <h2 class="text-white font-semibold mb-3">Locations</h2>
+            @for (location of (acct.addresses || []); track $index) {
+              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
+                <div class="text-white font-medium">{{ location.label || (location.type === 'head_office' ? 'Head Office' : location.type === 'shop' ? 'Shop' : location.type === 'warehouse' ? 'Warehouse' : 'Other') }} @if (location.isPrimary) { <span class="text-xs text-zinc-400">(Main)</span> }</div>
+                <div class="text-zinc-400">{{ location.street }}</div><div class="text-zinc-400">{{ location.zip }} {{ location.city }} {{ location.country }}</div>
+              </div>
+            } @empty { <p class="text-zinc-500 text-sm">No locations added.</p> }
+          </section>
+        </div>
+
+
+        <!-- ── Stats Bar ────────────────────────────────────── -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Amount Owed to KORA</p>
+            @if (balanceLoading()) {
+              <p class="text-zinc-400 text-sm" role="status">Loading…</p>
+            } @else if (balanceError()) {
+              <p class="text-red-400 text-sm">Balance unavailable</p>
+              <button type="button" class="text-blue-400 text-xs" (click)="refreshBalance()">Retry</button>
+            } @else if (financialOverview(); as fin) {
+              @if (fin.byCurrency.length) {
+                @for (group of fin.byCurrency; track group.currency) {
+                  <p class="text-xl font-bold font-mono" [class.text-amber-400]="+group.netExposure > 0" [class.text-emerald-400]="+group.netExposure <= 0">
+                    {{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}
+                  </p>
+                  @if (+group.netExposure < 0) {
+                    <p class="text-emerald-400 text-xs">Credit: {{ -group.netExposure | currency:group.currency:'code':'1.2-2' }}</p>
+                  }
+                }
+              } @else {
+                <p class="text-emerald-400 text-xl font-bold font-mono">{{ 0 | currency:acct.defaultCurrency:'code':'1.2-2' }}</p>
+              }
+              <p class="text-zinc-500 text-xs mt-1">After received payments</p>
+            } @else {
+              <p class="text-zinc-400 text-xl">—</p>
+            }
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Currency</p>
+            <p class="text-white text-xl font-bold">{{ acct.defaultCurrency }}</p>
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Payment Arrangement</p>
+            <p class="text-white text-lg font-semibold">{{ acct.paymentModel || 'Not set' }}</p>
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Member Since</p>
+            <p class="text-white text-lg font-semibold">{{ acct.createdAt | date:'MMM yyyy' }}</p>
+          </div>
+        </div>
+
+        @if (acct.paymentModel === 'Split Payment' || acct.paymentModel === 'Consignment') {
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 mb-6 text-sm text-zinc-300">
+            @if (acct.paymentModel === 'Split Payment') {
+              <strong>Split Payment:</strong> {{ acct.upfrontPercent }}% upfront, {{ 100 - (acct.upfrontPercent || 0) }}% {{ acct.balanceDue }}
+            } @else {
+              <strong>Consignment:</strong> {{ acct.consignmentPricingMethod === 'percentage' ? 'Percentage of sales' : 'Fixed wholesale price per product' }}
+              @if (acct.consignmentPricingMethod === 'percentage') { — Kora share: {{ acct.consignmentSharePercent }}% }
+              — settlement due on day {{ acct.settlementDueDay }} of each month
+            }
+          </div>
+        }
+
+
           <!-- ── Detail Sections ──────────────────────────────── -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 
