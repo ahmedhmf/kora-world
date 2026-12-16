@@ -35,7 +35,7 @@ export class Account {
   @Column({ name: 'primary_contact_name', length: 150 })
   primaryContactName: string;
 
-  @Column({ name: 'primary_contact_email', length: 150, nullable: true })
+  @Column({ name: 'primary_contact_email', type: 'varchar', length: 150, nullable: true })
   primaryContactEmail?: string | null;
 
   @Column({ name: 'primary_contact_phone', length: 100, nullable: true })
