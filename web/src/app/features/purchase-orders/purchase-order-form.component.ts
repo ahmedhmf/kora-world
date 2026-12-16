@@ -207,7 +207,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         expectedDelivery: this.form.expectedDelivery || undefined,
         carrier: this.form.carrier || undefined,
         trackingNumber: this.form.trackingNumber || undefined,
-        shippingCost: this.manualShippingCost,
+        ...(this.form.status === 'draft' ? { shippingCost: this.manualShippingCost } : {}),
       };
 
       this.store.updatePurchaseOrder({ id: this.editId()!, dto: payload });
