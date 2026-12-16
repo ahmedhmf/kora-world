@@ -13,6 +13,12 @@ export const SUPPLIER_STATUS_LABELS: Record<
   [SupplierStatus.REJECTED]: "REJECTED",
 };
 
+export interface SupplierLeadTimeTier {
+  minQuantity: number;
+  maxQuantity: number | null;
+  leadTimeDays: number;
+}
+
 export interface SupplierContact {
   id?: number;
   name: string;
@@ -30,6 +36,7 @@ export interface Supplier {
   contacts: SupplierContact[];
   paymentTerms?: string;
   leadTimeDays?: number;
+  leadTimeTiers?: SupplierLeadTimeTier[];
   currency: string;
   notes?: string;
   createdAt?: string;
@@ -42,6 +49,7 @@ export interface CreateSupplierDto {
   contacts: SupplierContact[];
   paymentTerms?: string;
   leadTimeDays?: number;
+  leadTimeTiers?: SupplierLeadTimeTier[];
   currency: string;
   notes?: string;
   relationshipStatus: SupplierStatus;
