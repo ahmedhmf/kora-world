@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, signal, OnInit } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +27,7 @@ interface NavItem {
   ],
   templateUrl: './layout.component.html',
 })
-export class LayoutComponent {
+export class LayoutComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   academyHelpCategory(): string | null {
@@ -43,6 +43,43 @@ export class LayoutComponent {
   }
   private readonly cdr = inject(ChangeDetectorRef);
   readonly isMobileOpen = signal(false);
+  readonly isSidebarCollapsed = signal(false);
+
+  ngOnInit(): void {
+    try {
+      this.isSidebarCollapsed.set(localStorage.getItem('kora.sidebar.collapsed') === 'true');
+    } catch { /* Storage may be disabled in private browsing. */ }
+    const active = this.navItems.find(item => item.subItems?.some(sub => this.router.url === sub.route || this.router.url.startsWith(sub.route + '/')));
+    if (active) this.openSubmenus.update(value => ({ ...value, [active.label]: true }));
+  }
+
+  toggleSidebar(): void {
+    const next = !this.isSidebarCollapsed();
+    this.isSidebarCollapsed.set(next);
+    try { localStorage.setItem('kora.sidebar.collapsed', String(next)); } catch { /* Storage optional. */ }
+  }
+
+  isNavigationActive(item: NavItem): boolean {
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === item.route || path.startsWith(item.route + '/') ||
+      !!item.subItems?.some(sub => path === sub.route || path.startsWith(sub.route + '/'));
+  }
+
+  navGroup(label: string): string {
+    if (label === 'Dashboard') return 'WORKSPACE';
+    if (['Accounts', 'Commercial Operations', 'Contacts'].includes(label)) return 'SALES & RELATIONSHIPS';
+    if (['Product Development', 'Warehouse', 'Equipment'].includes(label)) return 'PRODUCTS & OPERATIONS';
+    if (['Calendar', 'Kora Experiences'].includes(label)) return 'EVENTS';
+    if (label === 'Accounting') return 'FINANCE';
+    if (label === 'Academy') return 'LEARNING';
+    if (['Employees', 'Dropdown Settings'].includes(label)) return 'ADMINISTRATION';
+    return 'WORKSPACE';
+  }
+
+  isNewNavGroup(index: number, items: NavItem[]): boolean {
+    return index === 0 || this.navGroup(items[index - 1].label) !== this.navGroup(items[index].label);
+  }
+
 
   readonly navItems: NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', icon: 'layout-dashboard' },
@@ -109,6 +146,14 @@ export class LayoutComponent {
     // Ensure the sidebar renders the new state immediately, even after
     // a previous navigation, rather than waiting for another click.
     this.cdr.detectChanges();
+  }
+
+  openNavigationGroup(label: string): void {
+    if (this.isSidebarCollapsed()) {
+      this.isSidebarCollapsed.set(false);
+      try { localStorage.setItem('kora.sidebar.collapsed', 'false'); } catch { /* Optional storage. */ }
+    }
+    this.toggleSubmenu(label);
   }
 
   isSubmenuOpen(label: string): boolean {
