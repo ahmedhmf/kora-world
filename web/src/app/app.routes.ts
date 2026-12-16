@@ -81,6 +81,10 @@ export const routes: Routes = [
           import('./features/suppliers/supplier-form.component').then((m) => m.SupplierFormComponent),
       },
       {
+        path: 'suppliers/:id',
+        loadComponent: () => import('./features/suppliers/supplier-detail.component').then(m => m.SupplierDetailComponent),
+      },
+      {
         path: 'suppliers/:id/edit',
         loadComponent: () =>
           import('./features/suppliers/supplier-form.component').then((m) => m.SupplierFormComponent),

@@ -1,3 +1,24 @@
+export enum SupplierStatus {
+  TRIAL = 'TRIAL',
+  ACTIVE = 'ACTIVE',
+  REJECTED = 'REJECTED',
+}
+
+export const SUPPLIER_STATUS_LABELS: Record<
+  SupplierStatus,
+  string
+> = {
+  [SupplierStatus.TRIAL]: 'TRIAL',
+  [SupplierStatus.ACTIVE]: 'ACTIVE',
+  [SupplierStatus.REJECTED]: "REJECTED",
+};
+
+export interface SupplierLeadTimeTier {
+  minQuantity: number;
+  maxQuantity: number | null;
+  leadTimeDays: number;
+}
+
 export interface SupplierContact {
   id?: number;
   name: string;
@@ -15,10 +36,11 @@ export interface Supplier {
   contacts: SupplierContact[];
   paymentTerms?: string;
   leadTimeDays?: number;
+  leadTimeTiers?: SupplierLeadTimeTier[];
   currency: string;
   notes?: string;
   createdAt?: string;
-  shippingRatePerKg?: number;
+  relationshipStatus: SupplierStatus;
 }
 
 export interface CreateSupplierDto {
@@ -27,7 +49,8 @@ export interface CreateSupplierDto {
   contacts: SupplierContact[];
   paymentTerms?: string;
   leadTimeDays?: number;
+  leadTimeTiers?: SupplierLeadTimeTier[];
   currency: string;
   notes?: string;
-  shippingRatePerKg?: number;
+  relationshipStatus: SupplierStatus;
 }
