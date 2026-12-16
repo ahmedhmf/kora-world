@@ -79,7 +79,7 @@
                   }
                 }
                 <div>
-                  <span class="block text-zinc-500 font-medium mb-1">Unit Price</span>
+                  <span class="block text-zinc-500 font-medium mb-1">Supplier Unit Price</span>
                   <span class="text-white font-semibold text-base">
                     {{ p.unitPrice | number:'1.2-2' }} {{ p.currency || 'USD' }}
                   </span>
@@ -92,15 +92,15 @@
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">1 PC Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy 1 PC Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">Bulk Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy Bulk Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                 }
@@ -118,6 +118,10 @@
                 </div>
               </div>
             </div>
+
+            @if (canManageCommercePricing(authService.currentUser()?.role)) {
+              <app-commerce-pricing [productId]="p.id" [active]="p.isActive"></app-commerce-pricing>
+            }
 
             <!-- Description -->
             <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">

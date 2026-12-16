@@ -6,15 +6,18 @@ import { Product } from '../../core/models/product.model';
 import { ProductsStore } from '../../store/products.store';
 import { DialogService } from '../../core/services/dialog.service';
 import { AuthService } from '../../core/services/auth.service';
+import { CommercePricingComponent } from './commerce-pricing.component';
+import { canManageCommercePricing } from '../../core/models/commerce-pricing.model';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, DecimalPipe],
+  imports: [RouterLink, DatePipe, DecimalPipe, CommercePricingComponent],
   templateUrl: './product-detail.component.html',
 })
 export class ProductDetailComponent implements OnInit {
   readonly authService = inject(AuthService);
+  readonly canManageCommercePricing = canManageCommercePricing;
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

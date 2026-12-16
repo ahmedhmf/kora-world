@@ -31,6 +31,14 @@ Authenticated endpoints (admin and employee only; not included in public storefr
 
 Quantities are metadata here, not an order calculation. Later B2B order pricing must evaluate the count for the same product ID only, and bulk must be explicitly authorized/selected. There is no automatic discount calculation, threshold for bulk, or requirement that all tiers be configured. This step does not enforce cross-tier price ordering or introduce customer-specific quote logic. The future public API must use only the retail pricing projection; no B2B data may be exposed. Nothing is exposed anonymously today.
 
+## Step 1.1b — Angular product interface
+
+- Product Details shows configured selling prices and missing-price states for admin/employee roles only. Edit Product shows an independent pricing editor, with one Save price action per row and positive exact decimal validation. Other roles do not load or display these endpoints.
+- Retail and B2B sections are clearly separated; the bulk row has no quantity threshold. Each edit uses only its own SKU/list/tier endpoint; the legacy product form remains independent.
+- Newly created products must be saved first to obtain their product ID, then prices can be configured from Edit Product. Clearing a configured price is not supported by the current API. The price editor does not implement order pricing or public store publication.
+- Supplier unit cost keeps its procurement currency; the existing legacy single-piece and bulk price labels display EGP as confirmed. Products List uses EGP as the source currency for those legacy fields; it does not fetch individual commerce prices.
+- UI tests use mocked HTTP and exercise exact minor-unit conversion, endpoint separation, per-tier save, error/retry, permissions, and SKU changes.
+
 ## Migration and verification
 
 The migration uses automatic file discovery in the current app. Do not start the feature-branch API against production: AppModule has migrationsRun enabled. Revert the B2B migration before the retail migration. Each migration refuses rollback if its price records exist; otherwise export and approve a rollback strategy first.
@@ -54,4 +62,4 @@ npm test -- --runInBand commerce-pricing.integration.spec.ts
 Remove-Item Env:COMMERCE_PRICING_INTEGRATION_TEST
 ```
 
-This rehearsal uses minimal fixture tables mirroring the legacy product keys and money columns. Full regression against a migrated disposable ERP database and Angular UI work remain required for Step 1.1 acceptance. No production migration, deployment or merge is authorized.
+This rehearsal uses minimal fixture tables mirroring the legacy product keys and money columns. Full regression against a migrated disposable ERP database and manual browser verification remain required for Step 1.1 acceptance. No production migration, deployment or merge is authorized.

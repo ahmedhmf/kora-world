@@ -92,11 +92,11 @@
                 <th class="text-left px-6 py-4 text-zinc-400 font-medium">Name</th>
                 <th class="text-left px-6 py-4 text-zinc-400 font-medium">Category</th>
                 <th class="text-left px-6 py-4 text-zinc-400 font-medium">Supplier</th>
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Unit Price</th>
+                <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Supplier Unit Price</th>
                 @if (authService.currentUser()?.role !== 'supplier') {
                   <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Landing Price</th>
-                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">1 PC Price</th>
-                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Bulk Price</th>
+                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Legacy 1 PC Price</th>
+                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Legacy Bulk Price</th>
                 }
                 <th class="text-left px-6 py-4 text-zinc-400 font-medium">MOQ</th>
                 <th class="px-6 py-4"></th>
@@ -155,10 +155,10 @@
                       {{ getFormattedPrice(product.landingPrice, product.currency) }}
                     </td>
                     <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                      {{ getFormattedPrice(product.onePcPrice, product.currency) }}
+                      {{ getFormattedPrice(product.onePcPrice, 'EGP') }}
                     </td>
                     <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                      {{ getFormattedPrice(product.bulkPrice, product.currency) }}
+                      {{ getFormattedPrice(product.bulkPrice, 'EGP') }}
                     </td>
                   }
                   <td class="px-6 py-4 text-zinc-400">{{ product.moq ?? '—' }}</td>

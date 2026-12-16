@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, WarehouseStockInput, WarehouseTransferInput, WarehouseAction } from '../models/warehouse.model';
 import { Supplier, CreateSupplierDto } from '../models/supplier.model';
 import { Product, CreateProductDto } from '../models/product.model';
+import { RetailPrice, B2bPrice, B2bPriceTier } from '../models/commerce-pricing.model';
 import { Sample, CreateSampleDto } from '../models/sample.model';
 import { PurchaseOrder, CreatePurchaseOrderDto } from '../models/purchase-order.model';
 import { User, CreateUserDto } from '../models/user.model';
@@ -99,6 +100,23 @@ export class ApiService {
 
   deleteProduct(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/products/${id}`);
+  }
+
+  // Independent commerce prices (internal staff APIs)
+  getRetailPrices(productId: number): Observable<RetailPrice[]> {
+    return this.http.get<RetailPrice[]>(`${this.base}/products/${productId}/retail-prices`);
+  }
+
+  setRetailPrice(productId: number, priceListId: number, amountMinor: number): Observable<RetailPrice> {
+    return this.http.put<RetailPrice>(`${this.base}/products/${productId}/retail-prices/${priceListId}`, { amountMinor });
+  }
+
+  getB2bPrices(productId: number): Observable<B2bPrice[]> {
+    return this.http.get<B2bPrice[]>(`${this.base}/products/${productId}/b2b-prices`);
+  }
+
+  setB2bPrice(productId: number, priceListId: number, tier: B2bPriceTier, amountMinor: number): Observable<B2bPrice> {
+    return this.http.put<B2bPrice>(`${this.base}/products/${productId}/b2b-prices/${priceListId}/${tier}`, { amountMinor });
   }
 
   // Samples
