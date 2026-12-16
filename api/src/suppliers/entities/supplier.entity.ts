@@ -30,7 +30,10 @@ export class Supplier {
   paymentTerms: string;
 
   @Column({ name: 'lead_time_days', nullable: true })
-  leadTimeDays: number;
+  leadTimeDays: number; // Legacy fallback until all suppliers configure tiers
+
+  @Column({ name: 'lead_time_tiers', type: 'jsonb', default: () => "'[]'::jsonb" })
+  leadTimeTiers: { minQuantity: number; maxQuantity: number | null; leadTimeDays: number }[];
 
   @Column({ length: 10, nullable: true })
   currency: string;
