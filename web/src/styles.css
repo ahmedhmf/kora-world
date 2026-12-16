@@ -78,3 +78,10 @@ select optgroup {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Desktop compact sidebar; mobile retains full-width drawer. */
+@media (min-width: 768px) {
+  .kw-sidebar-collapsed { width: 5rem !important; }
+  .kw-collapse-hide { display: none !important; }
+  .kw-sidebar-collapsed nav a, .kw-sidebar-collapsed nav button { justify-content: center; }
+}
