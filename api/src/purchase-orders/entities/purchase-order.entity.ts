@@ -56,6 +56,9 @@ export class PurchaseOrder {
   })
   totalValue: number;
 
+  @Column({ name: 'production_lead_time_days', type: 'integer', nullable: true })
+  productionLeadTimeDays: number | null;
+
   @Column({ length: 10, nullable: true })
   currency: string;
 
