@@ -1,7 +1,7 @@
 import { User } from './user.model';
 
 export type AccountStatus = 'under_discussion' | 'active' | 'inactive' | 'suspended';
-export type CustomerType = 'Retailer' | 'Distributor' | 'Sports Club' | 'School / Academy' | 'Corporate' | 'Other';
+export type CustomerType = 'Club' | 'Academy' | 'Distributor' | 'Shop' | 'Company' | 'Other';
 
 export interface AccountContact {
   name: string;
