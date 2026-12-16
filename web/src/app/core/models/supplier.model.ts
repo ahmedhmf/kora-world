@@ -18,7 +18,6 @@ export interface Supplier {
   currency: string;
   notes?: string;
   createdAt?: string;
-  shippingRatePerKg?: number;
 }
 
 export interface CreateSupplierDto {
@@ -29,5 +28,4 @@ export interface CreateSupplierDto {
   leadTimeDays?: number;
   currency: string;
   notes?: string;
-  shippingRatePerKg?: number;
 }
