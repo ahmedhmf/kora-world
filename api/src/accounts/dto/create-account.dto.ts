@@ -8,7 +8,12 @@ import {
   IsInt,
   IsIn,
   Max,
+  IsArray,
+  ValidateNested,
+  IsEmail,
+  IsBoolean,
 } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export enum AccountStatus {
   UNDER_DISCUSSION = 'under_discussion',
@@ -18,12 +23,52 @@ export enum AccountStatus {
 }
 
 export enum CustomerType {
-  RETAILER = 'Retailer',
+  CLUB = 'Club',
+  ACADEMY = 'Academy',
   DISTRIBUTOR = 'Distributor',
-  SPORTS_CLUB = 'Sports Club',
-  SCHOOL_ACADEMY = 'School / Academy',
-  CORPORATE = 'Corporate',
+  SHOP = 'Shop',
+  COMPANY = 'Company',
   OTHER = 'Other',
+}
+
+export class AccountContactDto {
+  @IsString() @IsNotEmpty()
+  name: string;
+
+  @IsEmail() @IsOptional()
+  email?: string;
+
+  @IsString() @IsOptional()
+  phone?: string;
+
+  @IsString() @IsOptional()
+  jobTitle?: string;
+
+  @IsBoolean()
+  isPrimary: boolean;
+}
+
+export class AccountAddressDto {
+  @IsIn(['head_office', 'shop', 'warehouse', 'other'])
+  type: 'head_office' | 'shop' | 'warehouse' | 'other';
+
+  @IsString() @IsOptional()
+  label?: string;
+
+  @IsString() @IsOptional()
+  street?: string;
+
+  @IsString() @IsOptional()
+  city?: string;
+
+  @IsString() @IsOptional()
+  zip?: string;
+
+  @IsString() @IsOptional()
+  country?: string;
+
+  @IsBoolean()
+  isPrimary: boolean;
 }
 
 export class CreateAccountDto {
@@ -43,17 +88,29 @@ export class CreateAccountDto {
   @IsOptional()
   website?: string;
 
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountContactDto)
+  @IsOptional()
+  contacts?: AccountContactDto[];
+
   @IsString()
   @IsNotEmpty()
   primaryContactName: string;
 
-  @IsString()
-  @IsNotEmpty()
-  primaryContactEmail: string;
+  @IsEmail()
+  @IsOptional()
+  primaryContactEmail?: string;
 
   @IsString()
   @IsOptional()
   primaryContactPhone?: string;
+
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountAddressDto)
+  @IsOptional()
+  addresses?: AccountAddressDto[];
 
   @IsString()
   @IsOptional()

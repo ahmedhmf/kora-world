@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AccountsStore } from '../../store/accounts.store';
 import { ApiService } from '../../core/services/api.service';
-import { CreateAccountDto, AccountStatus, CustomerType } from '../../core/models/account.model';
+import { CreateAccountDto, AccountContact, AccountAddress, AccountStatus, CustomerType } from '../../core/models/account.model';
 import { DropdownOptionsService } from '../../core/services/dropdown-options.service';
 import { DropdownOption } from '../../core/models/dropdown-option.model';
 import { DialogService } from '../../core/services/dialog.service';
@@ -28,7 +28,7 @@ export class AccountFormComponent implements OnInit {
   private editId = signal<number | null>(null);
 
   readonly customerTypes: CustomerType[] = [
-    'Retailer', 'Distributor', 'Sports Club', 'School / Academy', 'Corporate', 'Other'
+    'Club', 'Academy', 'Distributor', 'Shop', 'Company', 'Other'
   ];
 
   readonly currencies = [
@@ -41,6 +41,22 @@ export class AccountFormComponent implements OnInit {
     { code: 'MAD', name: 'Moroccan Dirham' },
     { code: 'DZD', name: 'Algerian Dinar' },
   ];
+
+  addresses: AccountAddress[] = [];
+  readonly addressTypes = [{ value: 'head_office', label: 'Head Office' }, { value: 'shop', label: 'Shop' }, { value: 'warehouse', label: 'Warehouse' }, { value: 'other', label: 'Other' }];
+  addAddress(): void { this.addresses.push({ type: 'head_office', isPrimary: this.addresses.length === 0 }); }
+  removeAddress(index: number): void { const wasPrimary = this.addresses[index].isPrimary; this.addresses.splice(index, 1); if (wasPrimary && this.addresses.length) this.setPrimaryAddress(0); }
+  setPrimaryAddress(index: number): void { this.addresses.forEach((a, i) => a.isPrimary = i === index); }
+  contacts: AccountContact[] = [{ name: '', email: '', phone: '', jobTitle: '', isPrimary: true }];
+
+  addContact(): void { this.contacts.push({ name: '', email: '', phone: '', jobTitle: '', isPrimary: false }); }
+  removeContact(index: number): void {
+    if (this.contacts.length <= 1) return;
+    const wasPrimary = this.contacts[index].isPrimary;
+    this.contacts.splice(index, 1);
+    if (wasPrimary) this.setPrimary(0);
+  }
+  setPrimary(index: number): void { this.contacts.forEach((c, i) => c.isPrimary = i === index); }
 
   form: Partial<CreateAccountDto> = {
     companyName: '',
@@ -82,6 +98,8 @@ export class AccountFormComponent implements OnInit {
         this.editId.set(+id);
         this.api.getAccount(+id).subscribe({
           next: (account) => {
+            this.contacts = account.contacts?.length ? account.contacts.map(c => ({ ...c })) : [{ name: account.primaryContactName, email: account.primaryContactEmail, phone: account.primaryContactPhone || '', jobTitle: '', isPrimary: true }];
+            this.addresses = account.addresses?.length ? account.addresses.map(a => ({ ...a })) : [];
             this.form = {
               companyName: account.companyName,
               status: account.status,
@@ -125,6 +143,8 @@ export class AccountFormComponent implements OnInit {
   }
 
   private resetForm(): void {
+    this.contacts = [{ name: '', email: '', phone: '', jobTitle: '', isPrimary: true }];
+    this.addresses = [];
     this.form = {
       companyName: '',
       status: 'under_discussion',
@@ -154,7 +174,13 @@ export class AccountFormComponent implements OnInit {
   }
 
   isConsignment(): boolean {
-    return this.form.paymentModel === 'Consignment' || this.form.paymentModel === 'Consignment (Monthly Settlement)';
+    return this.form.customerType === 'Distributor' && this.form.paymentModel === 'Consignment';
+  }
+
+  onAccountTypeChange(): void {
+    if (this.form.customerType !== 'Distributor' && this.form.paymentModel === 'Consignment') {
+      this.form.paymentModel = undefined;
+    }
   }
 
   isHistoricalPaymentModel(): boolean {
@@ -169,16 +195,20 @@ export class AccountFormComponent implements OnInit {
   }
 
   submit(): void {
-    if (!this.form.companyName || !this.form.primaryContactName || !this.form.primaryContactEmail) return;
+    const primary = this.contacts.find(c => c.isPrimary);
+    if (!this.form.companyName || !primary?.name?.trim() || this.contacts.some(c => !c.name?.trim())) return;
+    if (this.form.customerType !== 'Distributor' && this.form.paymentModel === 'Consignment') return;
 
     const dto: CreateAccountDto = {
       companyName: this.form.companyName,
       status: this.form.status,
       customerType: this.form.customerType!,
       website: this.form.website || undefined,
-      primaryContactName: this.form.primaryContactName,
-      primaryContactEmail: this.form.primaryContactEmail,
-      primaryContactPhone: this.form.primaryContactPhone || undefined,
+      addresses: this.addresses.map(a => ({ ...a })),
+      contacts: this.contacts.map(c => ({ ...c, name: c.name.trim(), email: c.email?.trim() || '', jobTitle: c.jobTitle?.trim() || '', phone: c.phone?.trim() || '' })),
+      primaryContactName: primary.name.trim(),
+      primaryContactEmail: primary.email?.trim() || undefined,
+      primaryContactPhone: primary.phone || undefined,
       billingStreet: this.form.billingStreet || undefined,
       billingCity: this.form.billingCity || undefined,
       billingZip: this.form.billingZip || undefined,

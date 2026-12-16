@@ -63,7 +63,7 @@ export class ContactFormComponent implements OnInit {
     const q = this.accountSearch.toLowerCase().trim();
     if (!q) return this.accountsStore.accounts().slice(0, 8);
     return this.accountsStore.accounts().filter(
-      (a) => a.companyName.toLowerCase().includes(q) || a.primaryContactEmail.toLowerCase().includes(q)
+      (a) => a.companyName.toLowerCase().includes(q) || (a.primaryContactEmail ?? '').toLowerCase().includes(q)
     ).slice(0, 8);
   });
 
