@@ -265,6 +265,13 @@ export class AccountDetailComponent implements OnInit {
   allocationPaymentId = 0;
   allocationSettlementId = 0;
   allocationAmount = '';
+  stockCorrectionOpen = signal(false);
+  closeStockCorrection(): void { if (!this.salesBusy()) this.stockCorrectionOpen.set(false); }
+  pricingEntryOpen = signal(false);
+  openPricingEntry(): void { this.cancelPricingEdit(); this.pricingEntryOpen.set(true); }
+  closePricingEntry(): void { if (!this.financialBusy()) this.pricingEntryOpen.set(false); }
+  paymentEntryOpen = signal(false);
+  closePaymentEntry(): void { if (!this.financialBusy()) this.paymentEntryOpen.set(false); }
   salesEntryOpen = signal(false);
   openSalesEntry(): void { this.salesError.set(''); this.salesEntryOpen.set(true); }
   closeSalesEntry(): void { if (!this.salesBusy()) this.salesEntryOpen.set(false); }
