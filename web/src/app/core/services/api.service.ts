@@ -5,6 +5,7 @@ import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, Wa
 import { Supplier, CreateSupplierDto } from '../models/supplier.model';
 import { Product, CreateProductDto } from '../models/product.model';
 import { RetailPrice, B2bPrice, B2bPriceTier } from '../models/commerce-pricing.model';
+import { ProductGroupSummary, ProductGroupDetail, ProductGroupVariant, ProductGroupCandidate, ProductGroupMembership, SetGroupVariantInput } from '../models/commerce-groups.model';
 import { Sample, CreateSampleDto } from '../models/sample.model';
 import { PurchaseOrder, CreatePurchaseOrderDto } from '../models/purchase-order.model';
 import { User, CreateUserDto } from '../models/user.model';
@@ -117,6 +118,39 @@ export class ApiService {
 
   setB2bPrice(productId: number, priceListId: number, tier: B2bPriceTier, amountMinor: number): Observable<B2bPrice> {
     return this.http.put<B2bPrice>(`${this.base}/products/${productId}/b2b-prices/${priceListId}/${tier}`, { amountMinor });
+  }
+
+  // Commerce product families (internal staff API)
+  getProductGroups(): Observable<ProductGroupSummary[]> {
+    return this.http.get<ProductGroupSummary[]>(`${this.base}/product-groups`);
+  }
+
+  getProductGroupCandidates(): Observable<ProductGroupCandidate[]> {
+    return this.http.get<ProductGroupCandidate[]>(`${this.base}/product-groups/candidates`);
+  }
+
+  getProductGroupMembership(productId: number): Observable<ProductGroupMembership | null> {
+    return this.http.get<ProductGroupMembership | null>(`${this.base}/product-groups/for-product/${productId}`);
+  }
+
+  getProductGroup(groupId: number): Observable<ProductGroupDetail> {
+    return this.http.get<ProductGroupDetail>(`${this.base}/product-groups/${groupId}`);
+  }
+
+  createProductGroup(name: string): Observable<ProductGroupSummary> {
+    return this.http.post<ProductGroupSummary>(`${this.base}/product-groups`, { name });
+  }
+
+  renameProductGroup(groupId: number, name: string): Observable<ProductGroupDetail> {
+    return this.http.put<ProductGroupDetail>(`${this.base}/product-groups/${groupId}`, { name });
+  }
+
+  setProductGroupVariant(groupId: number, productId: number, input: SetGroupVariantInput): Observable<ProductGroupVariant> {
+    return this.http.put<ProductGroupVariant>(`${this.base}/product-groups/${groupId}/variants/${productId}`, input);
+  }
+
+  detachProductGroupVariant(groupId: number, productId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/product-groups/${groupId}/variants/${productId}`);
   }
 
   // Samples

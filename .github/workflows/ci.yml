@@ -48,8 +48,8 @@ jobs:
         run: npm ci --legacy-peer-deps
       - name: Build Angular production app
         run: npx ng build --configuration production
-      - name: Run commerce pricing UI tests
-        run: npx ng test --watch=false --include=src/app/features/products/commerce-pricing.component.spec.ts
+      - name: Run commerce pricing and product group UI tests
+        run: npx ng test --watch=false --include=src/app/features/products/commerce-pricing.component.spec.ts --include=src/app/features/products/product-groups.component.spec.ts
 
   commerce-pricing-postgres:
     name: Commerce pricing and groups PostgreSQL rehearsal

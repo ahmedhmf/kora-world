@@ -1,0 +1,115 @@
+@if (allowed()) {
+  <div class="p-4 sm:p-8 max-w-7xl mx-auto">
+    <a routerLink="/products" class="text-zinc-400 hover:text-white text-sm">← Back to Product Catalog</a>
+    <div class="flex flex-wrap justify-between items-center gap-3 mt-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-bold text-white">Product Groups</h1>
+        <p class="text-sm text-zinc-400 mt-1">Organize existing SKUs into product families. Prices and inventory stay with each SKU.</p>
+      </div>
+      <button type="button" class="px-3 py-2 text-sm text-zinc-300 rounded-lg border border-zinc-700 hover:bg-zinc-800 disabled:opacity-50" [disabled]="loading() || busy()" (click)="reload()">Refresh</button>
+    </div>
+
+    @if (error()) { <p class="bg-red-950/30 border border-red-800 rounded-lg p-3 text-red-300 text-sm mb-4" role="alert">{{ error() }}</p> }
+    @if (message()) { <p class="bg-emerald-950/30 border border-emerald-900 rounded-lg p-3 text-emerald-300 text-sm mb-4" role="status">{{ message() }}</p> }
+    @if (loading()) { <p class="text-sm text-zinc-400 mb-4" role="status">Loading product groups…</p> }
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(230px,1fr)_minmax(0,3fr)] gap-5">
+      <aside class="space-y-4">
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 space-y-3">
+          <h2 class="font-semibold text-white">Create a group</h2>
+          <label for="new-group-name" class="text-xs text-zinc-400">Internal model name</label>
+          <input id="new-group-name" maxlength="150" [disabled]="busy() || loading()" [value]="newName()" (input)="newName.set($any($event.target).value)" placeholder="e.g. Derby"
+            class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+          <button type="button" [disabled]="busy() || loading() || !newName().trim()" (click)="create()" class="w-full bg-white text-zinc-900 rounded-lg px-4 py-2 text-sm font-semibold disabled:opacity-40">Create group</button>
+        </section>
+        <section aria-label="Groups" class="bg-zinc-900 border border-zinc-800 rounded-xl p-2 space-y-1">
+          @for (g of groups(); track g.id) {
+            <button type="button" [disabled]="busy() || loading()" [attr.aria-current]="selectedId() === g.id ? 'true' : null" (click)="open(g.id)"
+              class="w-full rounded-lg p-3 text-left hover:bg-zinc-800 disabled:opacity-50" [class.bg-zinc-800]="selectedId() === g.id">
+              <span class="block text-white font-semibold text-sm break-words">{{ g.name }}</span>
+              <span class="block text-zinc-400 text-xs mt-1">{{ g.variantCount }} SKU(s)</span>
+            </button>
+          } @empty { <p class="text-zinc-400 text-sm p-3">No groups yet.</p> }
+        </section>
+      </aside>
+
+      <main class="min-w-0 space-y-4">
+        @if (detailLoading()) {
+          <p class="text-sm text-zinc-400" role="status">Loading variants…</p>
+        } @else if (detail(); as group) {
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="font-bold text-white text-lg">{{ group.name }}</h2>
+            <label for="rename-group" class="text-xs text-zinc-400">Group name</label>
+            <div class="flex flex-wrap gap-2">
+              <input id="rename-group" maxlength="150" [value]="groupName()" [disabled]="busy() || loading()" (input)="groupName.set($any($event.target).value)" class="flex-1 min-w-0 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+              <button type="button" [disabled]="busy() || loading() || !groupName().trim() || groupName().trim() === group.name" (click)="rename()" class="px-4 py-2 text-sm rounded-lg border border-zinc-700 text-white disabled:opacity-40">Save name</button>
+            </div>
+          </section>
+
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="font-bold text-white">Attach or move an existing SKU</h2>
+            <label for="candidate-search" class="text-xs text-zinc-400">Search products</label>
+            <input id="candidate-search" [value]="query()" [disabled]="busy() || loading()" (input)="query.set($any($event.target).value); choose('')" placeholder="Name, article number or group"
+              class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+            <label for="candidate-product" class="text-xs text-zinc-400">Product</label>
+            <select id="candidate-product" [value]="candidateId() ?? ''" [disabled]="busy() || loading()" (change)="choose($any($event.target).value)" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+              <option value="">Select an existing product…</option>
+              @for (c of filteredCandidates(); track c.productId) {
+                <option [value]="c.productId">{{ c.articleNumber }} — {{ c.name }}{{ c.groupName ? ' · ' + c.groupName : '' }}</option>
+              }
+            </select>
+            @if (selectedCandidate(); as candidate) {
+              @if (candidate.groupId !== null) {
+                <p class="text-xs text-amber-300">Currently in {{ candidate.groupName }}. Moving requires confirmation.</p>
+              }
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="attach-size" class="block text-xs text-zinc-400 mb-1">Shopper-facing size</label>
+                  <input id="attach-size" maxlength="40" [value]="attachSize()" [disabled]="busy()" (input)="attachSize.set($any($event.target).value)" placeholder="Optional" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+                </div>
+                <div>
+                  <label for="attach-color" class="block text-xs text-zinc-400 mb-1">Color</label>
+                  <input id="attach-color" maxlength="80" [value]="attachColor()" [disabled]="busy()" (input)="attachColor.set($any($event.target).value)" placeholder="Optional" class="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm">
+                </div>
+              </div>
+              <button type="button" [disabled]="busy() || loading()" (click)="attach()" class="bg-white text-zinc-900 px-4 py-2 rounded-lg text-sm font-semibold disabled:opacity-40">{{ candidate.groupId === null ? 'Attach variant' : 'Move variant' }}</button>
+            }
+          </section>
+
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="font-bold text-white">Variants ({{ group.variantCount }})</h2>
+            <p class="text-xs text-zinc-400">Size and color labels are for the future shop. Editing them does not change the original product specifications.</p>
+            @for (v of group.variants; track v.productId) {
+              <div class="bg-zinc-950/50 border border-zinc-800 rounded-lg p-3 space-y-3">
+                <div class="flex flex-wrap justify-between items-start gap-2">
+                  <div class="min-w-0">
+                    <a [routerLink]="['/products', v.productId]" class="text-white font-semibold text-sm hover:underline">{{ v.name }}</a>
+                    <p class="font-mono text-xs text-zinc-400 mt-1">{{ v.articleNumber }} · {{ v.category || 'No category' }} · ERP size: {{ v.productSize || '—' }}</p>
+                  </div>
+                  @if (!v.isActive) { <span class="text-xs text-amber-300">Inactive</span> }
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label [attr.for]="'size-' + v.productId" class="block text-xs text-zinc-400 mb-1">Shopper-facing size</label>
+                    <input [id]="'size-' + v.productId" maxlength="40" [value]="drafts()[v.productId].sizeLabel" [disabled]="busy() || !v.isActive" (input)="editDraft(v.productId, 'sizeLabel', $any($event.target).value)" placeholder="Optional"
+                      class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm disabled:opacity-50">
+                  </div>
+                  <div>
+                    <label [attr.for]="'color-' + v.productId" class="block text-xs text-zinc-400 mb-1">Color</label>
+                    <input [id]="'color-' + v.productId" maxlength="80" [value]="drafts()[v.productId].colorLabel" [disabled]="busy() || !v.isActive" (input)="editDraft(v.productId, 'colorLabel', $any($event.target).value)" placeholder="Optional"
+                      class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm disabled:opacity-50">
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" (click)="saveVariant(v)" [disabled]="busy() || loading() || !v.isActive || (drafts()[v.productId].sizeLabel === (v.sizeLabel ?? '') && drafts()[v.productId].colorLabel === (v.colorLabel ?? ''))" class="text-xs font-semibold px-3 py-2 border border-zinc-700 rounded-lg text-white disabled:opacity-40">Save options</button>
+                  <button type="button" (click)="detach(v)" [disabled]="busy() || loading()" class="text-xs font-semibold px-3 py-2 border border-red-900 rounded-lg text-red-300 disabled:opacity-40">Detach variant</button>
+                </div>
+              </div>
+            } @empty { <p class="text-sm text-zinc-400">No variants attached. A group can remain empty while you prepare it.</p> }
+          </section>
+        } @else if (!loading()) {
+          <p class="text-zinc-400 text-sm p-4">Create or select a group to manage its variants.</p>
+        }
+      </main>
+    </div>
+  </div>
+}

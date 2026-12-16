@@ -1,19 +1,19 @@
 <div class="p-8">
 
       <!-- Header -->
-      <div class="flex items-center justify-between mb-8">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-8">
         <div>
           <h1 class="text-2xl font-bold text-white">Product Catalog</h1>
           <p class="text-zinc-400 text-sm mt-1">{{ store.totalProducts() }} products across all suppliers</p>
         </div>
-        @if (authService.currentUser()?.role !== 'supplier') {
-          <a
-            routerLink="/products/new"
-            class="px-4 py-2 bg-white text-zinc-900 text-sm font-semibold rounded-lg hover:bg-zinc-100 transition-colors"
-          >
-            + Add Product
-          </a>
-        }
+        <div class="flex flex-wrap gap-2 justify-end">
+          @if (authService.currentUser()?.role === 'admin' || authService.currentUser()?.role === 'employee') {
+            <a routerLink="/products/groups" class="px-4 py-2 text-sm font-semibold rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Product Groups</a>
+          }
+          @if (authService.currentUser()?.role !== 'supplier') {
+            <a routerLink="/products/new" class="px-4 py-2 bg-white text-zinc-900 text-sm font-semibold rounded-lg hover:bg-zinc-100 transition-colors">+ Add Product</a>
+          }
+        </div>
       </div>
 
       <!-- Filters -->
