@@ -412,11 +412,6 @@ export class ApiService {
     return this.http.delete<void>(`${this.base}/b2c-requests/${id}`);
   }
 
-  // DHL Tracking
-  getDhlTracking(trackingNumber: string): Observable<any> {
-    return this.http.get<any>(`${this.base}/dhl-tracking?trackingNumber=${trackingNumber}`);
-  }
-
   // Sourcing
   runSourcingResearch(dto: any): Observable<any> {
     return this.http.post<any>(`${this.base}/sourcing/research`, dto);

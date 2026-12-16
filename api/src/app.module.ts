@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { koraMigrationPaths } from './migration-selection';
+import { DashboardModule } from './dashboard/dashboard.module';
 import { AcademyModule } from './academy/academy.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -127,6 +128,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
       inject: [ConfigService],
     }),
     AcademyModule,
+    DashboardModule,
     SuppliersModule,
     ProductsModule,
     SamplesModule,

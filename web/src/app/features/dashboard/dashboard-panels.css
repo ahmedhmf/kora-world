@@ -1,0 +1,33 @@
+.chart-summary{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:3px}.hero-number{font-size:38px;line-height:1.15;font-weight:750;letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.chart-legend{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:11px}.chart-legend i{width:9px;height:9px;border-radius:2px;background:#e83c47}
+.bar-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;padding:7px 0 1px}
+.bar-column{display:grid;grid-template-rows:auto 112px auto;gap:8px;text-align:center;min-width:0}
+.bar-value{font-size:11px;font-variant-numeric:tabular-nums;color:#e4e4e7;overflow-wrap:anywhere}
+.bar-track{background:#242429;display:flex;align-items:end;justify-content:center;border-radius:7px;overflow:hidden;padding:0 15%;border-bottom:1px solid #3f3f46}
+.bar-fill{background:#734047;border-radius:5px 5px 0 0;width:100%;min-width:8px;max-width:45px}
+.bar-column.selected .bar-fill{background:linear-gradient(0deg,#c51528,#ff5362)}.bar-column.selected .bar-label{color:#fda4af;font-weight:750}.bar-label{font-size:11px;color:#a1a1aa}
+.target-box{padding:13px;border:1px solid var(--border);border-radius:9px;background:#121214;display:grid;gap:10px;margin-top:2px}
+.target-label{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:#e4e4e7}.target-label span{color:#fda4af}
+.target-form{display:flex;align-items:end;gap:7px;flex-wrap:wrap}.target-form label{flex:1;min-width:110px}.target-form input{width:100%;min-width:0}
+.footnote{font-size:11px;color:#a1a1aa;line-height:1.5}.small{font-size:12px}
+.count-badge{display:flex;align-items:center;justify-content:center;min-width:32px;height:30px;padding:0 8px;color:#fcd34d;border:1px solid #6c4a20;background:#322711;border-radius:8px;font-weight:750;font-size:14px}
+.priorities{gap:0}.priorities .section-title{padding-bottom:10px}
+.priority-row{display:flex;align-items:center;gap:9px;padding:12px 0;color:#e4e4e7;text-decoration:none;border-top:1px solid var(--border);min-height:57px}
+.priority-row:hover,.compact-row:hover{color:#fda4af}.priority-icon{padding:8px;display:inline-flex;border-radius:8px;background:#27272a;color:#a1a1aa}.priority-icon.amber{background:#322711;color:#fbbf24}.priority-icon.blue{background:#202d42;color:#93c5fd}
+.priority-label{flex:1;min-width:0;font-size:13px;font-weight:650;overflow-wrap:anywhere}.priority-label small,.compact-row small{display:block;font-size:11px;font-weight:400;color:var(--muted);margin-top:3px;line-height:1.4}.priority-row strong{font-variant-numeric:tabular-nums;font-size:17px}
+.priority-row>span:last-child,.compact-row>span:last-child{flex-shrink:0}
+.list-heading{color:#d4d4d8;margin-top:8px}.priorities .list-heading{margin:13px 0 4px}
+.compact-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding:10px 0;text-decoration:none;color:#e4e4e7;font-size:13px;font-weight:600;min-width:0}
+.compact-row>span:first-child{min-width:0;overflow-wrap:anywhere}.compact-row strong{font-size:12px;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}.panel:not(.priorities) .compact-row{margin-top:-9px}
+.all-clear{display:flex;align-items:center;gap:8px;color:#86efac;font-size:12px;background:#192d23;padding:10px;border-radius:7px;margin-top:8px}
+.currency-tabs{display:flex;gap:5px;flex-wrap:wrap}.currency-tabs button{font-size:12px;background:#27272a;padding:6px 11px;border:1px solid #3f3f46;border-radius:7px;color:#d4d4d8;font-weight:650}.currency-tabs button.active{background:#3e252a;border-color:#a44953;color:#fda4af}
+.finance-stats,.sub-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.finance-stats>div,.sub-metrics>div{display:grid;gap:6px;padding:10px;background:#121214;border-radius:8px;border:1px solid var(--border)}
+.finance-stats span,.sub-metrics span{font-size:11px;color:var(--muted)}.finance-stats strong{font-size:13px;overflow-wrap:anywhere;font-weight:750;font-variant-numeric:tabular-nums}.sub-metrics strong{font-size:24px;line-height:1.1;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stock-badge{font-size:11px;font-weight:750;background:#372b17;border:1px solid #694b21;color:#fcd34d;padding:4px 7px;border-radius:5px;white-space:nowrap}.stock-badge.out{background:#431f25;border-color:#8c3d47;color:#fda4af}
+.empty-inline{color:#a1a1aa;font-size:13px;padding:18px 12px;border:1px dashed #3f3f46;border-radius:8px;text-align:center}
+.empty{align-items:center;text-align:center;padding:35px;color:#d4d4d8}.empty h2{font-size:19px}.empty p{color:var(--muted);font-size:14px}
+.loading{display:grid;gap:15px;color:var(--muted);font-size:13px}.skeleton-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.skeleton{min-height:148px;border-radius:13px;background:#232329;border:1px solid var(--border);animation:pulse 1.5s ease-in-out infinite}.skeleton.tall{min-height:300px}@keyframes pulse{50%{opacity:.55}}
+@media(max-width:1050px){.dashboard{padding:22px}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.dashboard{padding:14px;gap:14px}.dashboard-header{gap:14px}.header-controls{width:100%;justify-content:space-between}.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.metric{padding:12px;min-height:145px}.metric-value{font-size:24px}.metric-value.money{font-size:18px}.metric-label{font-size:12px}.metric-label .icon{width:15px;height:15px}.panel{padding:14px}.quick-actions{display:grid;grid-template-columns:1fr;width:100%}.customer-actions label{min-width:100%;max-width:100%}.customer-actions .button{flex:1}.finance-stats,.sub-metrics{grid-template-columns:1fr}.finance-stats>div,.sub-metrics>div{display:flex;justify-content:space-between;align-items:center}.bar-chart{gap:5px}.bar-column{grid-template-rows:auto 90px auto}.skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.metrics{grid-template-columns:1fr}.header-controls .month-control{width:100%}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
