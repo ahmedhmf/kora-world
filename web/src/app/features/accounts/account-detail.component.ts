@@ -32,7 +32,13 @@ export class AccountDetailComponent implements OnInit {
   loading = signal(false);
   error = signal<string | null>(null);
 
-  activeTab = signal<'details' | 'forecasts' | 'inventory' | 'financials'>('details');
+  activeTab = signal<'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'>('overview');
+  readonly workspaceTabs: Array<{id: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'; label: string}> = [{id:'overview',label:'Overview'},{id:'inventory',label:'Inventory & Sales'},{id:'financials',label:'Finance & Pricing'},{id:'forecasts',label:'Forecasts'},{id:'details',label:'Account Details'}];
+  selectWorkspaceTab(tab: 'overview' | 'details' | 'forecasts' | 'inventory' | 'financials'): void { if (tab === 'inventory') this.showInventory(); else if (tab === 'financials') this.showFinancials(); else this.activeTab.set(tab); }
+  overviewStockTotal(): number { return this.inventory().reduce((sum, item) => sum + Number(item.quantity || 0), 0); }
+  overviewDraftCount(): number { return this.salesReports().filter(report => report.status === 'draft').length; }
+  refreshWorkspaceOverview(): void { this.loadInventory(); this.refreshBalance(); }
+
   inventory = signal<Array<{
     productId: number; articleNumber: string; productName: string; quantity: number;
     deliveries: Array<{ noteId: number; noteNumber: string; deliveryDate: string; quantity: number }>;
@@ -695,7 +701,7 @@ export class AccountDetailComponent implements OnInit {
             const tab = this.route.snapshot.queryParamMap.get('tab');
             if (tab === 'financials' && (['admin', 'employee'].includes(this.authService.currentUser()?.role || '') || this.authService.hasPermission('financialReports'))) this.showFinancials();
             else if (tab === 'inventory') { this.refreshBalance(); this.showInventory(); }
-            else { this.activeTab.set('details'); this.refreshBalance(); }
+            else { this.activeTab.set('overview'); this.refreshWorkspaceOverview(); }
             this.loading.set(false);
           },
           error: (err) => {
@@ -876,7 +882,7 @@ export class AccountDetailComponent implements OnInit {
   }
 
   openAccountOperation(section: 'sales' | 'stock' | 'pricing' | 'payments'): void {
-    this.activeTab.set(section === 'sales' || section === 'stock' ? 'inventory' : 'financials');
+    if (section === 'sales' || section === 'stock') this.showInventory(); else this.showFinancials();
     // The target is inside a conditional tab; wait for Angular to render it.
     setTimeout(() => {
       const panel = document.getElementById('account-' + section) as HTMLDetailsElement | null;
