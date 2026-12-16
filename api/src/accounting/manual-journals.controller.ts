@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   ParseIntPipe,
@@ -49,6 +50,11 @@ export class ManualJournalsController {
   @Post(':id/approve')
   approve(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
     return this.workflow.approveAndPost(id, req.user.sub);
+  }
+
+  @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number, @Req() req: AuthenticatedRequest) {
+    return this.workflow.remove(id, req.user.sub);
   }
 
   @Post(':id/reverse')

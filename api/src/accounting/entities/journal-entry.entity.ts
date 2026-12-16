@@ -77,6 +77,12 @@ export class JournalEntry {
   @Column({ name: 'reversed_at', type: 'timestamptz', nullable: true })
   reversedAt?: Date | null;
 
+  @Column({ name: 'archived_at', type: 'timestamptz', nullable: true })
+  archivedAt?: Date | null;
+
+  @Column({ name: 'archived_by_id', type: 'integer', nullable: true })
+  archivedById?: number | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;
 

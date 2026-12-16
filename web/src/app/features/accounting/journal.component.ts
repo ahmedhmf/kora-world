@@ -10,7 +10,7 @@ import {
 import { AuthService } from '../../core/services/auth.service';
 import { ApiService } from '../../core/services/api.service';
 
-type JournalFilter = 'all' | 'draft' | 'pending_approval' | 'posted' | 'reversed';
+type JournalFilter = 'all' | 'draft' | 'pending_approval' | 'posted' | 'reversed' | 'archived';
 type EntryLine = { accountId: number; debit: number | null; credit: number | null };
 
 @Component({
@@ -49,7 +49,7 @@ export class JournalComponent implements OnInit {
   readonly filteredEntries = computed(() => {
     const selected = this.filter();
     return this.entries().filter(entry =>
-      selected === 'all' || (entry.postingStatus ?? 'posted') === selected,
+      selected === 'archived' ? !!entry.archivedAt : !entry.archivedAt && (selected === 'all' || (entry.postingStatus ?? 'posted') === selected),
     );
   });
   readonly pendingCount = computed(() =>
@@ -112,9 +112,20 @@ export class JournalComponent implements OnInit {
       (this.isAdmin() || this.auth.hasPermission(entry.createdById === this.currentUserId() || entry.submittedById === this.currentUserId() ? 'approveOwnJournals' : 'approveOtherJournals'));
   }
 
+  canRemove(entry: JournalEntry): boolean {
+    return this.auth.hasPermission('deleteJournals') && entry.type === 'manual' && !entry.archivedAt && !entry.reversalOfId && !entry.invoiceId && !entry.poId && (entry.postingStatus === 'draft' || entry.postingStatus === 'reversed');
+  }
+
+  remove(entry: JournalEntry): void {
+    if (!this.canRemove(entry) || this.busy()) return;
+    const draft = entry.postingStatus === 'draft';
+    if (!confirm(draft ? 'Permanently delete this unposted draft?' : 'Archive the reversed journal and its reversal? Both remain in the accounting ledger.')) return;
+    this.execute(() => this.accounting.removeManualJournal(entry.id), draft ? 'Draft deleted.' : 'Reversed journal archived. Ledger history retained.');
+  }
+
   canReverse(entry: JournalEntry): boolean {
     return this.auth.hasPermission('reverseJournals') && entry.type === 'manual' &&
-      entry.postingStatus === 'posted' && !entry.reversalOfId;
+      entry.postingStatus === 'posted' && !entry.reversalOfId && !entry.archivedAt;
   }
 
   totalDebit(entry: JournalEntry): number {
@@ -271,7 +282,7 @@ export class JournalComponent implements OnInit {
       'Reversal posted. The original entry remains in the audit trail.', () => this.cancelReversal());
   }
 
-  private execute(operation: () => import('rxjs').Observable<JournalEntry>,
+  private execute(operation: () => import('rxjs').Observable<unknown>,
     confirmation: string, onSuccess?: () => void): void {
     this.busy.set(true);
     this.error.set('');

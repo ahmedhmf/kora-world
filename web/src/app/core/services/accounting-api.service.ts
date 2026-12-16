@@ -36,6 +36,8 @@ export interface JournalEntry {
   invoiceId?: number | null;
   attachment?: string | null;
   createdAt: string;
+  archivedAt?: string | null;
+  archivedById?: number | null;
   postingStatus?: 'draft' | 'pending_approval' | 'posted' | 'reversed';
   createdById?: number | null;
   submittedById?: number | null;
@@ -277,6 +279,10 @@ export class AccountingApiService {
 
   approveManualJournal(id: number): Observable<JournalEntry> {
     return this.http.post<JournalEntry>(`${this.base}/accounting/manual-journals/${id}/approve`, {});
+  }
+
+  removeManualJournal(id: number): Observable<{ archived: boolean }> {
+    return this.http.delete<{ archived: boolean }>(`${this.base}/accounting/manual-journals/${id}`);
   }
 
   reverseManualJournal(id: number, reason: string): Observable<JournalEntry> {

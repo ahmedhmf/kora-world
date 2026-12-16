@@ -2,9 +2,9 @@ import { accountantDefaults, hasPermission, permissionDefinitions } from './perm
 import { permissionForRequest } from './permission-routes';
 
 describe('accountant permissions', () => {
-  it('grants the requested 22 defaults but reserves administration', () => {
-    expect(permissionDefinitions).toHaveLength(25);
-    expect(Object.values(accountantDefaults).filter(Boolean)).toHaveLength(22);
+  it('grants the requested 23 defaults but reserves administration', () => {
+    expect(permissionDefinitions).toHaveLength(26);
+    expect(Object.values(accountantDefaults).filter(Boolean)).toHaveLength(23);
     expect(hasPermission({ role: 'accountant', permissions: { users: true } }, 'users')).toBe(false);
   });
   it('enforces explicit denial without changing other defaults', () => {
