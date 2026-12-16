@@ -126,6 +126,7 @@ export class AccountsService {
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
     const account = await this.findOne(id);
     Object.assign(account, dto);
+    if (dto.contacts || !account.contacts?.length) this.applyContacts(account);
     this.validateFinancialTerms(account);
     this.clearIrrelevantTerms(account);
     return this.accountRepo.save(account);
