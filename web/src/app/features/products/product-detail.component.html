@@ -6,7 +6,7 @@
         <div>
           <a routerLink="/products" class="text-zinc-500 hover:text-zinc-300 text-sm mb-2 inline-block">← Back to Products</a>
           @if (product(); as p) {
-            <h1 class="text-3xl font-bold text-white flex items-center gap-3 flex-wrap">
+            <h1 class="kw-page-title flex items-center gap-3 flex-wrap">
               {{ p.name }}
               <span class="text-xs font-mono bg-zinc-800 text-zinc-400 border border-zinc-700 px-2.5 py-1 rounded">
                 {{ p.articleNumber }}
