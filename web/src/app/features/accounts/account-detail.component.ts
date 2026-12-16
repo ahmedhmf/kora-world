@@ -855,6 +855,17 @@ export class AccountDetailComponent implements OnInit {
     });
   }
 
+  openAccountOperation(section: 'sales' | 'stock' | 'pricing' | 'payments'): void {
+    this.activeTab.set(section === 'sales' || section === 'stock' ? 'inventory' : 'financials');
+    // The target is inside a conditional tab; wait for Angular to render it.
+    setTimeout(() => {
+      const panel = document.getElementById('account-' + section) as HTMLDetailsElement | null;
+      if (!panel) return;
+      panel.open = true;
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 0);
+  }
+
   getProductName(id: number): string {
     const prod = this.allProducts().find((p) => Number(p.id) === Number(id));
     return prod ? `${prod.name} (${prod.articleNumber})` : `Product #${id}`;
