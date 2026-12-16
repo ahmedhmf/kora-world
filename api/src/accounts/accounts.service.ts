@@ -102,7 +102,7 @@ export class AccountsService {
         isPrimary: true,
       }];
     }
-    if (account.contacts.some(c => !c.name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || ''))) {
+    if (account.contacts.some(c => !c.name?.trim() || (!!c.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim())))) {
       throw new BadRequestException('Every account contact requires a name; supplied emails must be valid');
     }
     if (account.contacts.filter(c => c.isPrimary).length !== 1) {
