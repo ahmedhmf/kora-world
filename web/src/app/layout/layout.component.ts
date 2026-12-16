@@ -48,15 +48,13 @@ export class LayoutComponent {
     { label: 'Dashboard', route: '/dashboard', icon: 'layout-dashboard' },
     { label: 'Academy', route: '/academy', icon: 'book-open', roles: ['admin', 'employee'] },
     {
-      label: 'Sourcing & Development',
-      route: '/sourcing',
+      label: 'Product Development',
+      route: '/products',
       icon: 'package',
       subItems: [
         { label: 'Suppliers', route: '/suppliers', icon: 'factory' },
-        { label: 'Sourcing', route: '/sourcing', icon: 'search' },
         { label: 'Products', route: '/products', icon: 'dribbble' },
         { label: 'Samples', route: '/samples', icon: 'flask-conical' },
-        { label: 'Tech Pack Creator', route: '/tech-pack-creator', icon: 'file-text' },
       ],
     },
     {

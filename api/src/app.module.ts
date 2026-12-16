@@ -50,7 +50,6 @@ import { Payment } from './payments/entities/payment.entity';
 import { AccountingModule } from './accounting/accounting.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { PaymentsModule } from './payments/payments.module';
-import { SourcingModule } from './sourcing/sourcing.module';
 import {
   KoraExperience,
   EventKoraExperience,
@@ -145,7 +144,6 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     AccountingModule,
     InvoicesModule,
     PaymentsModule,
-    SourcingModule,
     DropdownOptionsModule,
     DeliveryNotesModule,
     WarehouseModule,

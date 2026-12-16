@@ -411,9 +411,4 @@ export class ApiService {
   deleteB2cRequest(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/b2c-requests/${id}`);
   }
-
-  // Sourcing
-  runSourcingResearch(dto: any): Observable<any> {
-    return this.http.post<any>(`${this.base}/sourcing/research`, dto);
-  }
 }
