@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, inject, signal, OnInit } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { FormsModule } from '@angular/forms';
@@ -27,7 +27,7 @@ interface NavItem {
   ],
   templateUrl: './layout.component.html',
 })
-export class LayoutComponent {
+export class LayoutComponent implements OnInit {
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   academyHelpCategory(): string | null {
@@ -45,8 +45,24 @@ export class LayoutComponent {
   readonly isMobileOpen = signal(false);
   readonly isSidebarCollapsed = signal(false);
 
+  ngOnInit(): void {
+    try {
+      this.isSidebarCollapsed.set(localStorage.getItem('kora.sidebar.collapsed') === 'true');
+    } catch { /* Storage may be disabled in private browsing. */ }
+    const active = this.navItems.find(item => item.subItems?.some(sub => this.router.url === sub.route || this.router.url.startsWith(sub.route + '/')));
+    if (active) this.openSubmenus.update(value => ({ ...value, [active.label]: true }));
+  }
+
   toggleSidebar(): void {
-    this.isSidebarCollapsed.update(value => !value);
+    const next = !this.isSidebarCollapsed();
+    this.isSidebarCollapsed.set(next);
+    try { localStorage.setItem('kora.sidebar.collapsed', String(next)); } catch { /* Storage optional. */ }
+  }
+
+  isNavigationActive(item: NavItem): boolean {
+    const path = this.router.url.split(/[?#]/)[0];
+    return path === item.route || path.startsWith(item.route + '/') ||
+      !!item.subItems?.some(sub => path === sub.route || path.startsWith(sub.route + '/'));
   }
 
   navGroup(label: string): string {
