@@ -121,7 +121,7 @@
               @if (item.subItems) {
                 <button
                   type="button"
-                  (click)="isSidebarCollapsed() ? (isSidebarCollapsed.set(false), toggleSubmenu(item.label)) : toggleSubmenu(item.label)"
+                  (click)="openNavigationGroup(item.label)"
                   [attr.aria-expanded]="isSubmenuOpen(item.label)"
                   [attr.title]="item.label" [class.bg-zinc-800]="isNavigationActive(item)" [class.text-white]="isNavigationActive(item)" class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm font-medium cursor-pointer text-left"
                 >
