@@ -45,6 +45,8 @@ export class PurchaseOrderFormComponent implements OnInit {
     currency: 'USD',
     carrier: '',
     trackingNumber: '',
+    shippingCost: 0,
+    shippingCost: 0,
   };
 
   ngOnInit(): void {
@@ -68,6 +70,7 @@ export class PurchaseOrderFormComponent implements OnInit {
               currency: po.currency || 'USD',
               carrier: po.carrier || '',
               trackingNumber: po.trackingNumber || '',
+              shippingCost: Number(po.shippingCost || 0),
             };
             this.supplierName = po.supplier?.name || '';
             this.readOnlyLineItems = po.lineItems || [];
@@ -179,13 +182,8 @@ export class PurchaseOrderFormComponent implements OnInit {
     }, 0);
   }
 
-  get supplierShippingRate(): number {
-    const supplier = this.suppliersStore.suppliers().find((s) => s.id === this.form.supplierId);
-    return supplier ? Number(supplier.shippingRatePerKg || 0) : 0;
-  }
-
-  get estimatedShippingCost(): number {
-    return this.totalOrderWeight * this.supplierShippingRate;
+  get manualShippingCost(): number {
+    return Number(this.form.shippingCost || 0);
   }
 
   submit(): void {
@@ -198,6 +196,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         expectedDelivery: this.form.expectedDelivery || undefined,
         notes: this.form.notes || undefined,
         lineItems: this.lineItems.filter((i) => i.productId > 0),
+        shippingCost: this.manualShippingCost,
       };
 
       this.store.createPurchaseOrder(payload);
@@ -208,6 +207,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         expectedDelivery: this.form.expectedDelivery || undefined,
         carrier: this.form.carrier || undefined,
         trackingNumber: this.form.trackingNumber || undefined,
+        shippingCost: this.manualShippingCost,
       };
 
       this.store.updatePurchaseOrder({ id: this.editId()!, dto: payload });
