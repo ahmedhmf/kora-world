@@ -246,8 +246,12 @@ export class JournalWorkflowService {
           journal.invoiceId || journal.poId || !['draft', 'reversed'].includes(journal.postingStatus)) {
         throw new BadRequestException('Only standalone manual drafts or reversed original journals may be removed');
       }
-      if (await this.founderTransaction(m, id)) {
-        throw new BadRequestException('Founder journals must remain in their dedicated workflow');
+      // Founder transactions and their evidence reference the journal with restrictive
+      // foreign keys. Only hard deletion of a founder draft is prohibited here.
+      // Archiving a reversed pair retains both journals, lines and founder evidence.
+      const founder = await this.founderTransaction(m, id);
+      if (founder && journal.postingStatus === 'draft') {
+        throw new BadRequestException('Founder drafts cannot be deleted here because their transaction and evidence must be retained');
       }
       if (journal.postingStatus === 'draft') {
         if (journal.postedAt || journal.sourceEventKey || journal.approvedById ||
