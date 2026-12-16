@@ -30,3 +30,23 @@ Existing role-filtered navigation, mobile menu and user/password controls are pr
 - Angular standalone UI components for headers, tables, tabs, drawers, notifications and form steps.
 - Product, warehouse, supplier, purchase order and accounting screen migrations.
 - Accessibility and E2E regression suite.
+
+## Phase 1 continuation — navigation and Angular components
+- Desktop sidebar can collapse to icon-only mode; the mobile drawer remains full-width.
+- Navigation labels are grouped by workspace category without changing existing role filtering.
+- `WorkspaceHeaderComponent` is available at `web/src/app/shared/ui/workspace-header.component.ts`.
+
+Example:
+```html
+<app-workspace-header title="Products" description="Manage the product catalog" eyebrow="OPERATIONS">
+  <a workspace-actions routerLink="/products/new" class="kw-button kw-button-primary">New product</a>
+</app-workspace-header>
+```
+
+Import `WorkspaceHeaderComponent` into the consuming standalone component's `imports` array. Migration of existing pages is intentionally deferred to later increments.
+
+### Checks before merge
+- `cd web && npm run build`
+- Test supplier, accountant, admin and employee sidebar visibility.
+- Test mobile navigation, desktop compact mode and keyboard focus.
+- Check responsive tables and forms on narrow viewports.
