@@ -71,7 +71,7 @@
           </section>
         </fieldset>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <span class="text-xs text-zinc-400">{{dirty() ? 'Unsaved changes' : 'No unsaved changes'}}</span>
+          <span class="text-xs text-zinc-400">{{dirty() ? 'Unsaved listing changes' : galleryDirty() ? 'Save or discard gallery changes first' : 'No unsaved changes'}}</span>
           <button type="button" (click)="save()" [disabled]="!editable()" class="bg-white text-zinc-900 px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-40">{{busy() ? 'Saving…' : 'Save draft'}}</button>
         </div>
       </main>
@@ -84,17 +84,60 @@
           <p class="text-xs text-zinc-400">Published means prepared in KORA World; it does not expose a live storefront.</p>
           @if (admin()) {
             <div class="flex flex-wrap gap-2">
-              @if (state() === 'draft') { <button type="button" (click)="transition('published')" [disabled]="!v.listing || !!v.issues.length || dirty() || busy()" class="px-3 py-2 text-sm font-semibold bg-emerald-700 text-white rounded-lg disabled:opacity-40">Publish</button> }
+              @if (state() === 'draft') { <button type="button" (click)="transition('published')" [disabled]="!v.listing || !!v.issues.length || dirty() || galleryDirty() || busy()" class="px-3 py-2 text-sm font-semibold bg-emerald-700 text-white rounded-lg disabled:opacity-40">Publish</button> }
               @else { <button type="button" (click)="transition('draft')" [disabled]="busy()" class="px-3 py-2 text-sm border border-zinc-600 text-white rounded-lg">Return to draft</button> }
-              @if (state() !== 'archived') { <button type="button" (click)="transition('archived')" [disabled]="!v.listing || dirty() || busy()" class="px-3 py-2 text-sm border border-zinc-700 text-zinc-300 rounded-lg disabled:opacity-40">Archive</button> }
+              @if (state() !== 'archived') { <button type="button" (click)="transition('archived')" [disabled]="!v.listing || dirty() || galleryDirty() || busy()" class="px-3 py-2 text-sm border border-zinc-700 text-zinc-300 rounded-lg disabled:opacity-40">Archive</button> }
             </div>
           } @else { <p class="text-xs text-zinc-400">An administrator manages publication status.</p> }
         </section>
-        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
-          <h2 class="text-white font-bold text-lg">Catalog media</h2>
-          @for (asset of v.media; track asset.id) { <div class="text-sm text-zinc-300">{{asset.altEn || 'Catalog image'}} · {{asset.isPrimary ? 'Primary' : 'Gallery'}} · {{asset.approved ? 'Approved' : 'Pending'}}</div> }
-          @empty { <div class="aspect-[16/7] rounded-lg border border-dashed border-zinc-700 flex items-center justify-center text-zinc-500 text-sm text-center p-4">No approved catalog images yet</div> }
-          <p class="text-xs text-zinc-400">Secure image upload, selection and approval arrive in Step 1.4. Existing private product attachments are not used.</p>
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h2 class="text-white font-bold text-lg">Catalog gallery</h2>
+            <span class="text-xs text-zinc-400">{{gallery().length}} / 12 images</span>
+          </div>
+          @if (!v.listing) { <p class="text-sm text-zinc-400">Save a listing draft before uploading images.</p> }
+          @else {
+            @if (dirty()) { <p class="text-xs text-amber-300">Save the listing content before editing the gallery.</p> }
+            @if (state() !== 'draft') { <p class="text-xs text-zinc-400">Return to draft to edit images.</p> }
+            <label class="block border border-dashed border-zinc-700 rounded-xl p-3 text-center text-sm text-zinc-300">
+              <span class="block font-semibold text-white mb-2">Upload catalog image</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="!mediaEditable() || galleryDirty() || gallery().length >= 12" (change)="uploadImage($event)" class="block w-full text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
+              <span class="block text-xs text-zinc-500 mt-2">JPEG, PNG or WebP · up to 8 MB</span>
+            </label>
+            @for (asset of gallery(); track asset.id; let i = $index) {
+              <article class="rounded-xl border border-zinc-800 overflow-hidden">
+                <div class="relative aspect-[4/3] bg-zinc-950">
+                  @if (asset.hasFile) { <img [src]="imageUrl(asset.id)" [alt]="asset.altEn || 'Catalog image'" loading="lazy" class="w-full h-full object-contain"> }
+                  @else { <div class="flex h-full items-center justify-center text-zinc-500 text-sm">No image file — remove and re-upload</div> }
+                  <div class="absolute top-2 left-2 flex gap-1">
+                    @if (asset.isPrimary) { <span class="rounded bg-white text-black px-2 py-1 text-xs font-semibold">Primary</span> }
+                    <span class="rounded px-2 py-1 text-xs font-semibold bg-zinc-800" [class.text-emerald-300]="asset.approved" [class.text-amber-300]="!asset.approved">{{asset.approved ? 'Approved' : 'Pending'}}</span>
+                  </div>
+                </div>
+                <div class="p-3 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-zinc-400">Image {{i+1}} @if(asset.width && asset.height) { · {{asset.width}} × {{asset.height}} }</span>
+                    <div class="flex gap-1">
+                      <button type="button" aria-label="Move image up" title="Move image up" [disabled]="!mediaEditable() || i===0" (click)="moveImage(i,-1)" class="px-2 py-1 rounded border border-zinc-700 text-white disabled:opacity-30">↑</button>
+                      <button type="button" aria-label="Move image down" title="Move image down" [disabled]="!mediaEditable() || i===gallery().length-1" (click)="moveImage(i,1)" class="px-2 py-1 rounded border border-zinc-700 text-white disabled:opacity-30">↓</button>
+                    </div>
+                  </div>
+                  <label class="block text-xs text-zinc-400">English alt text<input maxlength="200" [value]="asset.altEn" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altEn',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
+                  <label class="block text-xs text-zinc-400">Arabic alt text<input maxlength="200" dir="rtl" lang="ar" [value]="asset.altAr" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altAr',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
+                  <div class="flex flex-wrap gap-2">
+                    @if (!asset.isPrimary) { <button type="button" [disabled]="!mediaEditable() || !asset.hasFile" (click)="setPrimary(asset.id)" class="border border-zinc-700 rounded-md px-2 py-1.5 text-xs text-white disabled:opacity-40">Set primary</button> }
+                    @if (admin()) { <button type="button" [disabled]="!mediaEditable() || galleryDirty() || !asset.hasFile" (click)="approveImage(asset,!asset.approved)" class="border border-emerald-800 text-emerald-300 rounded-md px-2 py-1.5 text-xs disabled:opacity-40">{{asset.approved ? 'Revoke approval' : 'Approve'}}</button> }
+                    <button type="button" [disabled]="!mediaEditable() || galleryDirty()" (click)="removeImage(asset)" class="border border-red-900 rounded-md px-2 py-1.5 text-xs text-red-300 disabled:opacity-40">Remove</button>
+                  </div>
+                </div>
+              </article>
+            } @empty { <p class="text-sm text-zinc-400">No catalog images yet.</p> }
+            @if (galleryDirty()) { <div class="flex gap-2">
+              <button type="button" [disabled]="busy()" (click)="saveGallery()" class="bg-white text-black rounded-lg px-3 py-2 text-sm font-semibold">Save gallery</button>
+              <button type="button" [disabled]="busy()" (click)="cancelGallery()" class="border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white">Discard changes</button>
+            </div> }
+            <p class="text-xs text-zinc-400">Only administrator-approved images appear in the store preview. Existing ERP attachments are not used.</p>
+          }
         </section>
         <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-white font-bold text-lg">Store preview</h2>
@@ -104,6 +147,14 @@
           </div>
           @if (preview(); as p) {
             <div [attr.dir]="previewLocale() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="previewLocale()" class="rounded-lg bg-zinc-950 border border-zinc-800 p-4 space-y-3 text-white">
+              @for (asset of p.media; track asset.id) {
+                @if (asset.primary) { <img [src]="imageUrl(asset.id)" [alt]="asset.alt || p.name" class="w-full aspect-square object-contain bg-zinc-900 rounded-lg"> }
+              }
+              @if (p.media.length > 1) {
+                <div class="grid grid-cols-4 gap-2">
+                  @for(asset of p.media;track asset.id) { @if(!asset.primary) { <img [src]="imageUrl(asset.id)" [alt]="asset.alt || p.name" class="aspect-square object-contain bg-zinc-900 rounded w-full"> } }
+                </div>
+              }
               <h3 class="text-xl font-bold break-words">{{p.name || (previewLocale() === 'ar' ? 'بدون اسم' : 'Untitled product')}}</h3>
               <p class="text-sm text-zinc-300 whitespace-pre-wrap break-words">{{p.shortDescription}}</p>
               <p class="text-sm text-zinc-400 whitespace-pre-wrap break-words">{{p.description}}</p>

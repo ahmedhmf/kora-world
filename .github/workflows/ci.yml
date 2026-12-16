@@ -49,7 +49,7 @@ jobs:
       - name: Build Angular production app
         run: npx ng build --configuration production
       - name: Run commerce catalog UI tests
-        run: npx ng test --watch=false --include=src/app/features/products/commerce-pricing.component.spec.ts --include=src/app/features/products/product-groups.component.spec.ts --include=src/app/features/products/store-listing.component.spec.ts
+        run: npx ng test --watch=false --include=src/app/features/products/commerce-pricing.component.spec.ts --include=src/app/features/products/product-groups.component.spec.ts --include=src/app/features/products/store-listing.component.spec.ts --include=src/app/features/products/store-listing-media.component.spec.ts
 
   commerce-pricing-postgres:
     name: Commerce catalog PostgreSQL rehearsal

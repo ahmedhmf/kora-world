@@ -24,6 +24,22 @@ export class ApiService {
     return isLocal ? 'http://localhost:3000' : '/api';
   }
 
+  catalogImageUrl(listingId:number,mediaId:string):string {
+    return `${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}/image`;
+  }
+  uploadCatalogImage(listingId:number,revision:number,file:File) {
+    const form=new FormData(); form.append('revision',String(revision)); form.append('file',file);
+    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/upload`,form);
+  }
+  saveCatalogGallery(listingId:number,input:{revision:number;items:{id:string;isPrimary:boolean;altEn:string;altAr:string}[]}) {
+    return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/gallery`,input);
+  }
+  approveCatalogImage(listingId:number,mediaId:string,input:{revision:number;approved:boolean}) {
+    return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}/approval`,input);
+  }
+  removeCatalogImage(listingId:number,mediaId:string,revision:number) {
+    return this.http.delete<{revision:number}>(`${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}?revision=${revision}`);
+  }
   getStoreListing(kind: ListingTarget, id: number) {
     return this.http.get<ListingView>(`${this.base}/store-listings/${kind}/${id}`);
   }

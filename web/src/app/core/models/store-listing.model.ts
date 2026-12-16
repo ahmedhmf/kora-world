@@ -19,9 +19,13 @@ export interface ListingPreview extends ListingText {
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string }[];
 }
+export interface ListingMedia {
+  id:string; approved:boolean; isPrimary:boolean; position:number; altEn:string; altAr:string;
+  hasFile:boolean; width:number|null; height:number|null;
+}
 export interface ListingView {
   target: { kind: 'sku' | 'group'; id: number; label: string };
   listing: ListingRecord | null; variants: ListingVariant[];
-  media: { id: string; approved: boolean; isPrimary: boolean; position: number; altEn: string; altAr: string }[];
+  media: ListingMedia[];
   staleVariantIds: number[]; issues: string[]; preview: Record<ListingLocale, ListingPreview> | null;
 }

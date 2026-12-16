@@ -1,12 +1,12 @@
 import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
-import { Subscription, Observable } from 'rxjs';
+import { Subscription, Observable, switchMap } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { formatPriceMinor } from '../../core/models/commerce-pricing.model';
-import { ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView } from '../../core/models/store-listing.model';
+import { ListingMedia, ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView } from '../../core/models/store-listing.model';
 
 const emptyText = (): ListingText => ({name:'',description:'',shortDescription:'',seoTitle:'',seoDescription:''});
 const emptyDraft = (): ListingDraft => ({revision:0,slug:null,content:{en:emptyText(),ar:emptyText()},category:null,featured:false,sortOrder:0,
@@ -30,10 +30,13 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   readonly error = signal('');
   readonly message = signal('');
   readonly dirty = signal(false);
+  readonly gallery = signal<ListingMedia[]>([]);
+  readonly galleryDirty = signal(false);
+  readonly mediaEditable = computed(() => this.view()?.listing?.state === 'draft' && !this.busy() && !this.dirty());
   readonly locale = signal<ListingLocale>('en');
   readonly previewLocale = signal<ListingLocale>('en');
   readonly preview = computed(() => this.view()?.preview?.[this.previewLocale()] ?? null);
-  readonly editable = computed(() => !!this.view() && !this.busy() && (!this.view()?.listing || this.view()?.listing?.state === 'draft'));
+  readonly editable = computed(() => !!this.view() && !this.galleryDirty() && !this.busy() && (!this.view()?.listing || this.view()?.listing?.state === 'draft'));
   readonly state = computed(() => this.view()?.listing?.state ?? 'draft');
   readonly formatPrice = (minor: number | null) => minor === null ? 'Not configured' : formatPriceMinor(minor,2) + ' EGP';
   readonly textFields: { key: keyof ListingText; label: string; max: number; multiline: boolean }[] = [
@@ -61,6 +64,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
       featured:l.featured,sortOrder:l.sortOrder,packedWeightG:l.packedWeightG,packedLengthMm:l.packedLengthMm,packedWidthMm:l.packedWidthMm,
       packedHeightMm:l.packedHeightMm,variantIds:view.variants.filter(v=>v.selected).map(v=>v.productId) } : emptyDraft());
     this.dirty.set(false);
+    this.gallery.set(view.media.map(m=>({...m}))); this.galleryDirty.set(false);
   }
   private fail(err: unknown) {
     const msg = (err as {error?:{message?:unknown}})?.error?.message;
@@ -72,7 +76,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
     this.sub.add(this.api.getStoreListing(this.kind,this.targetId).subscribe({next:v=>{this.receive(v);this.loading.set(false);},error:e=>this.fail(e)}));
   }
   async refresh() {
-    if (this.dirty() && !await this.dialog.confirm('Discard unsaved changes?', 'Reloading will discard the current edits.')) return;
+    if ((this.dirty() || this.galleryDirty()) && !await this.dialog.confirm('Discard unsaved changes?', 'Reloading will discard the current edits.')) return;
     this.load();
   }
   update<K extends keyof ListingDraft>(key: K, value: ListingDraft[K]) {
@@ -98,9 +102,66 @@ export class StoreListingComponent implements OnInit, OnDestroy {
     if (!target || !this.editable()) return;
     this.mutate(this.api.saveStoreListing(target.kind,target.id,this.draft()),'Draft saved. Readiness and preview refreshed.');
   }
+  imageUrl(mediaId:string):string {
+    const id=this.view()?.listing?.id;
+    return id ? this.api.catalogImageUrl(id,mediaId) : '';
+  }
+  private mutateMedia(request:Observable<{revision:number}>,message:string) {
+    const target=this.view()?.target;
+    if (!target) return;
+    this.mutate(request.pipe(switchMap(()=>this.api.getStoreListing(target.kind,target.id))),message);
+  }
+  uploadImage(event:Event) {
+    const input=event.target as HTMLInputElement;
+    const file=input.files?.[0]; input.value='';
+    const listing=this.view()?.listing;
+    if (!file || !listing || !this.mediaEditable() || this.galleryDirty()) return;
+    if (file.size>8*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
+      this.error.set('Select a JPEG, PNG or WebP image up to 8 MB.'); return;
+    }
+    this.mutateMedia(this.api.uploadCatalogImage(listing.id,listing.revision,file),'Image uploaded; administrator approval is required.');
+  }
+  moveImage(index:number,offset:number) {
+    if (!this.mediaEditable()) return;
+    const items=[...this.gallery()]; const next=index+offset;
+    if(next<0||next>=items.length) return;
+    [items[index],items[next]]=[items[next],items[index]];
+    this.gallery.set(items); this.galleryDirty.set(true);
+  }
+  setPrimary(id:string) {
+    if (!this.mediaEditable()) return;
+    this.gallery.update(items=>items.map(m=>({...m,isPrimary:m.id===id}))); this.galleryDirty.set(true);
+  }
+  editAlt(id:string,key:'altEn'|'altAr',value:string) {
+    if (!this.mediaEditable()) return;
+    this.gallery.update(items=>items.map(m=>m.id===id?{...m,[key]:value}:m)); this.galleryDirty.set(true);
+  }
+  cancelGallery() {
+    this.gallery.set((this.view()?.media??[]).map(m=>({...m}))); this.galleryDirty.set(false);
+  }
+  saveGallery() {
+    const listing=this.view()?.listing;
+    if (!listing||!this.mediaEditable()||!this.galleryDirty()) return;
+    this.mutateMedia(this.api.saveCatalogGallery(listing.id,{revision:listing.revision,items:this.gallery().map(({id,isPrimary,altEn,altAr})=>({id,isPrimary,altEn,altAr}))}),'Gallery saved.');
+  }
+  async approveImage(asset:ListingMedia,approved:boolean) {
+    const listing=this.view()?.listing;
+    if (!listing||!this.admin()||!this.mediaEditable()||this.galleryDirty()||!asset.hasFile) return;
+    const ok=await this.dialog.confirm(approved?'Approve catalog image':'Revoke image approval',
+      approved?'Confirm this image is appropriate for the future public product catalog.':'Remove this image from the approved store preview?');
+    if (!ok||!this.mediaEditable()||this.galleryDirty()) return;
+    this.mutateMedia(this.api.approveCatalogImage(listing.id,asset.id,{revision:listing.revision,approved}),approved?'Image approved.':'Image approval revoked.');
+  }
+  async removeImage(asset:ListingMedia) {
+    const listing=this.view()?.listing;
+    if (!listing||!this.mediaEditable()||this.galleryDirty()) return;
+    const ok=await this.dialog.confirm('Remove catalog image','Permanently remove this catalog copy? Existing ERP product attachments are unaffected.');
+    if (!ok||!this.mediaEditable()||this.galleryDirty()) return;
+    this.mutateMedia(this.api.removeCatalogImage(listing.id,asset.id,listing.revision),'Catalog image removed.');
+  }
   async transition(state: ListingState) {
     const v = this.view();
-    if (!this.admin() || !v?.listing || this.busy() || this.dirty() || (state === 'published' && v.issues.length)) return;
+    if (!this.admin() || !v?.listing || this.busy() || this.dirty() || this.galleryDirty() || (state === 'published' && v.issues.length)) return;
     const confirmed = await this.dialog.confirm('Change listing status', state === 'published' ? 'Mark this listing published in KORA World? This does not launch the storefront.' : 'Change listing status to ' + state + '?');
     if (!confirmed || this.busy()) return;
     this.mutate(this.api.transitionStoreListing(v.target.kind,v.target.id,{revision:v.listing.revision,state}),'Listing status updated.');
