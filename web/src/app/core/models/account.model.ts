@@ -3,6 +3,14 @@ import { User } from './user.model';
 export type AccountStatus = 'under_discussion' | 'active' | 'inactive' | 'suspended';
 export type CustomerType = 'Retailer' | 'Distributor' | 'Sports Club' | 'School / Academy' | 'Corporate' | 'Other';
 
+export interface AccountContact {
+  name: string;
+  email: string;
+  phone?: string;
+  jobTitle?: string;
+  isPrimary: boolean;
+}
+
 export interface B2BAccount {
   id: number;
   companyName: string;
@@ -10,6 +18,7 @@ export interface B2BAccount {
   status: AccountStatus;
   customerType: CustomerType;
   website?: string;
+  contacts?: AccountContact[];
   primaryContactName: string;
   primaryContactEmail: string;
   primaryContactPhone?: string;
@@ -53,6 +62,7 @@ export interface CreateAccountDto {
   status?: AccountStatus;
   customerType: CustomerType;
   website?: string;
+  contacts?: AccountContact[];
   primaryContactName: string;
   primaryContactEmail: string;
   primaryContactPhone?: string;
