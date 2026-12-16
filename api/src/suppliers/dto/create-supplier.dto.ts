@@ -6,7 +6,6 @@ import {
   IsEmail,
   Min,
   IsIn,
-  IsNumber,
   IsArray,
   ValidateNested,
   IsBoolean,
@@ -72,11 +71,6 @@ export class CreateSupplierDto {
   @IsString()
   @IsOptional()
   notes?: string;
-
-  @IsNumber()
-  @Min(0)
-  @IsOptional()
-  shippingRatePerKg?: number;
 
   @IsOptional()
   @IsEnum(SupplierStatus)

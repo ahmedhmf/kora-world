@@ -40,7 +40,6 @@ export class SupplierFormComponent implements OnInit {
     leadTimeDays: undefined,
     currency: '',
     notes: '',
-    shippingRatePerKg: undefined,
     relationshipStatus: SupplierStatus.TRIAL,
   };
 
@@ -86,7 +85,6 @@ export class SupplierFormComponent implements OnInit {
               leadTimeDays: supplier.leadTimeDays,
               currency: supplier.currency,
               notes: supplier.notes,
-              shippingRatePerKg: supplier.shippingRatePerKg,
               relationshipStatus: supplier.relationshipStatus,
             };
             this.contacts = supplier.contacts ? JSON.parse(JSON.stringify(supplier.contacts)) : [];
@@ -106,8 +104,7 @@ export class SupplierFormComponent implements OnInit {
           leadTimeDays: undefined,
           currency: '',
           notes: '',
-          shippingRatePerKg: undefined,
-          relationshipStatus: SupplierStatus.TRIAL,
+                relationshipStatus: SupplierStatus.TRIAL,
         };
         // Default with 1 contact
         this.contacts = [
@@ -136,7 +133,6 @@ export class SupplierFormComponent implements OnInit {
       paymentTerms: this.form.paymentTerms || undefined,
       leadTimeDays: this.form.leadTimeDays ? +this.form.leadTimeDays : undefined,
       notes: this.form.notes || undefined,
-      shippingRatePerKg: this.form.shippingRatePerKg ? +this.form.shippingRatePerKg : undefined,
       relationshipStatus: this.form.relationshipStatus ?? SupplierStatus.TRIAL,
       contacts: this.contacts.map((c) => ({
         id: c.id,

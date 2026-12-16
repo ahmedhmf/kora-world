@@ -39,15 +39,6 @@ export class Supplier {
   notes: string;
 
   @Column({
-    name: 'shipping_rate_per_kg',
-    type: 'numeric',
-    precision: 10,
-    scale: 2,
-    default: 0,
-  })
-  shippingRatePerKg: number;
-
-  @Column({
     name: 'relationship_status',
     type: 'varchar',
     length: 30,
