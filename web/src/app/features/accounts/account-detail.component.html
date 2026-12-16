@@ -322,17 +322,12 @@
           </section>
           
 @if (salesEntryOpen()) {
-<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" role="presentation" (click)="closeSalesEntry()">
-  <section role="dialog" aria-modal="true" aria-labelledby="sales-entry-title" class="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
-    <header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 px-5 py-4">
-      <div><h2 id="sales-entry-title" class="text-xl font-semibold text-white">New weekly sales report</h2><p class="text-sm text-zinc-400">Save as a draft first. Inventory changes only after approval.</p></div>
-      <button type="button" (click)="closeSalesEntry()" aria-label="Close sales report" class="rounded-lg px-3 py-2 text-zinc-300 hover:bg-zinc-800">✕</button>
-    </header>
-    <div class="space-y-5 p-5">
-            @if (salesError()) { <p class="text-red-400 text-sm">{{ salesError() }}</p> }
-            @if (salesSuccess()) { <p class="text-emerald-400 text-sm">{{ salesSuccess() }}</p> }
-            @if (canManageInventory('weeklySales')) {
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+<section class="mb-6 rounded-2xl border border-zinc-700 bg-zinc-900/70 p-4 sm:p-6" aria-labelledby="sales-entry-title">
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p class="text-xs font-semibold uppercase tracking-wider text-red-400">New report · Step {{ salesWizardStep() }} of 4</p><h2 id="sales-entry-title" class="mt-1 text-xl font-bold text-white">Weekly sales report</h2><p class="text-sm text-zinc-400">Drafts do not change inventory. Approval happens separately.</p></div><button type="button" (click)="closeSalesEntry()" [disabled]="salesBusy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300">Close</button></div>
+<ol class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Report creation steps">@for (step of salesWizardLabels; track $index; let i = $index) {<li class="rounded-lg border px-3 py-2 text-xs" [class.border-red-500]="salesWizardStep() === i + 1" [class.bg-zinc-800]="salesWizardStep() === i + 1" [class.border-zinc-700]="salesWizardStep() !== i + 1" [class.text-white]="salesWizardStep() === i + 1" [class.text-zinc-400]="salesWizardStep() !== i + 1">{{ i + 1 }}. {{ step }}</li>}</ol>
+@if (salesError()) {<p role="alert" class="mb-4 rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-300">{{ salesError() }}</p>}
+@if (canManageInventory('weeklySales')) {
+@if (salesWizardStep() === 1) {<div class="space-y-4"><h3 class="font-semibold text-white">Reporting period &amp; source document</h3>            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
                 <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
               </label>
@@ -343,23 +338,23 @@
             <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
               <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
             </label>
-            <div class="space-y-3"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-sm font-semibold text-white">Products sold</h3><span class="text-xs text-zinc-400">{{ salesItems.length }} line(s) · {{ salesTotalQuantity() }} balls</span></div>
+<p class="text-xs text-zinc-400">Attach the original customer PDF (maximum 15 MB). You can replace it before saving.</p></div>}
+@if (salesWizardStep() === 2) {<div class="space-y-4"><h3 class="font-semibold text-white">Products sold</h3>            <div class="space-y-3"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-sm font-semibold text-white">Products sold</h3><span class="text-xs text-zinc-400">{{ salesItems.length }} line(s) · {{ salesTotalQuantity() }} balls</span></div>
 <label class="block text-xs text-zinc-400">Search available stock
 <input [(ngModel)]="salesProductSearch" placeholder="Search article number or product name" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></label>
 <div class="overflow-x-auto rounded-lg border border-zinc-700"><table class="w-full min-w-[690px] text-left text-sm"><thead class="bg-zinc-800/80 text-zinc-300"><tr><th class="p-3">Product</th><th class="p-3">Available</th><th class="p-3">Sold</th><th class="p-3">Actual retail / unit</th><th class="p-3">Action</th></tr></thead><tbody class="divide-y divide-zinc-800">
 @for (item of salesItems; track $index; let i = $index) {<tr><td class="p-2"><select [(ngModel)]="item.productId" [attr.aria-label]="'Product on line ' + (i + 1)" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white"><option [ngValue]="0">Select product</option>@for (product of inventory(); track product.productId) {@if (product.productId === item.productId || matchesSalesSearch(product.articleNumber, product.productName)) {<option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }}</option>}}</select></td><td class="p-2 text-zinc-300">{{ salesAvailableQuantity(item.productId) }}</td><td class="p-2"><input type="number" min="1" step="1" [(ngModel)]="item.quantity" [attr.aria-label]="'Quantity sold on line ' + (i + 1)" class="w-24 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" [disabled]="!item.productId" [attr.aria-label]="'Actual retail price on line ' + (i + 1)" placeholder="Optional" class="w-40 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><button type="button" (click)="removeSalesItem(i)" class="text-red-400 hover:text-red-300">Remove</button></td></tr>}
 </tbody></table></div><button type="button" (click)="addSalesItem()" class="rounded-lg border border-zinc-600 px-3 py-2 text-sm text-white hover:bg-zinc-800">+ Add product</button>
 <p class="text-xs text-zinc-400">Only products in the customer's recorded inventory can be selected. Drafts do not deduct stock.</p></div>
-            <label class="block text-sm text-zinc-300">Remarks (optional)
+</div>}
+@if (salesWizardStep() === 3) {<div class="space-y-4"><h3 class="font-semibold text-white">Review your entries</h3><div class="grid gap-3 sm:grid-cols-3"><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Reporting week<p class="mt-1 font-semibold text-white">{{ salesWeek }} / {{ salesYear }}</p></div><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Products<p class="mt-1 font-semibold text-white">{{ salesItems.length }} lines · {{ salesTotalQuantity() }} balls</p></div><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Attachment<p class="mt-1 break-all font-semibold text-white">{{ salesFile?.name || 'Missing PDF' }}</p></div></div><div class="divide-y divide-zinc-800 rounded-lg border border-zinc-700">@for (item of salesItems; track $index) {<div class="flex justify-between gap-3 p-3 text-sm text-zinc-300"><span>{{ salesProductLabel(item.productId) }}</span><span>{{ item.quantity }} sold · {{ salesAvailableQuantity(item.productId) }} available</span></div>}</div>            <label class="block text-sm text-zinc-300">Remarks (optional)
               <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
             </label>
-            <button type="button" [disabled]="salesBusy()" (click)="saveSalesDraft()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Save Draft</button>
-            }
-
-      <div class="flex justify-end"><button type="button" (click)="closeSalesEntry()" class="rounded-lg border border-zinc-700 px-4 py-2 text-zinc-300">Close</button></div>
-    </div>
-  </section>
-</div>
+</div>}
+@if (salesWizardStep() === 4) {<div class="space-y-4"><h3 class="font-semibold text-white">Save draft</h3><p class="text-sm text-zinc-300">Your report is ready to save as a draft. It will appear in Sales Report History for review and approval. No stock will be deducted now.</p><div class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-sm text-zinc-300">Week {{ salesWeek }} / {{ salesYear }} · {{ salesTotalQuantity() }} balls · {{ salesFile?.name }}</div></div>}
+<div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4"><button type="button" (click)="salesWizardBack()" [disabled]="salesBusy()" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200">{{ salesWizardStep() === 1 ? 'Cancel' : 'Back' }}</button>@if (salesWizardStep() < 4) {<button type="button" (click)="salesWizardNext()" class="rounded-lg bg-white px-5 py-2 font-semibold text-zinc-900">Continue</button>} @else {<button type="button" (click)="saveSalesDraft()" [disabled]="salesBusy()" class="rounded-lg bg-white px-5 py-2 font-semibold text-zinc-900 disabled:opacity-50">{{ salesBusy() ? 'Saving…' : 'Save draft' }}</button>}</div>
+}
+</section>
 }
 
         } @else if (activeTab() === 'financials') {
