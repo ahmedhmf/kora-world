@@ -7,12 +7,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subscription } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
 import { AuthService } from '../../core/services/auth.service';
+import { DashboardPerformanceComponent } from './dashboard-performance.component';
 import { DashboardOverview, monthSeries } from './dashboard.model';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule],
+  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule, DashboardPerformanceComponent],
   templateUrl: './dashboard.component.html',
   styleUrls: ['./dashboard.component.css', './dashboard-panels.css'],
 })
@@ -27,10 +28,10 @@ export class DashboardComponent implements OnInit {
   readonly data = signal<DashboardOverview | null>(null);
   readonly loading = signal(true);
   readonly error = signal(false);
-  readonly target = signal<number | null>(null);
-  readonly targetInput = signal<number | null>(null);
-  readonly targetError = signal('');
-  readonly editingTarget = signal(false);
+  readonly view = signal<'overview' | 'performance'>('overview');
+  readonly performanceRefresh = signal(0);
+  readonly canPerformance = computed(() => ['admin','employee'].includes(this.auth.currentUser()?.role) || this.auth.hasPermission('financialReports'));
+  readonly target = computed(() => this.data()?.monthlyTarget ?? null);
   readonly customerId = signal<number | null>(null);
   readonly financeCurrency = signal('');
   readonly trend = computed(() => monthSeries(this.month(), this.data()?.sales?.trend ?? []));
@@ -48,17 +49,22 @@ export class DashboardComponent implements OnInit {
       + (d?.inventory?.lowCount ?? 0) + (d?.approvals?.total ?? 0) + (d?.deliveries?.total ?? 0);
   });
 
-  ngOnInit(): void { this.loadTarget(); this.refresh(); }
+  ngOnInit(): void { this.refresh(); }
 
   changeMonth(month: string): void {
     if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month === this.month()) return;
     this.month.set(month);
-    this.editingTarget.set(false);
-    this.loadTarget();
-    this.refresh();
+    if (this.view() === 'overview') this.refresh();
   }
 
+  setView(view: 'overview' | 'performance'): void {
+    if (view === 'performance' && !this.canPerformance()) return;
+    if (view === this.view()) return;
+    this.view.set(view);
+    if (view === 'overview') this.refresh();
+  }
   refresh(): void {
+    if (this.view() === 'performance') { this.performanceRefresh.update(n => n + 1); return; }
     this.request?.unsubscribe();
     this.loading.set(true);
     this.error.set(false);
@@ -83,35 +89,7 @@ export class DashboardComponent implements OnInit {
   }
   trendDescription(): string { return this.trend().map(row => this.monthLabel(row.month) + ': ' + row.balls).join(', '); }
   statusLabel(status: string): string { return status.replace(/_/g, ' '); }
-  openTarget(): void {
-    this.targetInput.set(this.target());
-    this.targetError.set('');
-    this.editingTarget.set(true);
-    document.getElementById('dashboard-target')?.scrollIntoView({ block: 'nearest' });
-  }
-  saveTarget(): void {
-    const value = this.targetInput();
-    if (value !== null && (!Number.isSafeInteger(value) || value <= 0 || value > 100000000)) {
-      this.targetError.set('Enter a positive whole number up to 100,000,000.');
-      return;
-    }
-    try {
-      if (value === null) localStorage.removeItem(this.targetKey());
-      else localStorage.setItem(this.targetKey(), String(value));
-      this.target.set(value);
-      this.editingTarget.set(false);
-    } catch { this.targetError.set('Your browser could not save this target.'); }
-  }
-  private targetKey(): string { return 'kora.dashboard.target.' + (this.auth.currentUser()?.id ?? this.auth.currentUser()?.email ?? 'user') + '.' + this.month(); }
-  private loadTarget(): void {
-    this.target.set(null);
-    this.targetError.set('');
-    try {
-      const raw = localStorage.getItem(this.targetKey());
-      const value = Number(raw);
-      if (Number.isSafeInteger(value) && value > 0) this.target.set(value);
-    } catch { /* Local targets are optional. */ }
-  }
+  openTarget(): void { this.setView('performance'); }
   private currentMonth(): string {
     const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
     return parts.find(p => p.type === 'year')!.value + '-' + parts.find(p => p.type === 'month')!.value;

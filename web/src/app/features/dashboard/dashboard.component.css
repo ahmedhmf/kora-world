@@ -35,3 +35,5 @@ button:disabled{opacity:.42;cursor:not-allowed}.statusline{display:flex;align-it
 .workspace-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px;align-items:start}
 .tag{display:inline-flex;align-items:center;border:1px solid #3f3f46;background:#27272a;border-radius:6px;color:#d4d4d8;font-size:11px;font-weight:600;padding:4px 8px;text-transform:capitalize;white-space:nowrap}
 .tag.overdue,.attention-text{color:#fbbf24!important}.tag.overdue{border-color:#624628;background:#322711}
+
+.dashboard-tabs{display:flex;gap:9px;border-bottom:1px solid #303036;flex-wrap:wrap}.dashboard-tabs button{padding:11px 15px;border-bottom:2px solid transparent;color:#a1a1aa;font-weight:650;font-size:13px}.dashboard-tabs button.active{border-bottom-color:#ff4652;color:#fff}.dashboard-tabs button:hover{color:#fda4af}

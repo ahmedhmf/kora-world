@@ -41,7 +41,7 @@ export class DashboardService {
         return null;
       }
     };
-    const [sales, finance, inventory, production, approvals, deliveries, customers] = await Promise.all([
+    const [sales, finance, inventory, production, approvals, deliveries, customers, monthlyTarget] = await Promise.all([
       section('sales', access.finance, () => this.sales(start)),
       section('finance', access.finance, () => this.finance(start)),
       section('inventory', access.warehouse, () => this.inventory()),
@@ -49,8 +49,9 @@ export class DashboardService {
       section('approvals', access.salesApproval, () => this.approvals()),
       section('deliveries', access.delivery, () => this.deliveries()),
       section('customers', access.delivery || access.payment, () => this.customers()),
+      section('targets', access.finance, () => this.monthlyTarget(start)),
     ]);
-    return { month, access, sales, finance, inventory, production, approvals, deliveries, customers, unavailable, refreshedAt: new Date().toISOString() };
+    return { month, access, sales, finance, inventory, production, approvals, deliveries, customers, monthlyTarget, unavailable, refreshedAt: new Date().toISOString() };
   }
 
   private async sales(start: string) {
@@ -184,6 +185,12 @@ export class DashboardService {
       ORDER BY delivery_date,id LIMIT 5
     `);
     return { total: rows[0]?.total ?? 0, rows };
+  }
+
+  private async monthlyTarget(start: string): Promise<number | null> {
+    const [row] = await this.db.query(`SELECT target_value::text AS value FROM dashboard_company_targets
+      WHERE period_type='month' AND period_start=$1::date AND metric='balls' AND scope_key=''`, [start]);
+    return row ? Number(row.value) : null;
   }
 
   private customers() {

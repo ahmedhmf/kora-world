@@ -8,6 +8,7 @@ export interface DashboardOverview {
   month: string;
   access: DashboardAccess;
   refreshedAt: string;
+  monthlyTarget: number | null;
   unavailable: string[];
   sales: { trend: SalesMonth[]; revenue: CurrencyAmount[] } | null;
   finance: {

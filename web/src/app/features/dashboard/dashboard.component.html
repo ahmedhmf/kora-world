@@ -9,11 +9,19 @@
       @if (auth.currentUser()?.role !== 'supplier' && (auth.currentUser()?.role !== 'accountant' || auth.hasPermission('financialReports'))) {
         <label class="month-control"><span>Sales period</span><input type="month" min="2000-01" max="2099-12" [ngModel]="month()" (ngModelChange)="changeMonth($event)" aria-label="Sales reporting month"></label>
       }
-      <button class="button secondary" type="button" (click)="refresh()" [disabled]="loading()">Refresh</button>
+      <button class="button secondary" type="button" (click)="refresh()" [disabled]="view() === 'overview' && loading()">Refresh</button>
     </div>
   </header>
 
-  @if (loading()) {
+  @if (canPerformance()) {
+    <nav class="dashboard-tabs" aria-label="Dashboard sections">
+      <button type="button" [class.active]="view()==='overview'" [attr.aria-current]="view()==='overview'?'page':null" (click)="setView('overview')">Overview</button>
+      <button type="button" [class.active]="view()==='performance'" [attr.aria-current]="view()==='performance'?'page':null" (click)="setView('performance')">Sales &amp; targets</button>
+    </nav>
+  }
+  @if (view()==='performance' && canPerformance()) {
+    <app-dashboard-performance [month]="month()" [refreshKey]="performanceRefresh()" />
+  } @else if (loading()) {
     <div class="loading" role="status" aria-live="polite">
       <div class="skeleton-grid">@for (i of [1,2,3,4]; track i) { <div class="skeleton"></div> }</div>
       <div class="skeleton tall"></div><span>Loading your overview…</span>
@@ -47,7 +55,7 @@
           <div class="metric-value">{{ currentSales().balls | number }}</div>
           <p>Football &amp; handball · {{ currentSales().units | number }} total product units</p>
           @if (target()) { <div class="mini-progress"><span [style.width.%]="targetPercent() > 100 ? 100 : targetPercent()"></span></div><p>{{ targetPercent() }}% of monthly target</p> }
-          @else { <button type="button" class="inline-link" (click)="openTarget()">Set monthly target</button> }
+          @else { <button type="button" class="inline-link" (click)="openTarget()">View company targets</button> }
         </section>
       }
       @if (d.finance; as finance) {
@@ -114,20 +122,14 @@
             }
           </div>
           @if (!sales.trend.length) { <p class="muted small">No approved sales reports for these six months.</p> }
-          <div class="target-box" id="dashboard-target">
-            <div class="section-title"><div><h3>Monthly ball sales target</h3><p>Personal target · saved on this browser</p></div><button class="inline-link" (click)="openTarget()" type="button">{{ target() ? 'Edit target' : 'Set target' }}</button></div>
+          <div class="target-box">
+            <div class="section-title"><div><h3>Monthly ball sales target</h3><p>Shared company goal</p></div><button class="inline-link" type="button" (click)="openTarget()">View targets →</button></div>
             @if (target(); as goal) {
               <div class="target-label"><strong>{{ currentSales().balls | number }} / {{ goal | number }}</strong><span>{{ targetPercent() }}%</span></div>
               <div class="progress" role="progressbar" [attr.aria-valuenow]="targetPercent() > 100 ? 100 : targetPercent()" aria-valuemin="0" aria-valuemax="100" aria-label="Monthly sales target completion"><span [style.width.%]="targetPercent() > 100 ? 100 : targetPercent()"></span></div>
-            } @else { <p class="muted small">Set a goal to track progress against this month's approved sales.</p> }
-            @if (editingTarget()) {
-              <div class="target-form">
-                <label><span>Target balls</span><input type="number" min="1" step="1" [ngModel]="targetInput()" (ngModelChange)="targetInput.set($event)" placeholder="Enter quantity"></label>
-                <button class="button primary" type="button" (click)="saveTarget()">Save</button>
-                <button class="button secondary" type="button" (click)="editingTarget.set(false)">Cancel</button>
-                @if (targetError()) { <span role="alert" class="attention-text">{{ targetError() }}</span> }
-              </div>
-            }
+            } @else if (d.unavailable.includes('targets')) {
+              <p class="muted small">Company target could not be loaded.</p>
+            } @else { <p class="muted small">No monthly ball target has been set by an administrator.</p> }
           </div>
           <p class="footnote">Sales amounts reflect approved active B2B settlements, not total accounting revenue or online-store sales.</p>
         </section>
