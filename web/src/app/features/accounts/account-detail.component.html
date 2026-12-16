@@ -225,53 +225,14 @@
   <button type="button" (click)="openAccountOperation('pricing')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Pricing agreements</button>
   <button type="button" (click)="openAccountOperation('payments')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Payments</button>
 </nav>
-<details id="account-sales" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" open>
-  <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
-    <span class="min-w-0"><span class="block font-semibold">Weekly Sales Report</span><span class="block text-xs text-zinc-400 mt-1">Weekly sales · draft, review and approve</span></span>
-    <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
-  </summary>
-<section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-5">
-            <div>
-              <h2 class="text-lg font-bold text-white">Weekly Sales Report</h2>
-              <p class="text-sm text-zinc-400">Attach the customer's PDF, enter sold quantities manually, then approve the draft to deduct stock. Saving a draft does not change inventory.</p>
-            </div>
-            @if (salesError()) { <p class="text-red-400 text-sm">{{ salesError() }}</p> }
-            @if (salesSuccess()) { <p class="text-emerald-400 text-sm">{{ salesSuccess() }}</p> }
-            @if (canManageInventory('weeklySales')) {
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
-                <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-              </label>
-              <label class="text-sm text-zinc-300">Year
-                <input type="number" min="2000" max="2100" step="1" [(ngModel)]="salesYear" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-              </label>
-            </div>
-            <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
-              <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
-            </label>
-            <div class="space-y-3">
-              <h3 class="text-sm font-semibold text-zinc-200">Quantities sold</h3>
-              @for (item of salesItems; track $index; let i = $index) {
-                <div class="flex items-center gap-3 flex-wrap">
-                  <select [(ngModel)]="item.productId" class="flex-1 min-w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                    <option [ngValue]="0">Select delivered product...</option>
-                    @for (product of inventory(); track product.productId) {
-                      <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }} ({{ product.quantity }} remaining)</option>
-                    }
-                  </select>
-                  <input type="number" min="1" step="1" [(ngModel)]="item.quantity" aria-label="Quantity sold" class="w-24 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" placeholder="Actual retail/unit (if applicable)" aria-label="Actual retail price per unit" class="w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <button type="button" (click)="removeSalesItem(i)" class="text-red-400 text-sm">Remove</button>
-                </div>
-              }
-              <button type="button" (click)="addSalesItem()" class="text-blue-400 text-sm">+ Add product</button>
-            </div>
-            <label class="block text-sm text-zinc-300">Remarks (optional)
-              <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
-            </label>
-            <button type="button" [disabled]="salesBusy()" (click)="saveSalesDraft()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Save Draft</button>
-            }
-          </section></details>
+<section id="account-sales" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+<div class="flex flex-wrap items-center justify-between gap-4">
+  <div><h2 class="text-lg font-semibold text-white">Weekly Sales Reports</h2><p class="mt-1 text-sm text-zinc-400">Review drafts, approve sales, and track history without a long entry form.</p></div>
+  @if (canManageInventory('weeklySales')) {<button type="button" (click)="openSalesEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900 hover:bg-zinc-200">+ New sales report</button>}
+</div>
+@if (salesError()) {<p class="mt-3 text-sm text-red-400" role="alert">{{ salesError() }}</p>}
+@if (salesSuccess()) {<p class="mt-3 text-sm text-emerald-400" role="status">{{ salesSuccess() }}</p>}
+</section>
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <h2 class="text-lg font-bold text-white">Sales Report History</h2>
             @for (report of salesReports(); track report.id) {
@@ -335,7 +296,58 @@
               <p class="text-zinc-500 text-sm">No weekly sales reports yet.</p>
             }
           </section>
-          <details id="account-stock" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
+          
+@if (salesEntryOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" role="presentation" (click)="closeSalesEntry()">
+  <section role="dialog" aria-modal="true" aria-labelledby="sales-entry-title" class="w-full max-w-5xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+    <header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 px-5 py-4">
+      <div><h2 id="sales-entry-title" class="text-xl font-semibold text-white">New weekly sales report</h2><p class="text-sm text-zinc-400">Save as a draft first. Inventory changes only after approval.</p></div>
+      <button type="button" (click)="closeSalesEntry()" aria-label="Close sales report" class="rounded-lg px-3 py-2 text-zinc-300 hover:bg-zinc-800">✕</button>
+    </header>
+    <div class="space-y-5 p-5">
+            @if (salesError()) { <p class="text-red-400 text-sm">{{ salesError() }}</p> }
+            @if (salesSuccess()) { <p class="text-emerald-400 text-sm">{{ salesSuccess() }}</p> }
+            @if (canManageInventory('weeklySales')) {
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
+                <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+              </label>
+              <label class="text-sm text-zinc-300">Year
+                <input type="number" min="2000" max="2100" step="1" [(ngModel)]="salesYear" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+              </label>
+            </div>
+            <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
+              <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
+            </label>
+            <div class="space-y-3">
+              <h3 class="text-sm font-semibold text-zinc-200">Quantities sold</h3>
+              @for (item of salesItems; track $index; let i = $index) {
+                <div class="flex items-center gap-3 flex-wrap">
+                  <select [(ngModel)]="item.productId" class="flex-1 min-w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
+                    <option [ngValue]="0">Select delivered product...</option>
+                    @for (product of inventory(); track product.productId) {
+                      <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }} ({{ product.quantity }} remaining)</option>
+                    }
+                  </select>
+                  <input type="number" min="1" step="1" [(ngModel)]="item.quantity" aria-label="Quantity sold" class="w-24 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+                  <input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" placeholder="Actual retail/unit (if applicable)" aria-label="Actual retail price per unit" class="w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+                  <button type="button" (click)="removeSalesItem(i)" class="text-red-400 text-sm">Remove</button>
+                </div>
+              }
+              <button type="button" (click)="addSalesItem()" class="text-blue-400 text-sm">+ Add product</button>
+            </div>
+            <label class="block text-sm text-zinc-300">Remarks (optional)
+              <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
+            </label>
+            <button type="button" [disabled]="salesBusy()" (click)="saveSalesDraft()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Save Draft</button>
+            }
+
+      <div class="flex justify-end"><button type="button" (click)="closeSalesEntry()" class="rounded-lg border border-zinc-700 px-4 py-2 text-zinc-300">Close</button></div>
+    </div>
+  </section>
+</div>
+}
+<details id="account-stock" class="group mb-5 rounded-xl border border-zinc-800 bg-zinc-900/30" >
   <summary class="cursor-pointer list-none select-none flex items-center justify-between gap-4 p-5 text-white hover:bg-zinc-800/40 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-500">
     <span class="min-w-0"><span class="block font-semibold">Stock Corrections</span><span class="block text-xs text-zinc-400 mt-1">Adjust inventory with a recorded reason</span></span>
     <span aria-hidden="true" class="text-zinc-400 text-xl group-open:rotate-180 transition-transform">⌄</span>
