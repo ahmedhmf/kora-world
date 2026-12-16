@@ -1,43 +1,202 @@
-<div class="p-8">
-      <div class="mb-8">
-        <h1 class="text-2xl font-bold text-white">Dashboard</h1>
-        <p class="text-zinc-400 text-sm mt-1">Welcome to Kora World</p>
-      </div>
+<main class="dashboard">
+  <header class="dashboard-header">
+    <div>
+      <p class="eyebrow">KORA WORLD</p>
+      <h1>{{ firstName() ? 'Welcome, ' + firstName() : 'Dashboard' }}</h1>
+      <p class="subtitle">{{ auth.currentUser()?.role === 'supplier' ? 'Your production and samples at a glance.' : 'Your operations, sales and priorities in one place.' }}</p>
+    </div>
+    <div class="header-controls">
+      @if (auth.currentUser()?.role !== 'supplier' && (auth.currentUser()?.role !== 'accountant' || auth.hasPermission('financialReports'))) {
+        <label class="month-control"><span>Sales period</span><input type="month" min="2000-01" max="2099-12" [ngModel]="month()" (ngModelChange)="changeMonth($event)" aria-label="Sales reporting month"></label>
+      }
+      <button class="button secondary" type="button" (click)="refresh()" [disabled]="loading()">Refresh</button>
+    </div>
+  </header>
 
-      <!-- Stats Grid -->
-      <div 
-        class="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-8"
-        [class.lg:grid-cols-3]="authService.currentUser()?.role === 'supplier'"
-        [class.lg:grid-cols-4]="authService.currentUser()?.role !== 'supplier'"
-      >
-        <!-- Suppliers -->
-        @if (authService.currentUser()?.role !== 'supplier') {
-          <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-            <p class="text-zinc-400 text-sm mb-1">Suppliers</p>
-            <p class="text-3xl font-bold text-white">{{ suppliersStore.totalSuppliers() }}</p>
-            <a routerLink="/suppliers" class="text-zinc-500 text-xs hover:text-zinc-300 mt-2 inline-block">View all →</a>
+  @if (loading()) {
+    <div class="loading" role="status" aria-live="polite">
+      <div class="skeleton-grid">@for (i of [1,2,3,4]; track i) { <div class="skeleton"></div> }</div>
+      <div class="skeleton tall"></div><span>Loading your overview…</span>
+    </div>
+  } @else if (error()) {
+    <section class="panel empty" role="alert">
+      <lucide-icon name="alert-triangle" class="icon"></lucide-icon>
+      <h2>Couldn't load dashboard</h2><p>Check your connection and try again.</p>
+      <button type="button" class="button primary" (click)="refresh()">Try again</button>
+    </section>
+  } @else if (data(); as d) {
+    <div class="statusline"><span class="status-dot" [class.warning]="d.unavailable.length > 0"></span>
+      {{ d.unavailable.length ? 'Some data is unavailable' : 'Overview updated' }} · {{ d.refreshedAt | date:'shortTime' }}
+    </div>
+    @if (d.unavailable.length) {
+      <div class="notice" role="alert">Could not load {{ d.unavailable.join(', ') }}. Other sections are up to date. <button type="button" (click)="refresh()">Retry</button></div>
+    }
+
+    <div class="metrics">
+      @if (d.sales; as sales) {
+        <section class="metric accent">
+          <div class="metric-label"><span>Approved B2B sales</span><lucide-icon name="trending-up" class="icon"></lucide-icon></div>
+          @if (sales.revenue.length) {
+            @for (row of sales.revenue; track row.currency) { <div class="metric-value money">{{ row.amount | currency:row.currency:'code':'1.0-2' }}</div> }
+          } @else { <div class="metric-value">0</div> }
+          <p>Active customer settlements · {{ monthLabel(month(), true) }}</p>
+          <a routerLink="/accounts">Customer accounts <span aria-hidden="true">→</span></a>
+        </section>
+        <section class="metric">
+          <div class="metric-label"><span>Balls sold</span><lucide-icon name="dribbble" class="icon"></lucide-icon></div>
+          <div class="metric-value">{{ currentSales().balls | number }}</div>
+          <p>Football &amp; handball · {{ currentSales().units | number }} total product units</p>
+          @if (target()) { <div class="mini-progress"><span [style.width.%]="targetPercent() > 100 ? 100 : targetPercent()"></span></div><p>{{ targetPercent() }}% of monthly target</p> }
+          @else { <button type="button" class="inline-link" (click)="openTarget()">Set monthly target</button> }
+        </section>
+      }
+      @if (d.finance; as finance) {
+        <section class="metric">
+          <div class="metric-label"><span>Customer receivables</span><lucide-icon name="credit-card" class="icon"></lucide-icon></div>
+          @if (finance.currencies.length) { @for (row of finance.currencies; track row.currency) { <div class="metric-value money">{{ row.outstanding | currency:row.currency:'code':'1.0-2' }}</div> } }
+          @else { <div class="metric-value">0</div> }
+          <p>Open settlement balances · all time</p><a routerLink="/accounts">View customers →</a>
+        </section>
+      }
+      @if (d.inventory; as inv) {
+        <section class="metric">
+          <div class="metric-label"><span>Warehouse stock</span><lucide-icon name="package" class="icon"></lucide-icon></div>
+          <div class="metric-value">{{ inv.units | number }}</div><p>Physical units · {{ inv.skus }} stocked SKUs</p>
+          <a routerLink="/warehouse" [class.attention-text]="inv.lowCount > 0">{{ inv.lowCount }} low-stock SKUs →</a>
+        </section>
+      }
+      @if (d.production; as prod) {
+        <section class="metric"><div class="metric-label"><span>Open purchase orders</span><lucide-icon name="clipboard-list" class="icon"></lucide-icon></div>
+          <div class="metric-value">{{ prod.activeOrders | number }}</div><p>{{ prod.overdueOrders }} past expected delivery</p><a routerLink="/purchase-orders">View orders →</a></section>
+        <section class="metric"><div class="metric-label"><span>Active samples</span><lucide-icon name="flask-conical" class="icon"></lucide-icon></div>
+          <div class="metric-value">{{ prod.activeSamples | number }}</div><p>{{ prod.reviewSamples }} received for review</p><a routerLink="/samples">View samples →</a></section>
+      }
+    </div>
+
+    @if (d.access.purchase || d.access.sample || d.access.customer || d.access.delivery || d.access.payment) {
+      <section class="panel quick-panel">
+        <div class="section-title"><h2>Quick actions</h2></div>
+        <div class="quick-actions">
+          @if (d.access.purchase) { <a class="action-button" routerLink="/purchase-orders/new"><lucide-icon name="plus" class="icon"></lucide-icon><span>New purchase order</span></a> }
+          @if (d.access.sample) { <a class="action-button" routerLink="/samples/new"><lucide-icon name="flask-conical" class="icon"></lucide-icon><span>New sample</span></a> }
+          @if (d.access.customer) { <a class="action-button" routerLink="/accounts/new"><lucide-icon name="users" class="icon"></lucide-icon><span>New customer</span></a> }
+        </div>
+        @if (d.access.delivery || d.access.payment) {
+          <div class="customer-actions">
+            <label><span>Customer operations</span><select [ngModel]="customerId()" (ngModelChange)="customerId.set($event)">
+              <option [ngValue]="null">{{ d.customers?.length ? 'Select an active customer' : 'No active customers available' }}</option>
+              @for (c of d.customers ?? []; track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+            </select></label>
+            @if (customerId(); as id) {
+              @if (d.access.delivery) { <a class="button secondary" [routerLink]="['/accounts', id, 'delivery-notes']">Create delivery note</a> }
+              @if (d.access.payment) { <a class="button secondary" [routerLink]="['/accounts', id]" [queryParams]="{tab:'financials'}">Record payment</a> }
+            } @else {
+              @if (d.access.delivery) { <button class="button secondary" disabled>Create delivery note</button> }
+              @if (d.access.payment) { <button class="button secondary" disabled>Record payment</button> }
+            }
           </div>
         }
+      </section>
+    }
 
-        <!-- Products -->
-        <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <p class="text-zinc-400 text-sm mb-1">Products</p>
-          <p class="text-3xl font-bold text-white">{{ productsStore.totalProducts() }}</p>
-          <a routerLink="/products" class="text-zinc-500 text-xs hover:text-zinc-300 mt-2 inline-block">View all →</a>
-        </div>
+    <div class="workspace-grid">
+      @if (d.sales; as sales) {
+        <section class="panel sales-panel">
+          <div class="section-title"><div><h2>Sales performance</h2><p>Approved weekly reports · grouped by week-ending month</p></div><span class="tag">{{ monthLabel(month()) }}</span></div>
+          <div class="chart-summary"><div><span class="muted">Balls sold</span><div class="hero-number">{{ currentSales().balls | number }}</div></div><span class="chart-legend"><i></i> Football &amp; handball</span></div>
+          <div class="bar-chart" role="img" [attr.aria-label]="'Balls sold by month: ' + trendDescription()">
+            @for (row of trend(); track row.month) {
+              <div class="bar-column" [class.selected]="row.month === month()">
+                <span class="bar-value">{{ row.balls | number }}</span>
+                <div class="bar-track"><div class="bar-fill" [style.height.%]="row.balls / maxBalls() * 100" [style.min-height.px]="row.balls > 0 ? 5 : 0"></div></div>
+                <span class="bar-label">{{ monthLabel(row.month, true) }}</span>
+              </div>
+            }
+          </div>
+          @if (!sales.trend.length) { <p class="muted small">No approved sales reports for these six months.</p> }
+          <div class="target-box" id="dashboard-target">
+            <div class="section-title"><div><h3>Monthly ball sales target</h3><p>Personal target · saved on this browser</p></div><button class="inline-link" (click)="openTarget()" type="button">{{ target() ? 'Edit target' : 'Set target' }}</button></div>
+            @if (target(); as goal) {
+              <div class="target-label"><strong>{{ currentSales().balls | number }} / {{ goal | number }}</strong><span>{{ targetPercent() }}%</span></div>
+              <div class="progress" role="progressbar" [attr.aria-valuenow]="targetPercent() > 100 ? 100 : targetPercent()" aria-valuemin="0" aria-valuemax="100" aria-label="Monthly sales target completion"><span [style.width.%]="targetPercent() > 100 ? 100 : targetPercent()"></span></div>
+            } @else { <p class="muted small">Set a goal to track progress against this month's approved sales.</p> }
+            @if (editingTarget()) {
+              <div class="target-form">
+                <label><span>Target balls</span><input type="number" min="1" step="1" [ngModel]="targetInput()" (ngModelChange)="targetInput.set($event)" placeholder="Enter quantity"></label>
+                <button class="button primary" type="button" (click)="saveTarget()">Save</button>
+                <button class="button secondary" type="button" (click)="editingTarget.set(false)">Cancel</button>
+                @if (targetError()) { <span role="alert" class="attention-text">{{ targetError() }}</span> }
+              </div>
+            }
+          </div>
+          <p class="footnote">Sales amounts reflect approved active B2B settlements, not total accounting revenue or online-store sales.</p>
+        </section>
+      }
 
-        <!-- Samples -->
-        <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <p class="text-zinc-400 text-sm mb-1">Samples</p>
-          <p class="text-3xl font-bold text-white">{{ samplesStore.totalSamples() }}</p>
-          <a routerLink="/samples" class="text-zinc-500 text-xs hover:text-zinc-300 mt-2 inline-block">View all →</a>
-        </div>
+      <section class="panel priorities">
+        <div class="section-title"><div><h2>Needs attention</h2><p>Current operational workload</p></div><span class="count-badge">{{ attentionCount() }}</span></div>
+        @if (d.production; as p) {
+          <a class="priority-row" routerLink="/purchase-orders"><span class="priority-icon amber"><lucide-icon name="truck" class="icon"></lucide-icon></span><span class="priority-label">Past expected delivery<small>Open purchase orders</small></span><strong>{{ p.overdueOrders }}</strong><span aria-hidden="true">→</span></a>
+          <a class="priority-row" routerLink="/samples"><span class="priority-icon blue"><lucide-icon name="flask-conical" class="icon"></lucide-icon></span><span class="priority-label">Samples to review<small>Received but not approved</small></span><strong>{{ p.reviewSamples }}</strong><span aria-hidden="true">→</span></a>
+        }
+        @if (d.inventory; as inv) { <a class="priority-row" routerLink="/warehouse"><span class="priority-icon amber"><lucide-icon name="package" class="icon"></lucide-icon></span><span class="priority-label">Low stock<small>Tracked active SKUs · 10 or fewer</small></span><strong>{{ inv.lowCount }}</strong><span aria-hidden="true">→</span></a> }
+        @if (d.approvals; as approvals) { <a class="priority-row" routerLink="/accounts"><span class="priority-icon blue"><lucide-icon name="clipboard-list" class="icon"></lucide-icon></span><span class="priority-label">Sales reports to approve<small>Draft weekly reports</small></span><strong>{{ approvals.total }}</strong><span aria-hidden="true">→</span></a> }
+        @if (d.deliveries; as deliveries) { <a class="priority-row" routerLink="/accounts"><span class="priority-icon amber"><lucide-icon name="file-text" class="icon"></lucide-icon></span><span class="priority-label">Delivery notes pending<small>Dispatch or signed copy</small></span><strong>{{ deliveries.total }}</strong><span aria-hidden="true">→</span></a> }
+        @if (!attentionCount() && !d.unavailable.length) { <div class="all-clear"><lucide-icon name="check-circle" class="icon"></lucide-icon> No issues in the monitored workflows.</div> }
+        @if (d.approvals?.rows?.length) { <h3 class="list-heading">Next sales reports</h3>
+          @for (r of d.approvals?.rows ?? []; track r.id) { <a class="compact-row" [routerLink]="['/accounts', r.accountId]" [queryParams]="{tab:'inventory'}"><span>{{ r.name }}<small>Week ending {{ r.date }}</small></span><span>→</span></a> }
+        }
+        @if (d.deliveries?.rows?.length) { <h3 class="list-heading">Next delivery notes</h3>
+          @for (r of d.deliveries?.rows ?? []; track r.id) { <a class="compact-row" [routerLink]="['/accounts', r.accountId, 'delivery-notes']"><span>{{ r.name }}<small>{{ r.customer }} · {{ r.action === 'dispatch' ? 'Confirm dispatch' : 'Upload signature' }}</small></span><span>→</span></a> }
+        }
+      </section>
 
-        <!-- Purchase Orders -->
-        <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
-          <p class="text-zinc-400 text-sm mb-1">Purchase Orders</p>
-          <p class="text-3xl font-bold text-white">{{ purchaseOrdersStore.totalOrders() }}</p>
-          <a routerLink="/purchase-orders" class="text-zinc-500 text-xs hover:text-zinc-300 mt-2 inline-block">View all →</a>
-        </div>
-      </div>
+      @if (d.finance; as finance) {
+        <section class="panel finance-panel">
+          <div class="section-title"><div><h2>Customer finance</h2><p>Customer settlements and recorded payments</p></div><a class="inline-link" routerLink="/accounts">Accounts →</a></div>
+          @if (finance.currencies.length) {
+            <div class="currency-tabs" role="group" aria-label="Display currency">@for (c of finance.currencies; track c.currency) { <button type="button" [class.active]="financeCurrency() === c.currency" [attr.aria-pressed]="financeCurrency() === c.currency" (click)="financeCurrency.set(c.currency)">{{ c.currency }}</button> }</div>
+            @for (c of finance.currencies; track c.currency) {
+              @if (c.currency === financeCurrency()) {
+                <div class="finance-stats">
+                  <div><span>Outstanding</span><strong>{{ c.outstanding | currency:c.currency:'code':'1.0-2' }}</strong></div>
+                  <div><span>Received · {{ monthLabel(month(), true) }}</span><strong>{{ c.received | currency:c.currency:'code':'1.0-2' }}</strong></div>
+                  <div><span>Unallocated credit</span><strong>{{ c.unallocated | currency:c.currency:'code':'1.0-2' }}</strong></div>
+                </div>
+              }
+            }
+            <h3 class="list-heading">Largest open customer balances · {{ financeCurrency() }}</h3>
+            @for (c of selectedReceivables(); track c.id) {
+              <a class="compact-row" [routerLink]="['/accounts', c.id]" [queryParams]="{tab:'financials'}"><span>{{ c.name }}</span><strong>{{ c.outstanding | currency:c.currency:'code':'1.0-2' }}</strong></a>
+            } @empty { <p class="muted small">No open customer settlement balances in this currency.</p> }
+          } @else { <div class="empty-inline">No customer settlements or payments recorded yet.</div> }
+          <p class="footnote">Outstanding is not necessarily overdue. Unallocated credit is shown separately. Currencies are not combined.</p>
+        </section>
+      }
+
+      @if (d.inventory; as inv) {
+        <section class="panel inventory-panel">
+          <div class="section-title"><div><h2>Inventory watchlist</h2><p>Active warehouse locations · physical stock</p></div><a class="inline-link" routerLink="/warehouse">Warehouse →</a></div>
+          <div class="sub-metrics"><div><strong>{{ inv.units | number }}</strong><span>Physical units</span></div><div><strong>{{ inv.skus | number }}</strong><span>Stocked SKUs</span></div><div><strong class="attention-text">{{ inv.lowCount | number }}</strong><span>Low stock</span></div></div>
+          <h3 class="list-heading">Low-stock products · ≤ 10 units</h3>
+          @for (row of inv.low; track row.id) { <a class="compact-row" [routerLink]="['/products', row.id]"><span>{{ row.name }}<small>{{ row.articleNumber }}</small></span><span class="stock-badge" [class.out]="row.quantity === 0">{{ row.quantity === 0 ? 'Out of stock' : row.quantity + ' left' }}</span></a> }
+          @empty { <div class="empty-inline">No low-stock SKUs among tracked active products.</div> }
+          <p class="footnote">Physical quantity is not a reservation-adjusted availability figure. Products with no stock records are excluded from alerts.</p>
+        </section>
+      }
+
+      @if (d.production; as prod) {
+        <section class="panel">
+          <div class="section-title"><div><h2>Purchase orders</h2><p>{{ prod.activeOrders }} open · earliest expected deliveries first</p></div><a class="inline-link" routerLink="/purchase-orders">All orders →</a></div>
+          @for (r of prod.orders; track r.id) { <a class="compact-row" [routerLink]="['/purchase-orders', r.id]"><span>{{ r.name }}<small>{{ r.due ? 'Expected ' + r.due : 'No delivery date' }}</small></span><span class="tag" [class.overdue]="r.overdue">{{ r.overdue ? 'Overdue' : statusLabel(r.status) }}</span></a> }
+          @empty { <div class="empty-inline">No open purchase orders.</div> }
+        </section>
+        <section class="panel">
+          <div class="section-title"><div><h2>Product samples</h2><p>{{ prod.activeSamples }} active · received samples first</p></div><a class="inline-link" routerLink="/samples">All samples →</a></div>
+          @for (r of prod.samples; track r.id) { <a class="compact-row" [routerLink]="['/samples', r.id]"><span>{{ r.name }}</span><span class="tag" [class.overdue]="r.status === 'received'">{{ statusLabel(r.status) }}</span></a> }
+          @empty { <div class="empty-inline">No active samples.</div> }
+        </section>
+      }
     </div>
+  }
+</main>

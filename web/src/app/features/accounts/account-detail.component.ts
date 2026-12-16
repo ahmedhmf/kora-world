@@ -672,7 +672,10 @@ export class AccountDetailComponent implements OnInit {
           next: (acct) => {
             this.account.set(acct);
             this.store.selectAccount(acct);
-            this.refreshBalance();
+            const tab = this.route.snapshot.queryParamMap.get('tab');
+            if (tab === 'financials' && (['admin', 'employee'].includes(this.authService.currentUser()?.role || '') || this.authService.hasPermission('financialReports'))) this.showFinancials();
+            else if (tab === 'inventory') { this.refreshBalance(); this.showInventory(); }
+            else { this.activeTab.set('details'); this.refreshBalance(); }
             this.loading.set(false);
           },
           error: (err) => {
