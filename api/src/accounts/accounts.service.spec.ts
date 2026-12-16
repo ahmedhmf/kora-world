@@ -149,8 +149,8 @@ describe('AccountsService', () => {
   describe('create', () => {
     it('should assign an account number and save the new account', async () => {
       mockAccountRepo.findOne.mockResolvedValue(null); // no existing accounts
-      const dto: CreateAccountDto = { companyName: 'New Corp' } as CreateAccountDto;
-      const created = { id: 1, companyName: 'New Corp', accountNumber: 'ACC-0001' } as Account;
+      const dto: CreateAccountDto = { companyName: 'New Corp', primaryContactName: 'Jane Smith' } as CreateAccountDto;
+      const created = { id: 1, companyName: 'New Corp', accountNumber: 'ACC-0001', primaryContactName: 'Jane Smith' } as Account;
 
       mockAccountRepo.create.mockReturnValue(created);
       mockAccountRepo.save.mockResolvedValue(created);
@@ -170,7 +170,7 @@ describe('AccountsService', () => {
 
   describe('update', () => {
     it('should update fields on the account and save', async () => {
-      const existingAccount = { id: 1, companyName: 'Old Corp' } as Account;
+      const existingAccount = { id: 1, companyName: 'Old Corp', primaryContactName: 'Jane Smith' } as Account;
       mockAccountRepo.findOne.mockResolvedValue(existingAccount);
       mockAccountRepo.save.mockImplementation((val: Account) => Promise.resolve(val));
 
