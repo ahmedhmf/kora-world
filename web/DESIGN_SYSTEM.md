@@ -50,3 +50,31 @@ Import `WorkspaceHeaderComponent` into the consuming standalone component's `imp
 - Test supplier, accountant, admin and employee sidebar visibility.
 - Test mobile navigation, desktop compact mode and keyboard focus.
 - Check responsive tables and forms on narrow viewports.
+
+## Phase 1 component library (implemented)
+Standalone Angular components in `web/src/app/shared/ui/`:
+- `WorkspaceHeaderComponent`: title, eyebrow, description, projected actions.
+- `WorkspaceStatusComponent`: accessible status text and tone (neutral/success/warning/danger/info).
+- `WorkspaceEmptyStateComponent`: empty-state heading, guidance and projected action.
+- `WorkspaceDialogComponent`: modal shell with title, close output and action slot.
+- `WorkspaceTabsComponent`: controlled navigation tabs with selected output.
+- `WorkspaceTableComponent`: consistent table shell with projected table markup.
+- `WorkspaceFilterBarComponent`: shared filter container.
+
+### Sidebar
+The desktop sidebar is collapsible and saves its state to `localStorage` key `kora.sidebar.collapsed` (storage failures are ignored). Active items receive visual emphasis; mobile drawer behavior and role-based visibility remain intact.
+
+### Known follow-ups
+- Components are ready for adoption; migrating each feature page is **Phase 2+**.
+- The generic dialog is a presentation shell, not yet a full focus-trapping modal; critical workflows should retain their existing tested dialogs until focus management is implemented.
+- No production build or browser E2E run has been executed through the connector. Keep PR in draft until CI/local verification succeeds.
+
+### Manual acceptance checklist
+- [ ] `cd web && npm ci && npm run build`
+- [ ] Desktop: sidebar collapses, expands and survives reload.
+- [ ] Mobile: drawer opens/closes, links remain readable.
+- [ ] Admin, employee, accountant and supplier: correct links and permissions.
+- [ ] Active route highlighted in navigation.
+- [ ] Keyboard: skip link, focus ring, nav and modal controls.
+- [ ] Reduced motion and print views remain usable.
+- [ ] Dashboard and Accounts work unchanged.
