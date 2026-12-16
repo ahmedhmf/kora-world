@@ -52,7 +52,7 @@
             <div>
               <label class="block text-xs font-medium text-zinc-400 mb-1.5">Customer Type *</label>
               <select
-                [(ngModel)]="form.customerType" name="customerType" required #customerTypeInput="ngModel"
+                [(ngModel)]="form.customerType" (ngModelChange)="onAccountTypeChange()" name="customerType" required #customerTypeInput="ngModel"
                 class="w-full bg-zinc-950 border rounded-lg px-4 py-2.5 text-sm focus:outline-none transition-colors appearance-none"
                 [class.border-zinc-700]="!customerTypeInput.invalid || (!customerTypeInput.dirty && !customerTypeInput.touched)"
                 [class.border-red-500]="customerTypeInput.invalid && (customerTypeInput.dirty || customerTypeInput.touched)"
@@ -187,7 +187,9 @@
                 <option [ngValue]="undefined">Select payment arrangement...</option>
                 <option value="Full Payment Upfront">Full Payment Upfront</option>
                 <option value="Split Payment">Split Payment</option>
-                <option value="Consignment">Consignment</option>
+                @if (form.customerType === 'Distributor') {
+                  <option value="Consignment">Consignment</option>
+                }
                 @if (isHistoricalPaymentModel()) {
                   <option [value]="form.paymentModel">{{ form.paymentModel }} (existing arrangement)</option>
                 }
