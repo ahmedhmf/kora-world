@@ -89,12 +89,35 @@ export class AccountsService {
     }
   }
 
+  private applyContacts(account: Account): void {
+    if (!account.contacts?.length) {
+      account.contacts = [{
+        name: account.primaryContactName,
+        email: account.primaryContactEmail,
+        phone: account.primaryContactPhone,
+        jobTitle: '',
+        isPrimary: true,
+      }];
+    }
+    if (account.contacts.some(c => !c.name?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email || ''))) {
+      throw new BadRequestException('Every account contact requires a name and valid email');
+    }
+    if (account.contacts.filter(c => c.isPrimary).length !== 1) {
+      throw new BadRequestException('Exactly one account contact must be primary');
+    }
+    const primary = account.contacts.find(c => c.isPrimary)!;
+    account.primaryContactName = primary.name;
+    account.primaryContactEmail = primary.email;
+    account.primaryContactPhone = primary.phone || undefined;
+  }
+
   async create(dto: CreateAccountDto): Promise<Account> {
     const accountNumber = await this.generateNextAccountNumber();
     const account = this.accountRepo.create({
       ...dto,
       accountNumber,
     });
+    this.applyContacts(account);
     this.validateFinancialTerms(account);
     this.clearIrrelevantTerms(account);
     return this.accountRepo.save(account);
