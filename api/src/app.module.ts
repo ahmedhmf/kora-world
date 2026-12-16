@@ -27,6 +27,7 @@ import { B2cRequest } from './b2c-requests/entities/b2c-request.entity.js';
 import { SuppliersModule } from './suppliers/suppliers.module';
 import { ProductsModule } from './products/products.module';
 import { CommercePricingModule } from './commerce-pricing/commerce-pricing.module';
+import { CommerceGroupsModule } from './commerce-groups/commerce-groups.module';
 import { SamplesModule } from './samples/samples.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
 import { UsersModule } from './users/users.module';
@@ -131,6 +132,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     SuppliersModule,
     ProductsModule,
     CommercePricingModule,
+    CommerceGroupsModule,
     SamplesModule,
     PurchaseOrdersModule,
     UsersModule,

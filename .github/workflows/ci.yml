@@ -52,7 +52,7 @@ jobs:
         run: npx ng test --watch=false --include=src/app/features/products/commerce-pricing.component.spec.ts
 
   commerce-pricing-postgres:
-    name: Commerce pricing PostgreSQL rehearsal
+    name: Commerce pricing and groups PostgreSQL rehearsal
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -86,5 +86,5 @@ jobs:
           cache: npm
           cache-dependency-path: api/package-lock.json
       - run: npm ci
-      - name: Rehearse retail and B2B migrations in disposable PostgreSQL
-        run: npm test -- --runInBand commerce-pricing.integration.spec.ts
+      - name: Rehearse commerce migrations in disposable PostgreSQL
+        run: npm test -- --runInBand commerce-pricing.integration.spec.ts commerce-groups.integration.spec.ts
