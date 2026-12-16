@@ -14,7 +14,7 @@
       <aside
         [class.translate-x-0]="isMobileOpen()"
         [class.-translate-x-full]="!isMobileOpen()"
-        [class.md:w-20]="isSidebarCollapsed()" [class.md:w-64]="!isSidebarCollapsed()" class="fixed inset-y-0 left-0 z-45 w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col flex-shrink-0 transition-transform duration-300 ease-in-out md:static md:translate-x-0 print:hidden" aria-label="Primary navigation"
+        [class.kw-sidebar-collapsed]="isSidebarCollapsed()" class="fixed inset-y-0 left-0 z-45 w-64 bg-zinc-900 border-r border-zinc-800 flex flex-col flex-shrink-0 transition-transform duration-300 ease-in-out md:static md:translate-x-0 print:hidden" aria-label="Primary navigation"
       >
         <!-- Logo -->
         <div class="px-4 py-5 border-b border-zinc-800">
@@ -105,7 +105,7 @@
               </defs>
             </svg>
           </a>
-          <p [class.md:hidden]="isSidebarCollapsed()" class="text-xs text-zinc-500 mt-2">Operations Hub</p>
+          <p [class.kw-collapse-hide]="isSidebarCollapsed()" class="text-xs text-zinc-500 mt-2">Operations Hub</p>
         </div>
 
         <button type="button" (click)="toggleSidebar()" [attr.aria-label]="isSidebarCollapsed() ? 'Expand sidebar' : 'Collapse sidebar'" [attr.aria-expanded]="!isSidebarCollapsed()" class="hidden md:flex mx-3 mt-3 items-center justify-center rounded-lg border border-zinc-800 py-2 text-zinc-400 hover:bg-zinc-800 hover:text-white" title="Toggle sidebar">
@@ -115,7 +115,7 @@
         <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
           @for (item of filteredNavItems; track item.label; let index = $index) {
             @if (isNewNavGroup(index, filteredNavItems)) {
-              <p [class.md:hidden]="isSidebarCollapsed()" class="px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">{{ navGroup(item.label) }}</p>
+              <p [class.kw-collapse-hide]="isSidebarCollapsed()" class="px-3 pt-4 pb-1 text-[10px] font-bold uppercase tracking-widest text-zinc-500">{{ navGroup(item.label) }}</p>
             }
             <div>
               @if (item.subItems) {
@@ -127,10 +127,10 @@
                 >
                   <div class="flex items-center gap-3">
                     <lucide-icon [name]="item.icon" class="w-4 h-4 text-zinc-400 shrink-0"></lucide-icon>
-                    <span [class.md:hidden]="isSidebarCollapsed()">{{ item.label }}</span>
+                    <span [class.kw-collapse-hide]="isSidebarCollapsed()">{{ item.label }}</span>
                   </div>
                   <span
-                    [class.md:hidden]="isSidebarCollapsed()" class="text-[9px] transition-transform duration-200"
+                    [class.kw-collapse-hide]="isSidebarCollapsed()" class="text-[9px] transition-transform duration-200"
                     [class.rotate-90]="isSubmenuOpen(item.label)"
                   >
                     ▶
@@ -138,7 +138,7 @@
                 </button>
                 <div
                     [class.hidden]="!isSubmenuOpen(item.label)"
-                    [class.md:hidden]="isSidebarCollapsed()" class="pl-4 pr-1 py-1 space-y-1 bg-zinc-950/20 border-l border-zinc-800 ml-5 mt-1 rounded-r-lg"
+                    [class.kw-collapse-hide]="isSidebarCollapsed()" class="pl-4 pr-1 py-1 space-y-1 bg-zinc-950/20 border-l border-zinc-800 ml-5 mt-1 rounded-r-lg"
                   >
                     @for (sub of item.subItems; track sub.route) {
                       <a
@@ -162,7 +162,7 @@
                   class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors text-sm font-medium"
                 >
                   <lucide-icon [name]="item.icon" class="w-4 h-4 text-zinc-400 shrink-0"></lucide-icon>
-                  <span [class.md:hidden]="isSidebarCollapsed()">{{ item.label }}</span>
+                  <span [class.kw-collapse-hide]="isSidebarCollapsed()">{{ item.label }}</span>
                 </a>
               }
             </div>
@@ -173,7 +173,7 @@
         <div class="px-3 py-4 border-t border-zinc-800 relative">
           @if (authService.currentUser(); as user) {
             <div class="flex items-center justify-between">
-              <div [class.md:hidden]="isSidebarCollapsed()" class="truncate mr-2">
+              <div [class.kw-collapse-hide]="isSidebarCollapsed()" class="truncate mr-2">
                 <p class="text-sm font-semibold text-white truncate">{{ user.name }}</p>
                 <p class="text-xs text-zinc-500 truncate">{{ user.email }}</p>
               </div>
