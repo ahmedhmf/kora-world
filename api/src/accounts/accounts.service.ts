@@ -65,6 +65,9 @@ export class AccountsService {
         throw new BadRequestException('Split payment requires an upfront percentage (0–100) and balance due milestone');
       }
     }
+    if (model === 'Consignment' && account.customerType !== 'Distributor') {
+      throw new BadRequestException('Consignment is only available for distributor accounts');
+    }
     if (model === 'Consignment') {
       if (!['fixed', 'percentage'].includes(account.consignmentPricingMethod || '') || !Number.isInteger(account.settlementDueDay) || account.settlementDueDay! < 1 || account.settlementDueDay! > 28) {
         throw new BadRequestException('Consignment requires a pricing method and settlement due day (1–28)');
