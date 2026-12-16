@@ -43,6 +43,27 @@ export class LayoutComponent {
   }
   private readonly cdr = inject(ChangeDetectorRef);
   readonly isMobileOpen = signal(false);
+  readonly isSidebarCollapsed = signal(false);
+
+  toggleSidebar(): void {
+    this.isSidebarCollapsed.update(value => !value);
+  }
+
+  navGroup(label: string): string {
+    if (label === 'Dashboard') return 'WORKSPACE';
+    if (['Accounts', 'Commercial Operations', 'Contacts'].includes(label)) return 'SALES & RELATIONSHIPS';
+    if (['Product Development', 'Warehouse', 'Equipment'].includes(label)) return 'PRODUCTS & OPERATIONS';
+    if (['Calendar', 'Kora Experiences'].includes(label)) return 'EVENTS';
+    if (label === 'Accounting') return 'FINANCE';
+    if (label === 'Academy') return 'LEARNING';
+    if (['Employees', 'Dropdown Settings'].includes(label)) return 'ADMINISTRATION';
+    return 'WORKSPACE';
+  }
+
+  isNewNavGroup(index: number, items: NavItem[]): boolean {
+    return index === 0 || this.navGroup(items[index - 1].label) !== this.navGroup(items[index].label);
+  }
+
 
   readonly navItems: NavItem[] = [
     { label: 'Dashboard', route: '/dashboard', icon: 'layout-dashboard' },
