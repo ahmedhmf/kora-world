@@ -30,16 +30,19 @@ export class Account {
   website?: string;
 
   @Column({ name: 'contacts', type: 'jsonb', default: () => "'[]'::jsonb" })
-  contacts: { name: string; email: string; phone?: string; jobTitle?: string; isPrimary: boolean }[];
+  contacts: { name: string; email?: string; phone?: string; jobTitle?: string; isPrimary: boolean }[];
 
   @Column({ name: 'primary_contact_name', length: 150 })
   primaryContactName: string;
 
-  @Column({ name: 'primary_contact_email', length: 150 })
-  primaryContactEmail: string;
+  @Column({ name: 'primary_contact_email', length: 150, nullable: true })
+  primaryContactEmail?: string | null;
 
   @Column({ name: 'primary_contact_phone', length: 100, nullable: true })
   primaryContactPhone?: string;
+
+  @Column({ name: 'addresses', type: 'jsonb', default: () => "'[]'::jsonb" })
+  addresses: { type: 'head_office' | 'shop' | 'warehouse' | 'other'; label?: string; street?: string; city?: string; zip?: string; country?: string; isPrimary: boolean }[];
 
   @Column({ name: 'billing_street', length: 255, nullable: true })
   billingStreet?: string;
