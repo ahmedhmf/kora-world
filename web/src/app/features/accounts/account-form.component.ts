@@ -28,7 +28,7 @@ export class AccountFormComponent implements OnInit {
   private editId = signal<number | null>(null);
 
   readonly customerTypes: CustomerType[] = [
-    'Retailer', 'Distributor', 'Sports Club', 'School / Academy', 'Corporate', 'Other'
+    'Club', 'Academy', 'Distributor', 'Shop', 'Company', 'Other'
   ];
 
   readonly currencies = [
@@ -174,7 +174,13 @@ export class AccountFormComponent implements OnInit {
   }
 
   isConsignment(): boolean {
-    return this.form.paymentModel === 'Consignment' || this.form.paymentModel === 'Consignment (Monthly Settlement)';
+    return this.form.customerType === 'Distributor' && this.form.paymentModel === 'Consignment';
+  }
+
+  onAccountTypeChange(): void {
+    if (this.form.customerType !== 'Distributor' && this.form.paymentModel === 'Consignment') {
+      this.form.paymentModel = undefined;
+    }
   }
 
   isHistoricalPaymentModel(): boolean {
@@ -191,6 +197,7 @@ export class AccountFormComponent implements OnInit {
   submit(): void {
     const primary = this.contacts.find(c => c.isPrimary);
     if (!this.form.companyName || !primary?.name?.trim() || this.contacts.some(c => !c.name?.trim())) return;
+    if (this.form.customerType !== 'Distributor' && this.form.paymentModel === 'Consignment') return;
 
     const dto: CreateAccountDto = {
       companyName: this.form.companyName,
