@@ -5,9 +5,19 @@ export type CustomerType = 'Retailer' | 'Distributor' | 'Sports Club' | 'School 
 
 export interface AccountContact {
   name: string;
-  email: string;
+  email?: string;
   phone?: string;
   jobTitle?: string;
+  isPrimary: boolean;
+}
+
+export interface AccountAddress {
+  type: 'head_office' | 'shop' | 'warehouse' | 'other';
+  label?: string;
+  street?: string;
+  city?: string;
+  zip?: string;
+  country?: string;
   isPrimary: boolean;
 }
 
@@ -19,8 +29,9 @@ export interface B2BAccount {
   customerType: CustomerType;
   website?: string;
   contacts?: AccountContact[];
+  addresses?: AccountAddress[];
   primaryContactName: string;
-  primaryContactEmail: string;
+  primaryContactEmail?: string;
   primaryContactPhone?: string;
   billingStreet?: string;
   billingCity?: string;
@@ -63,8 +74,9 @@ export interface CreateAccountDto {
   customerType: CustomerType;
   website?: string;
   contacts?: AccountContact[];
+  addresses?: AccountAddress[];
   primaryContactName: string;
-  primaryContactEmail: string;
+  primaryContactEmail?: string;
   primaryContactPhone?: string;
   billingStreet?: string;
   billingCity?: string;
