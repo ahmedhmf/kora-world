@@ -362,7 +362,7 @@
 </div>
 }
 
-@else if (activeTab() === 'financials') {
+        } @else if (activeTab() === 'financials') {
           <div class="space-y-6">
             @if (financialError()) { <p class="text-red-400 text-sm">{{ financialError() }}</p> }
             @if (financialSuccess()) { <p class="text-emerald-400 text-sm">{{ financialSuccess() }}</p> }
