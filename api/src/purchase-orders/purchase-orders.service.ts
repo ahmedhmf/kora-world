@@ -76,7 +76,6 @@ export class PurchaseOrdersService {
 
     // 3. Resolve and snapshot line items
     let itemsSubtotal = 0;
-    let totalWeight = 0;
     const lineItemsData: PurchaseOrderLineItem[] = [];
 
     for (const item of dto.lineItems) {
@@ -91,7 +90,6 @@ export class PurchaseOrdersService {
 
       const lineTotal = Number(product.unitPrice) * item.quantity;
       itemsSubtotal += lineTotal;
-      totalWeight += Number(product.weightKg || 0) * item.quantity;
 
       const lineItem = this.lineItemRepo.create({
         productId: product.id,
@@ -105,9 +103,8 @@ export class PurchaseOrdersService {
       lineItemsData.push(lineItem);
     }
 
-    // Calculate shipping cost based on weight and supplier shipping rate
-    const shippingRate = Number(supplier.shippingRatePerKg || 0);
-    const shippingCost = totalWeight * shippingRate;
+    // Shipping is entered manually per purchase order.
+    const shippingCost = dto.shippingCost ?? 0;
     const totalValue = itemsSubtotal + shippingCost;
 
     // 4. Calculate expectedDelivery based on leadTimeDays if not provided
@@ -173,6 +170,14 @@ export class PurchaseOrdersService {
         ? new Date(dto.expectedDelivery)
         : null;
     if (dto.notes !== undefined) po.notes = dto.notes;
+    if (dto.shippingCost !== undefined) {
+      if (po.status !== POStatus.DRAFT) {
+        throw new BadRequestException('Shipping cost can only be changed on draft purchase orders');
+      }
+      const subtotal = po.lineItems.reduce((sum, item) => sum + Number(item.lineTotal), 0);
+      po.shippingCost = dto.shippingCost;
+      po.totalValue = Math.round((subtotal + dto.shippingCost) * 100) / 100;
+    }
     if (dto.carrier !== undefined) po.carrier = dto.carrier;
     if (dto.trackingNumber !== undefined)
       po.trackingNumber = dto.trackingNumber;
