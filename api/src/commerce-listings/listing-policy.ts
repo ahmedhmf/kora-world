@@ -94,7 +94,7 @@ export function readiness(listing: ListingRecord, variants: ListingVariant[], me
   }
   if (!variants.some(eligible)) issues.push('Select at least one active SKU with a configured Egypt retail price.');
   if (variants.some(v => v.selected && !eligible(v)) || staleCount) issues.push('Remove or correct selected SKUs that are inactive, moved or missing a retail price.');
-  if (!media.some(m => m.approved && m.isPrimary)) issues.push('Add an approved primary catalog image (Step 1.4).');
+  if (!media.some(m => m.approved && m.isPrimary)) issues.push('Add an approved primary catalog image.');
   return issues;
 }
 // Explicit construction: never spread an ORM entity, content JSON or input row.

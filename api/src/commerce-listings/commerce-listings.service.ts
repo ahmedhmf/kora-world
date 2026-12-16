@@ -52,8 +52,11 @@ export class CommerceListingsService {
       ORDER BY p.id
     `, [target.id, listingId]);
     const media: CatalogMedia[] = listing ? await m.query(`
-      SELECT id, approved, is_primary AS "isPrimary", position, alt_en AS "altEn", alt_ar AS "altAr"
-      FROM catalog_media WHERE listing_id = $1 ORDER BY position
+      SELECT m.id, (m.approved AND f.approved_at IS NOT NULL AND f.media_id IS NOT NULL) AS approved,
+        m.is_primary AS "isPrimary", m.position, m.alt_en AS "altEn", m.alt_ar AS "altAr",
+        (f.media_id IS NOT NULL) AS "hasFile", f.width, f.height
+      FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
+      WHERE m.listing_id = $1 ORDER BY m.position
     `, [listing.id]) : [];
     const selectedRows: { product_id: number }[] = listing ? await m.query('SELECT product_id FROM store_listing_variants WHERE listing_id = $1', [listing.id]) : [];
     const staleVariantIds = selectedRows.map(r => r.product_id).filter(id => !variants.some(v => v.productId === id));

@@ -5,6 +5,9 @@ import { CreateCommerceProductGroups1795800000003 } from '../migrations/17958000
 import { CreateCommerceRetailPricing1795800000001 } from '../migrations/1795800000001-CreateCommerceRetailPricing';
 import { CreateCommerceStoreListings1795800000004 } from '../migrations/1795800000004-CreateCommerceStoreListings';
 import { CommerceListingsService } from './commerce-listings.service';
+import sharp from 'sharp';
+import { CreateCatalogMediaFiles1795800000005 } from '../migrations/1795800000005-CreateCatalogMediaFiles';
+import { CommerceMediaService } from '../commerce-media/commerce-media.service';
 import { emptyContent } from './listing-policy';
 
 const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
@@ -12,6 +15,7 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
   let db: DataSource;
   let runner: QueryRunner;
   let service: CommerceListingsService;
+  let media: CommerceMediaService;
   let groupId: number;
   beforeAll(async () => {
     const host = process.env.DATABASE_HOST;
@@ -35,18 +39,22 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     await new CreateCommerceRetailPricing1795800000001().up(runner);
     await new CreateCommerceProductGroups1795800000003().up(runner);
     await new CreateCommerceStoreListings1795800000004().up(runner);
+    await new CreateCatalogMediaFiles1795800000005().up(runner);
     const [g] = await runner.query("INSERT INTO product_groups(name) VALUES ('Sample group') RETURNING id");
     groupId = g.id;
     await runner.query("INSERT INTO product_group_variants(product_id,group_id,size_label) VALUES (1,$1,'5'),(2,$1,'4')",[groupId]);
     await runner.query("INSERT INTO product_prices(product_id,price_list_id,amount_minor) SELECT 1,id,319900 FROM price_lists WHERE code='EG-RETAIL-EGP'");
-    service = new CommerceListingsService({
+    const fixtureDb = {
+      query: (sql:string,params?:unknown[])=>runner.query(sql,params),
       transaction: async (...args: unknown[]) => {
         const work = args[args.length-1] as (m: QueryRunner['manager']) => Promise<unknown>;
         await runner.query('SAVEPOINT listing_operation');
         try { const result = await work(runner.manager); await runner.query('RELEASE SAVEPOINT listing_operation'); return result; }
         catch (error) { await runner.query('ROLLBACK TO SAVEPOINT listing_operation'); await runner.query('RELEASE SAVEPOINT listing_operation'); throw error; }
       },
-    } as unknown as DataSource);
+    } as unknown as DataSource;
+    service = new CommerceListingsService(fixtureDb);
+    media = new CommerceMediaService(fixtureDb);
   },30000);
   afterAll(async () => {
     try { if (runner?.isTransactionActive) await runner.rollbackTransaction(); if (runner && !runner.isReleased) await runner.release(); }
@@ -65,15 +73,33 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     await expect(service.transition('group',groupId,{revision:1,state:'published'},1)).rejects.toThrow();
     await expect(service.save('sku',3,{...base,variantIds:[3]},1)).rejects.toThrow('slug');
     await expect(service.save('group',groupId,base,1)).rejects.toThrow('changed');
-    // Fixture metadata only, not a real upload/approval path; Step 1.4 supplies that workflow.
-    await runner.query('INSERT INTO catalog_media(id,listing_id,approved,is_primary) VALUES ($1,$2,TRUE,TRUE)',[randomUUID(),saved.listing!.id]);
-    const published = await service.transition('group',groupId,{revision:1,state:'published'},1);
+    const png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
+    const file={originalname:'sample.png',mimetype:'image/png',size:png.length,buffer:png};
+    const listingId=saved.listing!.id;
+    const first=await media.upload(listingId,1,1,file);
+    expect((await service.get('group',groupId)).media[0]).toMatchObject({id:first.id,approved:false,isPrimary:true});
+    await expect(service.transition('group',groupId,{revision:2,state:'published'},1)).rejects.toThrow();
+    await expect(media.image(listingId+999,first.id)).rejects.toThrow('not found');
+    expect((await sharp(await media.image(listingId,first.id)).metadata()).format).toBe('webp');
+    const second=await media.upload(listingId,2,1,file);
+    await expect(media.gallery(listingId,{revision:2,items:[]},1)).rejects.toThrow('changed');
+    const gallery=await media.gallery(listingId,{revision:3,items:[
+      {id:second.id,isPrimary:true,altEn:'Second',altAr:'صورة'},
+      {id:first.id,isPrimary:false,altEn:'First',altAr:''}
+    ]},1);
+    expect((await service.get('group',groupId)).media.map(m=>m.id)).toEqual([second.id,first.id]);
+    const approved=await media.approve(listingId,second.id,{revision:gallery.revision,approved:true},1);
+    const removed=await media.remove(listingId,first.id,approved.revision,1);
+    await expect(media.image(listingId,first.id)).rejects.toThrow('not found');
+    const published = await service.transition('group',groupId,{revision:removed.revision,state:'published'},1);
+    await expect(media.remove(listingId,second.id,published.listing!.revision,1)).rejects.toThrow('draft');
+    await expect(new CreateCatalogMediaFiles1795800000005().down(runner)).rejects.toThrow('Catalog images exist');
     expect(published.listing?.state).toBe('published');
     expect(await service.publishedProjection('sample-derby','ar')).toMatchObject({name:'كرة',variants:[{productId:1,price:{amountMinor:319900,currency:'EGP'}}]});
     await runner.query('UPDATE products SET is_active=FALSE WHERE id=1');
     expect(await service.publishedProjection('sample-derby','en')).toBeNull();
     await runner.query('UPDATE products SET is_active=TRUE WHERE id=1');
-    await service.transition('group',groupId,{revision:2,state:'archived'},1);
+    await service.transition('group',groupId,{revision:published.listing!.revision,state:'archived'},1);
     expect(await service.publishedProjection('sample-derby','en')).toBeNull();
     expect(await runner.query('SELECT * FROM products ORDER BY id')).toEqual(original);
     await expect(new CreateCommerceStoreListings1795800000004().down(runner)).rejects.toThrow('Store listings exist');
