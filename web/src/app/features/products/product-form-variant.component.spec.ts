@@ -49,7 +49,8 @@ describe('Add Variant form', () => {
   it('creates an independent SKU in the existing family and opens pricing only on success',()=>{
     const {c,createProductVariant,navigate,result,storeCreate}=mount({productId:7,groupId:2,groupName:'Derby',sizeLabel:'5',colorLabel:'White'});
     expect(c.variantMode()).toBe(true);
-    expect(c.form.images).toEqual([]);
+    expect(c.form.images).toEqual(source.images);
+    expect(c.form.images).not.toBe(source.images);
     expect(c.form.onePcPrice).toBeUndefined();
     expect(c.form.bulkPrice).toBeUndefined();
     c.submit();
@@ -59,7 +60,7 @@ describe('Add Variant form', () => {
     expect(storeCreate).not.toHaveBeenCalled();
     expect(navigate).not.toHaveBeenCalled();
     result.next({...source,id:8});
-    expect(navigate).toHaveBeenCalledWith(['/products',8,'edit']);
+    expect(navigate).toHaveBeenCalledWith(['/products',8,'edit'], {queryParams:{copyPricesFrom:7}});
   });
 
   it('creates a new family for a standalone source and keeps the form on failure',()=>{
