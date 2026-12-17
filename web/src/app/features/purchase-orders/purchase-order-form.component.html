@@ -115,6 +115,15 @@
             </div>
           }
 
+          <!-- Manual shipping cost (in purchase order currency) -->
+          <div>
+            <label for="poShippingCost" class="block text-sm font-medium text-zinc-400 mb-1.5">Shipping Cost ({{ isEdit() ? form.currency : poCurrency }})</label>
+            <input id="poShippingCost" type="number" name="shippingCost" [(ngModel)]="form.shippingCost" min="0" step="0.01" required
+              [disabled]="isEdit() && form.status !== 'draft'"
+              class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500 disabled:opacity-50" />
+            <p class="mt-1 text-xs text-zinc-500">Enter the total shipping amount for this order, not a per-kg rate.</p>
+          </div>
+
           <!-- Notes -->
           <div class="col-span-2">
             <label class="block text-sm font-medium text-zinc-400 mb-1.5">Notes</label>
@@ -173,6 +182,7 @@
               </table>
             </div>
 
+            <p class="text-xs text-zinc-400">Production lead time at creation: {{ productionLeadTimeDays ?? 'Not configured' }} {{ productionLeadTimeDays != null ? 'calendar days' : '' }}</p>
             <!-- Read-only Summary Footer -->
             <div class="flex flex-col items-end gap-1.5 pt-4 border-t border-zinc-800">
               <div class="flex justify-between w-64 text-sm text-zinc-400">
@@ -181,11 +191,11 @@
               </div>
               <div class="flex justify-between w-64 text-sm text-zinc-400">
                 <span>Shipping Cost:</span>
-                <span class="font-mono text-zinc-300">{{ poShippingCost | number:'1.2-2' }} {{ form.currency }}</span>
+                <span class="font-mono text-zinc-300">{{ manualShippingCost | number:'1.2-2' }} {{ form.currency }}</span>
               </div>
               <div class="flex justify-between w-64 text-base font-bold text-white border-t border-zinc-850 pt-2">
                 <span>Total Value:</span>
-                <span class="font-mono">{{ poTotalValue | number:'1.2-2' }} {{ form.currency }}</span>
+                <span class="font-mono">{{ (poItemsSubtotal + manualShippingCost) | number:'1.2-2' }} {{ form.currency }}</span>
               </div>
             </div>
 
@@ -222,7 +232,7 @@
                 <div class="w-24">
                   <input
                     type="number"
-                    [(ngModel)]="item.quantity" [name]="'qty_' + $index" min="1" required
+                    [(ngModel)]="item.quantity" (ngModelChange)="onLineItemsChange()" [name]="'qty_' + $index" min="1" required
                     class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-3 py-2 text-white text-sm text-center focus:outline-none focus:border-zinc-500"
                   />
                 </div>
@@ -261,6 +271,7 @@
               </div>
             }
 
+            <p class="text-xs text-zinc-400">Estimated production lead time: {{ estimatedProductionDays ?? 'Not configured' }} {{ estimatedProductionDays != null ? 'calendar days' : '' }} (based on total order quantity)</p>
             <!-- Create Mode Summary Footer -->
             @if (lineItems.length > 0) {
               <div class="flex flex-col items-end gap-1.5 pt-4 border-t border-zinc-800">
@@ -273,16 +284,12 @@
                   <span class="font-mono text-zinc-300">{{ totalOrderWeight | number:'1.2-2' }} kg</span>
                 </div>
                 <div class="flex justify-between w-64 text-sm text-zinc-400">
-                  <span>Est. Shipping Rate:</span>
-                  <span class="font-mono text-zinc-300">{{ supplierShippingRate | number:'1.2-2' }} {{ poCurrency }}/kg</span>
-                </div>
-                <div class="flex justify-between w-64 text-sm text-zinc-400">
-                  <span>Est. Shipping Cost:</span>
-                  <span class="font-mono text-zinc-300">{{ estimatedShippingCost | number:'1.2-2' }} {{ poCurrency }}</span>
+                  <span>Shipping Cost:</span>
+                  <span class="font-mono text-zinc-300">{{ manualShippingCost | number:'1.2-2' }} {{ poCurrency }}</span>
                 </div>
                 <div class="flex justify-between w-64 text-base font-bold text-white border-t border-zinc-850 pt-2">
                   <span>Total Order Value:</span>
-                  <span class="font-mono">{{ (totalPOValue + estimatedShippingCost) | number:'1.2-2' }} {{ poCurrency }}</span>
+                  <span class="font-mono">{{ (totalPOValue + manualShippingCost) | number:'1.2-2' }} {{ poCurrency }}</span>
                 </div>
               </div>
             }

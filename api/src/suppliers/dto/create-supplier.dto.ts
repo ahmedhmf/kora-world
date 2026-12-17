@@ -6,12 +6,13 @@ import {
   IsEmail,
   Min,
   IsIn,
-  IsNumber,
   IsArray,
   ValidateNested,
   IsBoolean,
+  IsEnum,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { SupplierStatus } from '../entities/supplier-status.enum';
 
 export class SupplierContactDto {
   @IsString()
@@ -39,6 +40,17 @@ export class SupplierContactDto {
   sendPo?: boolean;
 }
 
+export class SupplierLeadTimeTierDto {
+  @IsInt() @Min(1)
+  minQuantity: number;
+
+  @IsInt() @Min(1) @IsOptional()
+  maxQuantity?: number | null;
+
+  @IsInt() @Min(1)
+  leadTimeDays: number;
+}
+
 export class CreateSupplierDto {
   @IsString()
   @IsNotEmpty()
@@ -62,6 +74,12 @@ export class CreateSupplierDto {
   @IsOptional()
   leadTimeDays?: number;
 
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SupplierLeadTimeTierDto)
+  @IsOptional()
+  leadTimeTiers?: SupplierLeadTimeTierDto[];
+
   @IsString()
   @IsNotEmpty()
   @IsIn(['USD', 'EUR', 'EGP'])
@@ -71,8 +89,7 @@ export class CreateSupplierDto {
   @IsOptional()
   notes?: string;
 
-  @IsNumber()
-  @Min(0)
   @IsOptional()
-  shippingRatePerKg?: number;
+  @IsEnum(SupplierStatus)
+  relationshipStatus?: SupplierStatus;
 }

@@ -1,4 +1,4 @@
-<div class="p-8 max-w-5xl mx-auto">
+<div class="px-4 py-6 sm:px-6 lg:px-8 max-w-7xl mx-auto">
 
       <!-- Back nav -->
       <a routerLink="/accounts" class="text-zinc-500 hover:text-zinc-300 text-sm mb-6 inline-flex items-center gap-1 transition-colors">
@@ -72,95 +72,30 @@
           </div>
         </div>
 
-        <!-- ── Stats Bar ────────────────────────────────────── -->
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Amount Owed to KORA</p>
-            @if (balanceLoading()) {
-              <p class="text-zinc-400 text-sm" role="status">Loading…</p>
-            } @else if (balanceError()) {
-              <p class="text-red-400 text-sm">Balance unavailable</p>
-              <button type="button" class="text-blue-400 text-xs" (click)="refreshBalance()">Retry</button>
-            } @else if (financialOverview(); as fin) {
-              @if (fin.byCurrency.length) {
-                @for (group of fin.byCurrency; track group.currency) {
-                  <p class="text-xl font-bold font-mono" [class.text-amber-400]="+group.netExposure > 0" [class.text-emerald-400]="+group.netExposure <= 0">
-                    {{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}
-                  </p>
-                  @if (+group.netExposure < 0) {
-                    <p class="text-emerald-400 text-xs">Credit: {{ -group.netExposure | currency:group.currency:'code':'1.2-2' }}</p>
-                  }
-                }
-              } @else {
-                <p class="text-emerald-400 text-xl font-bold font-mono">{{ 0 | currency:acct.defaultCurrency:'code':'1.2-2' }}</p>
-              }
-              <p class="text-zinc-500 text-xs mt-1">After received payments</p>
-            } @else {
-              <p class="text-zinc-400 text-xl">—</p>
-            }
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Currency</p>
-            <p class="text-white text-xl font-bold">{{ acct.defaultCurrency }}</p>
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Payment Arrangement</p>
-            <p class="text-white text-lg font-semibold">{{ acct.paymentModel || 'Not set' }}</p>
-          </div>
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
-            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Member Since</p>
-            <p class="text-white text-lg font-semibold">{{ acct.createdAt | date:'MMM yyyy' }}</p>
-          </div>
-        </div>
-
-        @if (acct.paymentModel === 'Split Payment' || acct.paymentModel === 'Consignment') {
-          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 mb-6 text-sm text-zinc-300">
-            @if (acct.paymentModel === 'Split Payment') {
-              <strong>Split Payment:</strong> {{ acct.upfrontPercent }}% upfront, {{ 100 - (acct.upfrontPercent || 0) }}% {{ acct.balanceDue }}
-            } @else {
-              <strong>Consignment:</strong> {{ acct.consignmentPricingMethod === 'percentage' ? 'Percentage of sales' : 'Fixed wholesale price per product' }}
-              @if (acct.consignmentPricingMethod === 'percentage') { — Kora share: {{ acct.consignmentSharePercent }}% }
-              — settlement due on day {{ acct.settlementDueDay }} of each month
-            }
-          </div>
-        }
-
-        <!-- ── Navigation Tabs ─────────────────────────────── -->
-        <div class="flex border-b border-zinc-850 mb-6">
-          <button
-            (click)="activeTab.set('details')"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'details'"
-            [class.text-white]="activeTab() === 'details'"
-            [class.border-transparent]="activeTab() !== 'details'"
-            [class.text-zinc-400]="activeTab() !== 'details'"
-            [class.hover:text-zinc-200]="activeTab() !== 'details'"
-          >
-            Details
-          </button>
-          <button
-            (click)="activeTab.set('forecasts')"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'forecasts'"
-            [class.text-white]="activeTab() === 'forecasts'"
-            [class.border-transparent]="activeTab() !== 'forecasts'"
-            [class.text-zinc-400]="activeTab() !== 'forecasts'"
-            [class.hover:text-zinc-200]="activeTab() !== 'forecasts'"
-          >
-            Forecasts
-          </button>
-          <button
-            (click)="showInventory()"
-            class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors duration-150"
-            [class.border-white]="activeTab() === 'inventory'"
-            [class.text-white]="activeTab() === 'inventory'"
-            [class.border-transparent]="activeTab() !== 'inventory'"
-            [class.text-zinc-400]="activeTab() !== 'inventory'"
-            [class.hover:text-zinc-200]="activeTab() !== 'inventory'"
-          >Inventory</button>
-          <button type="button" (click)="showFinancials()" class="px-4 py-2 text-sm font-semibold border-b-2 transition-colors" [class.border-white]="activeTab() === 'financials'" [class.text-white]="activeTab() === 'financials'" [class.border-transparent]="activeTab() !== 'financials'" [class.text-zinc-400]="activeTab() !== 'financials'">Financials</button>
-        </div>
-
+        <!-- Hybrid account workspace navigation -->
+<nav aria-label="Account workspace" class="mb-6 overflow-x-auto border-b border-zinc-800"><div class="flex min-w-max gap-1">
+@for (tab of workspaceTabs; track tab.id) {
+<button type="button" (click)="selectWorkspaceTab(tab.id)" [attr.aria-current]="activeTab() === tab.id ? 'page' : null" class="whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium transition-colors" [class.border-red-500]="activeTab() === tab.id" [class.text-white]="activeTab() === tab.id" [class.border-transparent]="activeTab() !== tab.id" [class.text-zinc-400]="activeTab() !== tab.id">{{ tab.label }}</button>
+}
+</div></nav>
+@if (activeTab() === 'overview') {
+<section class="space-y-6" aria-label="Account overview">
+<div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-semibold text-white">Overview</h2><p class="mt-1 text-sm text-zinc-400">Account status, inventory and the next actions.</p></div><button type="button" (click)="refreshWorkspaceOverview()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-200 hover:bg-zinc-800">Refresh overview</button></div>
+<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Stock held</p><p class="mt-2 text-2xl font-bold text-white">{{ overviewStockTotal() }} <span class="text-sm font-normal text-zinc-400">balls</span></p><button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 text-sm text-red-400">View inventory</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Amount owed to KORA</p>@if (balanceLoading()) {<p class="mt-2 text-sm text-zinc-400">Loading…</p>} @else if (balanceError()) {<p class="mt-2 text-sm text-red-400">Balance unavailable</p>} @else if (financialOverview(); as fin) {@for (group of fin.byCurrency; track group.currency) {<p class="mt-2 text-xl font-bold text-white">{{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}</p>} @empty {<p class="mt-2 text-xl font-bold text-white">{{ 0 | currency:acct.defaultCurrency }}</p>}}<button type="button" (click)="selectWorkspaceTab('financials')" class="mt-3 text-sm text-red-400">View finance</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Draft sales reports</p><p class="mt-2 text-2xl font-bold text-white">{{ overviewDraftCount() }}</p><button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 text-sm text-red-400">Review reports</button></section>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/60 p-5"><p class="text-xs uppercase tracking-wide text-zinc-400">Payment arrangement</p><p class="mt-2 text-lg font-semibold text-white">{{ acct.paymentModel || 'Not set' }}</p><p class="mt-1 text-xs text-zinc-400">{{ acct.defaultCurrency }} · Since {{ acct.createdAt | date:'MMM yyyy' }}</p></section>
+</div>
+<section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Quick actions</h3><p class="mt-1 text-sm text-zinc-400">Start a task without searching through the account page.</p><div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+@if (canManageInventory('weeklySales')) {<button type="button" (click)="openAccountOperation('sales')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">+ New sales report</button>}
+@if (canManageInventory('warehouseModify')) {<button type="button" (click)="openAccountOperation('stock')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Adjust stock</button>}
+@if (canManageInventory('customerPayments')) {<button type="button" (click)="openAccountOperation('payments')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Record payment</button>}
+@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openAccountOperation('pricing')" class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-left text-sm font-semibold text-white hover:border-red-500">Pricing agreement</button>}
+</div></section>
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-2"><section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Needs attention</h3>@if (overviewDraftCount()) {<button type="button" (click)="selectWorkspaceTab('inventory')" class="mt-3 block text-left text-sm text-amber-400">{{ overviewDraftCount() }} sales report(s) awaiting approval</button>} @else {<p class="mt-3 text-sm text-zinc-400">No pending sales drafts.</p>}</section><section class="rounded-xl border border-zinc-800 bg-zinc-900/40 p-5"><h3 class="font-semibold text-white">Account at a glance</h3><p class="mt-3 text-sm text-zinc-300">{{ acct.customerType }} · {{ acct.accountNumber }}</p><p class="mt-2 text-sm text-zinc-400">{{ acct.primaryContactName || 'No primary contact' }}</p><button type="button" (click)="selectWorkspaceTab('details')" class="mt-3 text-sm text-red-400">View account details</button></section></div>
+</section>
+}
         @if (activeTab() === 'inventory') {
           <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
             <div class="flex items-center justify-between gap-3">
@@ -195,115 +130,26 @@
               </table>
             </div>
           </section>
-          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-5">
-            <div>
-              <h2 class="text-lg font-bold text-white">Weekly Sales Report</h2>
-              <p class="text-sm text-zinc-400">Attach the customer's PDF, enter sold quantities manually, then approve the draft to deduct stock. Saving a draft does not change inventory.</p>
-            </div>
-            @if (salesError()) { <p class="text-red-400 text-sm">{{ salesError() }}</p> }
-            @if (salesSuccess()) { <p class="text-emerald-400 text-sm">{{ salesSuccess() }}</p> }
-            @if (canManageInventory('weeklySales')) {
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
-                <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-              </label>
-              <label class="text-sm text-zinc-300">Year
-                <input type="number" min="2000" max="2100" step="1" [(ngModel)]="salesYear" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-              </label>
-            </div>
-            <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
-              <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
-            </label>
-            <div class="space-y-3">
-              <h3 class="text-sm font-semibold text-zinc-200">Quantities sold</h3>
-              @for (item of salesItems; track $index; let i = $index) {
-                <div class="flex items-center gap-3 flex-wrap">
-                  <select [(ngModel)]="item.productId" class="flex-1 min-w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                    <option [ngValue]="0">Select delivered product...</option>
-                    @for (product of inventory(); track product.productId) {
-                      <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }} ({{ product.quantity }} remaining)</option>
-                    }
-                  </select>
-                  <input type="number" min="1" step="1" [(ngModel)]="item.quantity" aria-label="Quantity sold" class="w-24 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" placeholder="Actual retail/unit (if applicable)" aria-label="Actual retail price per unit" class="w-48 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  <button type="button" (click)="removeSalesItem(i)" class="text-red-400 text-sm">Remove</button>
-                </div>
-              }
-              <button type="button" (click)="addSalesItem()" class="text-blue-400 text-sm">+ Add product</button>
-            </div>
-            <label class="block text-sm text-zinc-300">Remarks (optional)
-              <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
-            </label>
-            <button type="button" [disabled]="salesBusy()" (click)="saveSalesDraft()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Save Draft</button>
-            }
-          </section>
-          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
-            <h2 class="text-lg font-bold text-white">Sales Report History</h2>
-            @for (report of salesReports(); track report.id) {
-              <div class="border border-zinc-800 rounded-lg p-4 space-y-2">
-                <div class="flex items-center justify-between flex-wrap gap-3">
-                  <div>
-                    <p class="text-white font-semibold">{{ reportWeekLabel(report.weekStart) }}</p>
-                    <p class="text-xs text-zinc-400">{{ report.fileName }} · {{ report.status }}</p>
-                  </div>
-                  <div class="flex gap-3 items-center">
-                    <button type="button" (click)="viewSalesPdf(report)" class="text-blue-400 text-sm">View PDF</button>
-                    @if (canManageInventory('weeklySales') && report.status === 'draft') {
-                      <button type="button" [disabled]="salesBusy()" (click)="startEditReport(report)" class="text-blue-400 text-sm">Edit Draft</button>
-                      <button type="button" [disabled]="salesBusy()" (click)="previewReport(report)" class="text-amber-400 text-sm">Preview amount owed</button>
-                      <button type="button" [disabled]="salesBusy()" (click)="approveSalesReport(report)" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm disabled:opacity-50">Approve &amp; Deduct</button>
-                    }
-                    @if (canManageInventory('weeklySales') && report.status !== 'cancelled') {
-                      <button type="button" [disabled]="salesBusy()" (click)="cancelReport(report)" class="text-red-400 text-sm">Cancel</button>
-                    }
-                  </div>
-                </div>
-                @if (settlementPreview()?.reportId === report.id) {
-                  <div class="bg-zinc-950 rounded-lg p-3 text-sm text-emerald-400">
-                    KORA owed: {{ (+settlementPreview().totalCents / 100) | currency:settlementPreview().currency }}
-                    <div class="text-xs text-zinc-400">Preview only. Approval locks this amount and deducts inventory.</div>
-                  </div>
-                }
-                @if (report.approvedByName) {
-                  <p class="text-xs text-zinc-500">Approved by {{ report.approvedByName }} · {{ report.approvedAt | date:'medium' }}</p>
-                }
-                @if (report.cancelledByName) {
-                  <p class="text-xs text-red-400">Cancelled by {{ report.cancelledByName }} · {{ report.cancelledAt | date:'medium' }} — {{ report.cancellationReason }}</p>
-                }
-                @if (editingReportId === report.id) {
-                  <div class="bg-zinc-950 rounded-lg p-3 space-y-3">
-                    @for (line of editingItems; track $index; let i = $index) {
-                      <div class="flex gap-2 flex-wrap">
-                        <select [(ngModel)]="line.productId" class="flex-1 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg">
-                          @for (product of inventory(); track product.productId) {
-                            <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }}</option>
-                          }
-                        </select>
-                        <input type="number" min="1" [(ngModel)]="line.quantity" class="w-24 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg" />
-                        <input type="text" [(ngModel)]="editingRetailPrices[line.productId]" placeholder="Actual retail/unit" class="w-40 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg" />
-                        <button type="button" (click)="editingItems.splice(i, 1)" class="text-red-400 text-sm">Remove</button>
-                      </div>
-                    }
-                    <button type="button" (click)="editingItems.push({productId: 0, quantity: 1})" class="text-blue-400 text-sm">+ Add line</button>
-                    <textarea [(ngModel)]="editingRemarks" placeholder="Remarks" class="block w-full bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg"></textarea>
-                    <div class="flex gap-3">
-                      <button type="button" [disabled]="salesBusy()" (click)="saveEditedReport()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm">Save changes</button>
-                      <button type="button" (click)="editingReportId = null" class="text-zinc-400 text-sm">Discard</button>
-                    </div>
-                  </div>
-                }
-                @for (item of report.items; track item.productId) {
-                  <p class="text-sm text-zinc-400">{{ item.articleNumber }} — {{ item.productName }}: {{ item.quantity }} sold</p>
-                }
+          <nav aria-label="Account operations" class="mb-5 flex flex-wrap gap-2">
+  <button type="button" (click)="openAccountOperation('sales')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Sales reports</button>
+  <button type="button" (click)="openAccountOperation('stock')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Stock corrections</button>
+  <button type="button" (click)="openAccountOperation('pricing')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Pricing agreements</button>
+  <button type="button" (click)="openAccountOperation('payments')" class="px-3 py-2 text-sm rounded-lg border border-zinc-700 text-zinc-200 hover:bg-zinc-800">Payments</button>
+</nav>
+<section id="account-stock" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-white">Stock Corrections</h2><p class="text-sm text-zinc-400">Audited stock changes with explanations.</p></div>@if (canManageInventory('warehouseModify')) {<button type="button" (click)="stockCorrectionOpen.set(true)" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ Record correction</button>}</div>            <h3 class="text-sm font-semibold text-white">Correction History</h3>
+            @for (change of adjustments(); track change.id) {
+              <div class="border-t border-zinc-800 pt-3 text-sm text-zinc-300">
+                <p><strong>{{ change.articleNumber }}</strong> — {{ change.quantity > 0 ? '+' : '' }}{{ change.quantity }} · {{ change.reason }}</p>
+                <p class="text-zinc-400">{{ change.notes }}</p>
+                <p class="text-xs text-zinc-500">{{ change.createdByName }} · {{ change.createdAt | date:'medium' }}</p>
               </div>
-            } @empty {
-              <p class="text-zinc-500 text-sm">No weekly sales reports yet.</p>
-            }
-          </section>
-          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
-            <h2 class="text-lg font-bold text-white">Stock Corrections</h2>
-            <p class="text-sm text-zinc-400">Use a negative quantity to remove damaged, missing, or incorrectly counted stock. Use a positive quantity to restore stock. Every adjustment is recorded.</p>
-            @if (canManageInventory('warehouseModify')) {
+            } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
+</section>
+@if (stockCorrectionOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closeStockCorrection()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Record stock correction" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record stock correction</h2><button type="button" aria-label="Close" (click)="closeStockCorrection()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">            @if (canManageInventory('warehouseModify')) {
               <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <label class="text-sm text-zinc-300">Product
                   <select [(ngModel)]="correctionProductId" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -330,15 +176,9 @@
               </div>
               <button type="button" [disabled]="salesBusy()" (click)="saveCorrection()" class="bg-white text-zinc-900 font-semibold rounded-lg px-4 py-2 disabled:opacity-50">Record Stock Correction</button>
             }
-            <h3 class="text-sm font-semibold text-white">Correction History</h3>
-            @for (change of adjustments(); track change.id) {
-              <div class="border-t border-zinc-800 pt-3 text-sm text-zinc-300">
-                <p><strong>{{ change.articleNumber }}</strong> — {{ change.quantity > 0 ? '+' : '' }}{{ change.quantity }} · {{ change.reason }}</p>
-                <p class="text-zinc-400">{{ change.notes }}</p>
-                <p class="text-xs text-zinc-500">{{ change.createdByName }} · {{ change.createdAt | date:'medium' }}</p>
-              </div>
-            } @empty { <p class="text-zinc-500 text-sm">No corrections recorded.</p> }
-          </section>
+</div>
+</section></div>
+}
           @if (canManageInventory('warehouseModify')) {
             <div class="mb-8"><app-customer-returns [accountId]="acct.id" (returned)="loadInventory()" /></div>
           }
@@ -407,10 +247,124 @@
               </p>
             } @empty { <p class="text-sm text-zinc-500">No inventory to reconcile.</p> }
           </section>
+        } @else if (activeTab() === 'sales') {
+<section class="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 class="text-xl font-semibold text-white">Sales Reports</h2><p class="text-sm text-zinc-400">Weekly consignment reports, drafts and approval history.</p></div><button type="button" (click)="selectWorkspaceTab('inventory')" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300">View inventory</button></section>
+<section id="account-sales" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5">
+<div class="flex flex-wrap items-center justify-between gap-4">
+  <div><h2 class="text-lg font-semibold text-white">Weekly Sales Reports</h2><p class="mt-1 text-sm text-zinc-400">Review drafts, approve sales, and track history without a long entry form.</p></div>
+  @if (canManageInventory('weeklySales')) {<button type="button" (click)="openSalesEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900 hover:bg-zinc-200">+ New sales report</button>}
+</div>
+@if (salesError()) {<p class="mt-3 text-sm text-red-400" role="alert">{{ salesError() }}</p>}
+@if (salesSuccess()) {<p class="mt-3 text-sm text-emerald-400" role="status">{{ salesSuccess() }}</p>}
+</section>
+          <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
+            <h2 class="text-lg font-bold text-white">Sales Report History</h2>
+            @for (report of salesReports(); track report.id) {
+              <div class="border border-zinc-800 rounded-lg p-4 space-y-2">
+                <div class="flex items-center justify-between flex-wrap gap-3">
+                  <div>
+                    <p class="text-white font-semibold">{{ reportWeekLabel(report.weekStart) }}</p>
+                    <p class="text-xs text-zinc-400">{{ report.fileName }} · {{ report.status }}</p>
+                  </div>
+                  <div class="flex gap-3 items-center">
+                    <button type="button" (click)="viewSalesPdf(report)" class="text-blue-400 text-sm">View PDF</button>
+                    @if (canManageInventory('weeklySales') && report.status === 'draft') {
+                      <button type="button" [disabled]="salesBusy()" (click)="startEditReport(report)" class="text-blue-400 text-sm">Edit Draft</button>
+                      <button type="button" [disabled]="salesBusy()" (click)="previewReport(report)" class="text-amber-400 text-sm">Preview amount owed</button>
+                      <button type="button" [disabled]="salesBusy()" (click)="approveSalesReport(report)" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm disabled:opacity-50">Approve &amp; Deduct</button>
+                    }
+                    @if (canManageInventory('weeklySales') && report.status !== 'cancelled') {
+                      <button type="button" [disabled]="salesBusy()" (click)="cancelReport(report)" class="text-red-400 text-sm">Cancel</button>
+                    }
+                  </div>
+                </div>
+                @if (settlementPreview()?.reportId === report.id) {
+                  <div class="bg-zinc-950 rounded-lg p-3 text-sm text-emerald-400">
+                    KORA owed: {{ (+settlementPreview().totalCents / 100) | currency:settlementPreview().currency }}
+                    <div class="text-xs text-zinc-400">Preview only. Approval locks this amount and deducts inventory.</div>
+                  </div>
+                }
+                @if (report.approvedByName) {
+                  <p class="text-xs text-zinc-500">Approved by {{ report.approvedByName }} · {{ report.approvedAt | date:'medium' }}</p>
+                }
+                @if (report.cancelledByName) {
+                  <p class="text-xs text-red-400">Cancelled by {{ report.cancelledByName }} · {{ report.cancelledAt | date:'medium' }} — {{ report.cancellationReason }}</p>
+                }
+                @if (editingReportId === report.id) {
+                  <div class="bg-zinc-950 rounded-lg p-3 space-y-3">
+                    @for (line of editingItems; track $index; let i = $index) {
+                      <div class="flex gap-2 flex-wrap">
+                        <select [(ngModel)]="line.productId" class="flex-1 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg">
+                          @for (product of inventory(); track product.productId) {
+                            <option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }}</option>
+                          }
+                        </select>
+                        <input type="number" min="1" [(ngModel)]="line.quantity" class="w-24 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg" />
+                        <input type="text" [(ngModel)]="editingRetailPrices[line.productId]" placeholder="Actual retail/unit" class="w-40 bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg" />
+                        <button type="button" (click)="editingItems.splice(i, 1)" class="text-red-400 text-sm">Remove</button>
+                      </div>
+                    }
+                    <button type="button" (click)="editingItems.push({productId: 0, quantity: 1})" class="text-blue-400 text-sm">+ Add line</button>
+                    <textarea [(ngModel)]="editingRemarks" placeholder="Remarks" class="block w-full bg-zinc-900 text-white border border-zinc-700 p-2 rounded-lg"></textarea>
+                    <div class="flex gap-3">
+                      <button type="button" [disabled]="salesBusy()" (click)="saveEditedReport()" class="bg-emerald-700 text-white rounded-lg px-3 py-2 text-sm">Save changes</button>
+                      <button type="button" (click)="editingReportId = null" class="text-zinc-400 text-sm">Discard</button>
+                    </div>
+                  </div>
+                }
+                @for (item of report.items; track item.productId) {
+                  <p class="text-sm text-zinc-400">{{ item.articleNumber }} — {{ item.productName }}: {{ item.quantity }} sold</p>
+                }
+              </div>
+            } @empty {
+              <p class="text-zinc-500 text-sm">No weekly sales reports yet.</p>
+            }
+          </section>
+          
+@if (salesEntryOpen()) {
+<section class="mb-6 rounded-2xl border border-zinc-700 bg-zinc-900/70 p-4 sm:p-6" aria-labelledby="sales-entry-title">
+<div class="mb-6 flex flex-wrap items-start justify-between gap-4"><div><p class="text-xs font-semibold uppercase tracking-wider text-red-400">New report · Step {{ salesWizardStep() }} of 4</p><h2 id="sales-entry-title" class="mt-1 text-xl font-bold text-white">Weekly sales report</h2><p class="text-sm text-zinc-400">Drafts do not change inventory. Approval happens separately.</p></div><button type="button" (click)="closeSalesEntry()" [disabled]="salesBusy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm text-zinc-300">Close</button></div>
+<ol class="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Report creation steps">@for (step of salesWizardLabels; track $index; let i = $index) {<li class="rounded-lg border px-3 py-2 text-xs" [class.border-red-500]="salesWizardStep() === i + 1" [class.bg-zinc-800]="salesWizardStep() === i + 1" [class.border-zinc-700]="salesWizardStep() !== i + 1" [class.text-white]="salesWizardStep() === i + 1" [class.text-zinc-400]="salesWizardStep() !== i + 1">{{ i + 1 }}. {{ step }}</li>}</ol>
+@if (salesError()) {<p role="alert" class="mb-4 rounded-lg border border-red-900 bg-red-950/30 p-3 text-sm text-red-300">{{ salesError() }}</p>}
+@if (canManageInventory('weeklySales')) {
+@if (salesWizardStep() === 1) {<div class="space-y-4"><h3 class="font-semibold text-white">Reporting period &amp; source document</h3>            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <label class="text-sm text-zinc-300">Work week number (ISO, Monday–Sunday)
+                <input type="number" min="1" max="53" step="1" [(ngModel)]="salesWeek" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+              </label>
+              <label class="text-sm text-zinc-300">Year
+                <input type="number" min="2000" max="2100" step="1" [(ngModel)]="salesYear" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
+              </label>
+            </div>
+            <label class="block text-sm text-zinc-300">Customer sales report (PDF, max 15 MB)
+              <input type="file" accept=".pdf,application/pdf" (change)="selectSalesPdf($event)" class="block mt-2 text-sm text-zinc-300" />
+            </label>
+<p class="text-xs text-zinc-400">Attach the original customer PDF (maximum 15 MB). You can replace it before saving.</p></div>}
+@if (salesWizardStep() === 2) {<div class="space-y-4"><h3 class="font-semibold text-white">Products sold</h3>            <div class="space-y-3"><div class="flex flex-wrap items-center justify-between gap-3"><h3 class="text-sm font-semibold text-white">Products sold</h3><span class="text-xs text-zinc-400">{{ salesItems.length }} line(s) · {{ salesTotalQuantity() }} balls</span></div>
+<label class="block text-xs text-zinc-400">Search available stock
+<input [(ngModel)]="salesProductSearch" placeholder="Search article number or product name" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></label>
+<div class="overflow-x-auto rounded-lg border border-zinc-700"><table class="w-full min-w-[690px] text-left text-sm"><thead class="bg-zinc-800/80 text-zinc-300"><tr><th class="p-3">Product</th><th class="p-3">Available</th><th class="p-3">Sold</th><th class="p-3">Actual retail / unit</th><th class="p-3">Action</th></tr></thead><tbody class="divide-y divide-zinc-800">
+@for (item of salesItems; track $index; let i = $index) {<tr><td class="p-2"><select [(ngModel)]="item.productId" [attr.aria-label]="'Product on line ' + (i + 1)" class="w-full rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white"><option [ngValue]="0">Select product</option>@for (product of inventory(); track product.productId) {@if (product.productId === item.productId || matchesSalesSearch(product.articleNumber, product.productName)) {<option [ngValue]="product.productId">{{ product.articleNumber }} — {{ product.productName }}</option>}}</select></td><td class="p-2 text-zinc-300">{{ salesAvailableQuantity(item.productId) }}</td><td class="p-2"><input type="number" min="1" step="1" [(ngModel)]="item.quantity" [attr.aria-label]="'Quantity sold on line ' + (i + 1)" class="w-24 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><input type="text" inputmode="decimal" [(ngModel)]="salesRetailPrices[item.productId]" [disabled]="!item.productId" [attr.aria-label]="'Actual retail price on line ' + (i + 1)" placeholder="Optional" class="w-40 rounded-lg border border-zinc-700 bg-zinc-950 p-2 text-white" /></td><td class="p-2"><button type="button" (click)="removeSalesItem(i)" class="text-red-400 hover:text-red-300">Remove</button></td></tr>}
+</tbody></table></div><button type="button" (click)="addSalesItem()" class="rounded-lg border border-zinc-600 px-3 py-2 text-sm text-white hover:bg-zinc-800">+ Add product</button>
+<p class="text-xs text-zinc-400">Only products in the customer's recorded inventory can be selected. Drafts do not deduct stock.</p></div>
+</div>}
+@if (salesWizardStep() === 3) {<div class="space-y-4"><h3 class="font-semibold text-white">Review your entries</h3><div class="grid gap-3 sm:grid-cols-3"><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Reporting week<p class="mt-1 font-semibold text-white">{{ salesWeek }} / {{ salesYear }}</p></div><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Products<p class="mt-1 font-semibold text-white">{{ salesItems.length }} lines · {{ salesTotalQuantity() }} balls</p></div><div class="rounded-lg bg-zinc-950 p-3 text-sm text-zinc-300">Attachment<p class="mt-1 break-all font-semibold text-white">{{ salesFile?.name || 'Missing PDF' }}</p></div></div><div class="divide-y divide-zinc-800 rounded-lg border border-zinc-700">@for (item of salesItems; track $index) {<div class="flex justify-between gap-3 p-3 text-sm text-zinc-300"><span>{{ salesProductLabel(item.productId) }}</span><span>{{ item.quantity }} sold · {{ salesAvailableQuantity(item.productId) }} available</span></div>}</div>            <label class="block text-sm text-zinc-300">Remarks (optional)
+              <textarea [(ngModel)]="salesRemarks" rows="2" maxlength="2000" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white"></textarea>
+            </label>
+</div>}
+@if (salesWizardStep() === 4) {<div class="space-y-4"><h3 class="font-semibold text-white">Save draft</h3><p class="text-sm text-zinc-300">Your report is ready to save as a draft. It will appear in Sales Report History for review and approval. No stock will be deducted now.</p><div class="rounded-lg border border-zinc-700 bg-zinc-950 p-4 text-sm text-zinc-300">Week {{ salesWeek }} / {{ salesYear }} · {{ salesTotalQuantity() }} balls · {{ salesFile?.name }}</div></div>}
+<div class="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800 pt-4"><button type="button" (click)="salesWizardBack()" [disabled]="salesBusy()" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm text-zinc-200">{{ salesWizardStep() === 1 ? 'Cancel' : 'Back' }}</button>@if (salesWizardStep() < 4) {<button type="button" (click)="salesWizardNext()" class="rounded-lg bg-white px-5 py-2 font-semibold text-zinc-900">Continue</button>} @else {<button type="button" (click)="saveSalesDraft()" [disabled]="salesBusy()" class="rounded-lg bg-white px-5 py-2 font-semibold text-zinc-900 disabled:opacity-50">{{ salesBusy() ? 'Saving…' : 'Save draft' }}</button>}</div>
+}
+</section>
+}
+
         } @else if (activeTab() === 'financials') {
           <div class="space-y-6">
+<nav aria-label="Finance workspace" class="flex flex-wrap gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 p-2">
+@for (area of financeAreas; track area.id) {<button type="button" (click)="financeArea.set(area.id)" [attr.aria-current]="financeArea() === area.id ? 'page' : null" class="rounded-lg px-4 py-2 text-sm font-medium" [class.bg-red-600]="financeArea() === area.id" [class.text-white]="financeArea() === area.id" [class.text-zinc-400]="financeArea() !== area.id">{{ area.label }}</button>}
+</nav>
             @if (financialError()) { <p class="text-red-400 text-sm">{{ financialError() }}</p> }
             @if (financialSuccess()) { <p class="text-emerald-400 text-sm">{{ financialSuccess() }}</p> }
+@if (financeArea() === 'summary') {
             <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
               <div class="flex justify-between items-center">
                 <h2 class="text-lg font-bold text-white">Customer Financials</h2>
@@ -517,10 +471,24 @@
                 </div>
               } @empty { <p class="text-sm text-zinc-500">No saved statements yet.</p> }
             </section>
-            <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
-              <h2 class="text-lg font-bold text-white">Product Pricing Agreements</h2>
-              <p class="text-sm text-zinc-400">Set one non-overlapping agreement per product and effective date. The agreement must cover the reporting week end, including for historical reports. Actual retail pricing requires a retail amount in the weekly sales report. Agreements already referenced by settlements cannot be edited.</p>
-              @if (canManageInventory('pricingAgreements')) {
+            }
+@if (financeArea() === 'pricing') {
+<section id="account-pricing" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap justify-between items-center gap-3"><div><h2 class="font-semibold text-white">Product Pricing Agreements</h2><p class="text-sm text-zinc-400">Effective dates, wholesale prices and commission rules.</p></div>@if (canManageInventory('pricingAgreements')) {<button type="button" (click)="openPricingEntry()" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ New agreement</button>}</div>              @for (rule of pricingRules(); track rule.id) {
+                <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
+                  {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
+                  @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
+                  @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
+                  @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
+                  · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
+                  @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
+                </p>
+              } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
+</section>
+@if (pricingEntryOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closePricingEntry()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Product pricing agreement" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Product pricing agreement</h2><button type="button" aria-label="Close" (click)="closePricingEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}              @if (canManageInventory('pricingAgreements')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <label class="text-sm text-zinc-300">Product
                     <select [disabled]="editingPricingRuleId !== null || financialBusy()" [(ngModel)]="pricingProductId" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
@@ -560,20 +528,35 @@
                 <button type="button" [disabled]="financialBusy()" (click)="addPricingRule()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">{{ editingPricingRuleId === null ? 'Save Pricing Agreement' : 'Update Pricing Agreement' }}</button>
                 @if (editingPricingRuleId !== null) { <button type="button" [disabled]="financialBusy()" (click)="cancelPricingEdit()" class="text-zinc-300 px-3 py-2">Cancel edit</button> }
               }
-              @for (rule of pricingRules(); track rule.id) {
-                <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
-                  {{ pricingProductLabel(rule.productId) }} · {{ rule.kind }} ·
-                  @if (rule.unitPrice) { {{ +rule.unitPrice | currency:rule.currency }} / unit }
-                  @if (rule.commissionPercent) { {{ rule.commissionPercent }}% commission }
-                  @if (rule.agreedRetailPrice) { · retail {{ +rule.agreedRetailPrice | currency:rule.currency }} }
-                  · {{ rule.effectiveFrom }} to {{ rule.effectiveTo || 'ongoing' }}
-                  @if (canManageInventory('pricingAgreements')) { <button type="button" [disabled]="financialBusy()" (click)="editPricingRule(rule)" class="ml-3 text-amber-400">Edit</button> }
-                </p>
-              } @empty { <p class="text-sm text-zinc-500">No pricing agreements configured.</p> }
-            </section>
-            <section class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-6 space-y-4">
-              <h2 class="text-lg font-bold text-white">Payments &amp; Reconciliation</h2>
-              @if (canManageInventory('customerPayments')) {
+</div>
+</section></div>
+}
+}
+@if (financeArea() === 'payments') {
+<section id="account-payments" class="mb-5 rounded-xl border border-zinc-800 bg-zinc-900/40 p-5 space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-semibold text-white">Payments &amp; Reconciliation</h2><p class="text-sm text-zinc-400">Record receipts and allocate funds to settlements.</p></div>@if (canManageInventory('customerPayments')) {<button type="button" (click)="paymentEntryOpen.set(true)" class="rounded-lg bg-white px-4 py-2 font-semibold text-zinc-900">+ Record payment</button>}</div>              @if (financialOverview(); as fin) {
+                <h3 class="font-semibold text-white">Received payments</h3>
+                @for (payment of fin.payments; track payment.id) {
+                  <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
+                    #{{ payment.id }} · {{ payment.paymentDate }} · {{ payment.reference }} ·
+                    {{ +payment.amount | currency:fin.currency }} received · {{ +payment.unallocated | currency:fin.currency }} unallocated
+                  </p>
+                } @empty { <p class="text-sm text-zinc-500">No payments recorded.</p> }
+                @if (canManageInventory('customerPayments')) {
+                  <div class="rounded-xl border border-zinc-700 bg-zinc-950/60 p-4 space-y-4"><div><h3 class="font-semibold text-white">Allocate payment to settlement</h3><p class="text-xs text-zinc-400">Choose an unallocated receipt and an outstanding settlement. The amount cannot exceed either balance.</p></div>
+<div class="grid grid-cols-1 md:grid-cols-3 gap-3"><label class="text-xs text-zinc-400">Available payment<select [(ngModel)]="allocationPaymentId" aria-label="Payment to allocate" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white"><option [ngValue]="0">Select payment</option>@for (payment of fin.payments; track payment.id) {@if (+payment.unallocated > 0) {<option [ngValue]="payment.id">#{{ payment.id }} · {{ payment.reference }} ({{ +payment.unallocated | currency:fin.currency }})</option>}}</select></label>
+<label class="text-xs text-zinc-400">Outstanding settlement<select [(ngModel)]="allocationSettlementId" aria-label="Settlement to pay" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white"><option [ngValue]="0">Select settlement</option>@for (settlement of fin.settlements; track settlement.id) {@if (settlement.status === 'active' && +settlement.outstanding > 0) {<option [ngValue]="settlement.id">Report #{{ settlement.reportId }} ({{ +settlement.outstanding | currency:fin.currency }})</option>}}</select></label>
+<label class="text-xs text-zinc-400">Amount to allocate<input [(ngModel)]="allocationAmount" inputmode="decimal" placeholder="0.00" aria-label="Allocation amount" class="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-900 p-2 text-white" /></label></div>
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs"><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Payment available<div class="mt-1 text-base font-semibold text-white">{{ allocationAvailable(fin) | currency:fin.currency }}</div></div><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Settlement outstanding<div class="mt-1 text-base font-semibold text-white">{{ allocationOutstanding(fin) | currency:fin.currency }}</div></div><div class="rounded-lg bg-zinc-900 p-3 text-zinc-400">Maximum allocatable<div class="mt-1 text-base font-semibold text-white">{{ allocationMaximum(fin) | currency:fin.currency }}</div></div></div>
+@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}
+<button type="button" [disabled]="financialBusy() || !validAllocation(fin)" (click)="allocatePayment()" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-40">Allocate payment</button></div>
+                }
+              }
+</section>
+@if (paymentEntryOpen()) {
+<div class="fixed inset-0 z-[70] flex items-center justify-center bg-black/75 p-3 sm:p-6" (click)="closePaymentEntry()" role="presentation">
+<section role="dialog" aria-modal="true" aria-label="Record customer payment" class="w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-2xl border border-zinc-700 bg-zinc-900 shadow-2xl" (click)="$event.stopPropagation()">
+<header class="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-700 bg-zinc-900 p-5"><h2 class="text-xl font-semibold text-white">Record customer payment</h2><button type="button" aria-label="Close" (click)="closePaymentEntry()" class="text-zinc-300 hover:text-white">✕</button></header>
+<div class="space-y-4 p-5">@if (financialError()) {<p role="alert" class="text-sm text-red-400">{{ financialError() }}</p>}              @if (canManageInventory('customerPayments')) {
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <input [(ngModel)]="paymentAmount" placeholder="Amount received" aria-label="Payment amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
                   <input type="date" [(ngModel)]="paymentDate" aria-label="Payment date" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
@@ -584,37 +567,91 @@
                 </div>
                 <button type="button" [disabled]="financialBusy()" (click)="recordPayment()" class="bg-white text-zinc-900 rounded-lg px-4 py-2 font-semibold">Record Payment</button>
               }
-              @if (financialOverview(); as fin) {
-                <h3 class="font-semibold text-white">Received payments</h3>
-                @for (payment of fin.payments; track payment.id) {
-                  <p class="text-sm text-zinc-300 border-t border-zinc-800 pt-2">
-                    #{{ payment.id }} · {{ payment.paymentDate }} · {{ payment.reference }} ·
-                    {{ +payment.amount | currency:fin.currency }} received · {{ +payment.unallocated | currency:fin.currency }} unallocated
-                  </p>
-                } @empty { <p class="text-sm text-zinc-500">No payments recorded.</p> }
-                @if (canManageInventory('customerPayments')) {
-                  <h3 class="font-semibold text-white">Allocate payment to settlement</h3>
-                  <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <select [(ngModel)]="allocationPaymentId" aria-label="Payment to allocate" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                      <option [ngValue]="0">Select payment</option>
-                      @for (payment of fin.payments; track payment.id) {
-                        @if (+payment.unallocated > 0) { <option [ngValue]="payment.id">#{{ payment.id }} · {{ payment.reference }} ({{ +payment.unallocated | currency:fin.currency }})</option> }
-                      }
-                    </select>
-                    <select [(ngModel)]="allocationSettlementId" aria-label="Settlement to pay" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white">
-                      <option [ngValue]="0">Select settlement</option>
-                      @for (settlement of fin.settlements; track settlement.id) {
-                        @if (settlement.status === 'active' && +settlement.outstanding > 0) { <option [ngValue]="settlement.id">Report #{{ settlement.reportId }} ({{ +settlement.outstanding | currency:fin.currency }})</option> }
-                      }
-                    </select>
-                    <input [(ngModel)]="allocationAmount" placeholder="Amount to allocate" aria-label="Allocation amount" class="bg-zinc-950 border border-zinc-700 rounded-lg p-2 text-white" />
-                  </div>
-                  <button type="button" [disabled]="financialBusy()" (click)="allocatePayment()" class="bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold">Allocate Payment</button>
-                }
-              }
-            </section>
+</div>
+</section></div>
+}
+          }
           </div>
         } @else if (activeTab() === 'details') {
+        <!-- Account locations and contacts -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
+            <h2 class="text-white font-semibold mb-3">Contacts</h2>
+            @for (person of (acct.contacts || []); track $index) {
+              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
+                <div class="text-white font-medium">{{ person.name }} @if (person.isPrimary) { <span class="text-xs text-zinc-400">(Primary)</span> }</div>
+                <div class="text-zinc-400">{{ person.jobTitle || 'No job title' }}</div>
+                @if (person.email) { <a [href]="'mailto:' + person.email" class="block text-zinc-300 hover:underline">{{ person.email }}</a> }
+                @if (person.phone) { <a [href]="'tel:' + person.phone" class="block text-zinc-300 hover:underline">{{ person.phone }}</a> }
+              </div>
+            } @empty { <p class="text-zinc-500 text-sm">{{ acct.primaryContactName }}</p> }
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5">
+            <h2 class="text-white font-semibold mb-3">Locations</h2>
+            @for (location of (acct.addresses || []); track $index) {
+              <div class="py-3 border-b border-zinc-800 last:border-0 text-sm">
+                <div class="text-white font-medium">{{ location.label || (location.type === 'head_office' ? 'Head Office' : location.type === 'shop' ? 'Shop' : location.type === 'warehouse' ? 'Warehouse' : 'Other') }} @if (location.isPrimary) { <span class="text-xs text-zinc-400">(Main)</span> }</div>
+                <div class="text-zinc-400">{{ location.street }}</div><div class="text-zinc-400">{{ location.zip }} {{ location.city }} {{ location.country }}</div>
+              </div>
+            } @empty { <p class="text-zinc-500 text-sm">No locations added.</p> }
+          </section>
+        </div>
+
+
+        <!-- ── Stats Bar ────────────────────────────────────── -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Amount Owed to KORA</p>
+            @if (balanceLoading()) {
+              <p class="text-zinc-400 text-sm" role="status">Loading…</p>
+            } @else if (balanceError()) {
+              <p class="text-red-400 text-sm">Balance unavailable</p>
+              <button type="button" class="text-blue-400 text-xs" (click)="refreshBalance()">Retry</button>
+            } @else if (financialOverview(); as fin) {
+              @if (fin.byCurrency.length) {
+                @for (group of fin.byCurrency; track group.currency) {
+                  <p class="text-xl font-bold font-mono" [class.text-amber-400]="+group.netExposure > 0" [class.text-emerald-400]="+group.netExposure <= 0">
+                    {{ (+group.netExposure > 0 ? +group.netExposure : 0) | currency:group.currency:'code':'1.2-2' }}
+                  </p>
+                  @if (+group.netExposure < 0) {
+                    <p class="text-emerald-400 text-xs">Credit: {{ -group.netExposure | currency:group.currency:'code':'1.2-2' }}</p>
+                  }
+                }
+              } @else {
+                <p class="text-emerald-400 text-xl font-bold font-mono">{{ 0 | currency:acct.defaultCurrency:'code':'1.2-2' }}</p>
+              }
+              <p class="text-zinc-500 text-xs mt-1">After received payments</p>
+            } @else {
+              <p class="text-zinc-400 text-xl">—</p>
+            }
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Currency</p>
+            <p class="text-white text-xl font-bold">{{ acct.defaultCurrency }}</p>
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Payment Arrangement</p>
+            <p class="text-white text-lg font-semibold">{{ acct.paymentModel || 'Not set' }}</p>
+          </div>
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4">
+            <p class="text-zinc-500 text-xs font-medium uppercase tracking-wider mb-1">Member Since</p>
+            <p class="text-white text-lg font-semibold">{{ acct.createdAt | date:'MMM yyyy' }}</p>
+          </div>
+        </div>
+
+        @if (acct.paymentModel === 'Split Payment' || acct.paymentModel === 'Consignment') {
+          <div class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 mb-6 text-sm text-zinc-300">
+            @if (acct.paymentModel === 'Split Payment') {
+              <strong>Split Payment:</strong> {{ acct.upfrontPercent }}% upfront, {{ 100 - (acct.upfrontPercent || 0) }}% {{ acct.balanceDue }}
+            } @else {
+              <strong>Consignment:</strong> {{ acct.consignmentPricingMethod === 'percentage' ? 'Percentage of sales' : 'Fixed wholesale price per product' }}
+              @if (acct.consignmentPricingMethod === 'percentage') { — Kora share: {{ acct.consignmentSharePercent }}% }
+              — settlement due on day {{ acct.settlementDueDay }} of each month
+            }
+          </div>
+        }
+
+
           <!-- ── Detail Sections ──────────────────────────────── -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
 

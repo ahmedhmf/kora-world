@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { DataSource, QueryRunner } from 'typeorm';
-import { CreateCommerceProductGroups1795800000003 } from '../migrations/1795800000003-CreateCommerceProductGroups';
-import { CreateCommerceRetailPricing1795800000001 } from '../migrations/1795800000001-CreateCommerceRetailPricing';
-import { CreateCommerceB2bPricing1795800000002 } from '../migrations/1795800000002-CreateCommerceB2bPricing';
+import { CreateCommerceProductGroups1797552000005 } from '../migrations/1797552000005-CreateCommerceProductGroups';
+import { CreateCommerceRetailPricing1797552000003 } from '../migrations/1797552000003-CreateCommerceRetailPricing';
+import { CreateCommerceB2bPricing1797552000004 } from '../migrations/1797552000004-CreateCommerceB2bPricing';
 import { CommerceGroupsService } from './commerce-groups.service';
 
 const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
@@ -12,7 +12,7 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
   let db: DataSource;
   let runner: QueryRunner;
   let service: CommerceGroupsService;
-  const migration = new CreateCommerceProductGroups1795800000003();
+  const migration = new CreateCommerceProductGroups1797552000005();
 
   beforeAll(async () => {
     const host = process.env.DATABASE_HOST;
@@ -47,8 +47,8 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
       (4,'SAMPLE-INACTIVE','Sample inactive',NULL,'football',FALSE,1,10,'USD')`);
     await runner.query('CREATE TABLE warehouse_stock (product_id INTEGER PRIMARY KEY REFERENCES products(id), quantity INTEGER NOT NULL)');
     await runner.query('INSERT INTO warehouse_stock VALUES (1, 24), (2, 12)');
-    await new CreateCommerceRetailPricing1795800000001().up(runner);
-    await new CreateCommerceB2bPricing1795800000002().up(runner);
+    await new CreateCommerceRetailPricing1797552000003().up(runner);
+    await new CreateCommerceB2bPricing1797552000004().up(runner);
     await runner.query("INSERT INTO product_prices (product_id,price_list_id,amount_minor) SELECT 1,id,319900 FROM price_lists WHERE channel='retail'");
     await runner.query("INSERT INTO product_prices (product_id,price_list_id,amount_minor) SELECT 2,id,299900 FROM price_lists WHERE channel='retail'");
     await runner.query("INSERT INTO product_b2b_prices (product_id,price_list_id,tier,amount_minor) SELECT 1,id,'bulk',210000 FROM price_lists WHERE channel='wholesale'");

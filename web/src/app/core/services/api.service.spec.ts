@@ -336,11 +336,4 @@ describe('ApiService', () => {
     service.deleteB2cRequest(12).subscribe();
     httpTesting.expectOne(`${base}/b2c-requests/12`).flush(null);
   });
-
-  // ─── DHL Tracking ─────────────────────────────────────────────────────────
-
-  it('getDhlTracking(trackingNumber) → GET /dhl-tracking?trackingNumber=…', () => {
-    service.getDhlTracking('TRACK123').subscribe();
-    httpTesting.expectOne(`${base}/dhl-tracking?trackingNumber=TRACK123`).flush({});
-  });
 });

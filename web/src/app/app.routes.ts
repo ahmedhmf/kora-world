@@ -76,19 +76,13 @@ export const routes: Routes = [
           import('./features/suppliers/suppliers-list.component').then((m) => m.SuppliersListComponent),
       },
       {
-        path: 'sourcing',
-        loadChildren: () =>
-          import('./features/sourcing/sourcing.routes').then((m) => m.routes),
-      },
-      {
-        path: 'tech-pack-creator',
-        loadComponent: () =>
-          import('./features/tech-pack/tech-pack-creator.component').then((m) => m.TechPackCreatorComponent),
-      },
-      {
         path: 'suppliers/new',
         loadComponent: () =>
           import('./features/suppliers/supplier-form.component').then((m) => m.SupplierFormComponent),
+      },
+      {
+        path: 'suppliers/:id',
+        loadComponent: () => import('./features/suppliers/supplier-detail.component').then(m => m.SupplierDetailComponent),
       },
       {
         path: 'suppliers/:id/edit',
@@ -313,3 +307,4 @@ export const routes: Routes = [
     ],
   },
 ];
+

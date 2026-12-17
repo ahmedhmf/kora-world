@@ -34,7 +34,7 @@ export class PurchaseOrderFormComponent implements OnInit {
   lineItems: { productId: number; quantity: number }[] = [];
   readOnlyLineItems: any[] = [];
   poTotalValue = 0;
-  poShippingCost = 0;
+  productionLeadTimeDays: number | null = null;
 
   form: any = {
     supplierId: 0,
@@ -45,6 +45,7 @@ export class PurchaseOrderFormComponent implements OnInit {
     currency: 'USD',
     carrier: '',
     trackingNumber: '',
+    shippingCost: 0,
   };
 
   ngOnInit(): void {
@@ -68,11 +69,12 @@ export class PurchaseOrderFormComponent implements OnInit {
               currency: po.currency || 'USD',
               carrier: po.carrier || '',
               trackingNumber: po.trackingNumber || '',
+              shippingCost: Number(po.shippingCost || 0),
             };
             this.supplierName = po.supplier?.name || '';
             this.readOnlyLineItems = po.lineItems || [];
             this.poTotalValue = po.totalValue || 0;
-            this.poShippingCost = po.shippingCost || 0;
+            this.productionLeadTimeDays = po.productionLeadTimeDays ?? null;
             this.cdr.detectChanges();
           },
           error: (err) => console.error('PurchaseOrderForm: error loading data:', err)
@@ -89,12 +91,13 @@ export class PurchaseOrderFormComponent implements OnInit {
           currency: 'USD',
           carrier: '',
           trackingNumber: '',
+          shippingCost: 0,
         };
         this.supplierName = '';
         this.readOnlyLineItems = [];
         this.lineItems = [];
         this.poTotalValue = 0;
-        this.poShippingCost = 0;
+        this.productionLeadTimeDays = null;
 
         this.api.getSuppliers().subscribe({
           next: (suppliers) => {
@@ -122,9 +125,9 @@ export class PurchaseOrderFormComponent implements OnInit {
 
     // Pre-fill expectedDelivery date based on supplier leadTimeDays
     const supplier = this.suppliersStore.suppliers().find((s) => s.id === this.form.supplierId);
-    if (supplier && supplier.leadTimeDays && this.form.orderDate) {
+    if (supplier && this.estimatedProductionDays && this.form.orderDate) {
       const orderDate = new Date(this.form.orderDate);
-      const deliveryDate = new Date(orderDate.getTime() + supplier.leadTimeDays * 24 * 60 * 60 * 1000);
+      const deliveryDate = new Date(orderDate.getTime() + this.estimatedProductionDays! * 24 * 60 * 60 * 1000);
       this.form.expectedDelivery = deliveryDate.toISOString().slice(0, 10);
     } else {
       this.form.expectedDelivery = '';
@@ -135,17 +138,27 @@ export class PurchaseOrderFormComponent implements OnInit {
     const supplier = this.suppliersStore.suppliers().find((s) => s.id === this.form.supplierId);
     if (supplier && supplier.leadTimeDays && this.form.orderDate) {
       const orderDate = new Date(this.form.orderDate);
-      const deliveryDate = new Date(orderDate.getTime() + supplier.leadTimeDays * 24 * 60 * 60 * 1000);
+      const deliveryDate = new Date(orderDate.getTime() + this.estimatedProductionDays! * 24 * 60 * 60 * 1000);
       this.form.expectedDelivery = deliveryDate.toISOString().slice(0, 10);
+    }
+  }
+
+  onLineItemsChange(): void {
+    if (this.estimatedProductionDays && this.form.orderDate) {
+      const d = new Date(this.form.orderDate);
+      d.setUTCDate(d.getUTCDate() + this.estimatedProductionDays);
+      this.form.expectedDelivery = d.toISOString().slice(0, 10);
     }
   }
 
   addLineItem(): void {
     this.lineItems.push({ productId: 0, quantity: 1 });
+    this.onLineItemsChange();
   }
 
   removeLineItem(index: number): void {
     this.lineItems.splice(index, 1);
+    this.onLineItemsChange();
   }
 
   getProductPrice(productId: number): number {
@@ -173,19 +186,22 @@ export class PurchaseOrderFormComponent implements OnInit {
     return product ? Number(product.weightKg || 0) : 0;
   }
 
+  get estimatedProductionDays(): number | null {
+    const supplier = this.suppliersStore.suppliers().find(s => s.id === this.form.supplierId);
+    const quantity = this.lineItems.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+    if (!supplier || quantity < 1) return null;
+    const tier = (supplier.leadTimeTiers || []).find(t => quantity >= t.minQuantity && (t.maxQuantity == null || quantity <= t.maxQuantity));
+    return tier?.leadTimeDays ?? supplier.leadTimeDays ?? null;
+  }
+
   get totalOrderWeight(): number {
     return this.lineItems.reduce((sum, item) => {
       return sum + (this.getProductWeight(item.productId) * item.quantity);
     }, 0);
   }
 
-  get supplierShippingRate(): number {
-    const supplier = this.suppliersStore.suppliers().find((s) => s.id === this.form.supplierId);
-    return supplier ? Number(supplier.shippingRatePerKg || 0) : 0;
-  }
-
-  get estimatedShippingCost(): number {
-    return this.totalOrderWeight * this.supplierShippingRate;
+  get manualShippingCost(): number {
+    return Number(this.form.shippingCost || 0);
   }
 
   submit(): void {
@@ -198,6 +214,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         expectedDelivery: this.form.expectedDelivery || undefined,
         notes: this.form.notes || undefined,
         lineItems: this.lineItems.filter((i) => i.productId > 0),
+        shippingCost: this.manualShippingCost,
       };
 
       this.store.createPurchaseOrder(payload);
@@ -208,6 +225,7 @@ export class PurchaseOrderFormComponent implements OnInit {
         expectedDelivery: this.form.expectedDelivery || undefined,
         carrier: this.form.carrier || undefined,
         trackingNumber: this.form.trackingNumber || undefined,
+        ...(this.form.status === 'draft' ? { shippingCost: this.manualShippingCost } : {}),
       };
 
       this.store.updatePurchaseOrder({ id: this.editId()!, dto: payload });

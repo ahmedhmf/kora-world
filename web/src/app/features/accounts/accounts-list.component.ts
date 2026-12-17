@@ -41,7 +41,7 @@ export class AccountsListComponent implements OnInit {
     if (query) {
       list = list.filter(a => 
         a.companyName.toLowerCase().includes(query) || 
-        a.primaryContactEmail.toLowerCase().includes(query) || 
+        (a.primaryContactEmail ?? '').toLowerCase().includes(query) || 
         a.primaryContactName.toLowerCase().includes(query) ||
         a.accountNumber.toLowerCase().includes(query)
       );

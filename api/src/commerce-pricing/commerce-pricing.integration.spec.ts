@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { randomUUID } from 'node:crypto';
 import { DataSource, QueryRunner } from 'typeorm';
-import { CreateCommerceRetailPricing1795800000001 } from '../migrations/1795800000001-CreateCommerceRetailPricing';
+import { CreateCommerceRetailPricing1797552000003 } from '../migrations/1797552000003-CreateCommerceRetailPricing';
 import { CommercePricingService } from './commerce-pricing.service';
 import { B2bPricingService } from './b2b-pricing.service';
-import { CreateCommerceB2bPricing1795800000002 } from '../migrations/1795800000002-CreateCommerceB2bPricing';
+import { CreateCommerceB2bPricing1797552000004 } from '../migrations/1797552000004-CreateCommerceB2bPricing';
 
 const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
 
@@ -17,8 +17,8 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
   let listId: number;
   let b2bListId: number;
   let b2b: B2bPricingService;
-  const b2bMigration = new CreateCommerceB2bPricing1795800000002();
-  const migration = new CreateCommerceRetailPricing1795800000001();
+  const b2bMigration = new CreateCommerceB2bPricing1797552000004();
+  const migration = new CreateCommerceRetailPricing1797552000003();
 
   beforeAll(async () => {
     const host = process.env.DATABASE_HOST;

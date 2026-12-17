@@ -135,13 +135,13 @@ describe('PurchaseOrdersService', () => {
         supplierId: 1,
         orderDate: '2026-06-23',
         status: POStatus.DRAFT,
+        shippingCost: 12.50,
         lineItems: [{ productId: 10, quantity: 5 }],
       };
 
       const mockSupplier = {
         id: 1,
         name: 'Test Supplier',
-        shippingRatePerKg: '2.5',
         leadTimeDays: 5,
         currency: 'USD',
       };
@@ -189,6 +189,7 @@ describe('PurchaseOrdersService', () => {
         unitPrice: '10.00',
         lineTotal: 50,
       });
+      expect(mockPoRepo.create).toHaveBeenCalledWith(expect.objectContaining({ shippingCost: 12.50, totalValue: 62.50 }));
       expect(mockPoRepo.save).toHaveBeenCalledWith(mockCreatedPo);
       expect(result).toEqual(mockCreatedPo);
     });

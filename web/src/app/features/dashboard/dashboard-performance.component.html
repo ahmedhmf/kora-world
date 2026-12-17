@@ -1,0 +1,118 @@
+<section class="performance">
+  <header class="performance-header">
+    <div><h2>Sales &amp; targets</h2><p>Approved B2B sales, product performance and customer rankings.</p></div>
+    <div class="period-control" role="group" aria-label="Reporting period">
+      <button type="button" [class.selected]="period()==='month'" [attr.aria-pressed]="period()==='month'" [disabled]="saving()" (click)="selectPeriod('month')">Month</button>
+      <button type="button" [class.selected]="period()==='quarter'" [attr.aria-pressed]="period()==='quarter'" [disabled]="saving()" (click)="selectPeriod('quarter')">Quarter</button>
+      <button type="button" [class.selected]="period()==='year'" [attr.aria-pressed]="period()==='year'" [disabled]="saving()" (click)="selectPeriod('year')">Year</button>
+    </div>
+  </header>
+  @if (loading()) {
+    <div class="loading-grid" role="status"><div></div><div></div><div></div><span>Loading sales performance…</span></div>
+  } @else if (error()) {
+    <div class="panel empty" role="alert"><h3>Unable to load sales performance</h3><p>{{error()}}</p><button class="button" type="button" (click)="load()">Try again</button></div>
+  } @else if (data(); as d) {
+    <div class="toolbar"><span class="period-label">{{periodLabel(d)}}</span><label>Display currency <select [ngModel]="currency()" (ngModelChange)="currency.set($event)">@for (c of d.currencies; track c){<option [ngValue]="c">{{c}}</option>}</select></label></div>
+    <div class="stats">
+      <article class="stat accent"><span>B2B settled sales</span><strong>{{monetaryValue(selectedRevenue()) | currency:currency():'code':'1.0-2'}}</strong><small>Active settlements only</small></article>
+      <article class="stat"><span>Balls sold</span><strong>{{d.balls | number}}</strong><small>{{d.units | number}} approved product units</small></article>
+      <article class="stat"><span>New customer accounts</span><strong>{{d.newCustomers | number}}</strong><small>Accounts created during this period</small></article>
+    </div>
+    <section class="panel targets">
+      <div class="section-title"><div><h3>Company targets</h3><p>Shared goals · {{periodLabel(d)}}</p></div>
+        @if (d.canManageTargets){<button class="button primary" type="button" (click)="startTarget()" [disabled]="saving()">+ Add target</button>}
+        @else{<span class="chip">View only</span>}
+      </div>
+      @if (notice()){<p role="status" class="success">{{notice()}}</p>}
+      @if (editing()){
+        <div class="target-form">
+          <h4>{{editId()?'Edit target':'New target'}}</h4>
+          <div class="form-grid">
+            <label>Metric<select [ngModel]="metric()" (ngModelChange)="changeMetric($event)" [disabled]="editId()!==null || saving()">
+              <option value="balls">Balls sold</option><option value="revenue">B2B settlement sales</option><option value="product_units">Product units</option><option value="new_customers">New customer accounts</option>
+            </select></label>
+            @if (metric()==='revenue'){
+              <label>Currency<select [ngModel]="scope()" (ngModelChange)="scope.set($event)" [disabled]="editId()!==null || saving()">@for (c of d.currencies; track c){<option [ngValue]="c">{{c}}</option>}</select></label>
+            }
+            @if (metric()==='product_units'){
+              @if (editingTarget(); as existing){<label>Product<input type="text" [value]="existing.label || targetName(existing)" disabled></label>}
+              @else{<label>Product<select [ngModel]="scope()" (ngModelChange)="scope.set($event)" [disabled]="saving()">
+                <option value="">Select product</option>
+                @for (p of d.products; track p.id){@if (p.exists && p.active){<option [ngValue]="p.id.toString()">{{p.name}} · {{p.articleNumber}}</option>}}
+              </select></label>}
+            }
+            <label>{{metric()==='revenue'?'Target amount':'Target quantity'}}<input type="text" [attr.inputmode]="metric()==='revenue'?'decimal':'numeric'" [ngModel]="value()" (ngModelChange)="value.set($event)" [disabled]="saving()" placeholder="Enter target"></label>
+          </div>
+          <div class="actions"><button type="button" class="button primary" [disabled]="saving()" (click)="save()">{{saving()?'Saving…':'Save target'}}</button><button type="button" class="button" [disabled]="saving()" (click)="editing.set(false)">Cancel</button></div>
+        </div>
+      }
+      @if (savingError()){<p class="error" role="alert">{{savingError()}}</p>}
+      <div class="target-grid">
+        @for (t of d.targets; track t.id){
+          <article class="target-card">
+            <div class="target-title"><strong>{{targetName(t)}}</strong><span class="percent" [class.achieved]="progress(t.actual,t.value)>=100">{{progress(t.actual,t.value)}}%</span></div>
+            <div class="target-values">
+              @if (t.metric==='revenue'){<strong>{{monetaryValue(t.actual) | currency:t.scope:'code':'1.0-2'}}</strong><span>of {{monetaryValue(t.value) | currency:t.scope:'code':'1.0-2'}}</span>}
+              @else{<strong>{{t.actual | number}}</strong><span>of {{t.value | number}}</span>}
+            </div>
+            <div class="progress" role="progressbar" [attr.aria-label]="targetName(t)" [attr.aria-valuenow]="progress(t.actual,t.value)>100?100:progress(t.actual,t.value)" aria-valuemin="0" aria-valuemax="100">
+              <div [style.width.%]="progress(t.actual,t.value)>100?100:progress(t.actual,t.value)" [class.achieved]="progress(t.actual,t.value)>=100"></div>
+            </div>
+            @if (d.canManageTargets){
+              @if (pendingDelete()===t.id){
+                <div class="actions confirmation"><span>Remove this company target?</span><button type="button" class="button danger" (click)="remove(t.id)" [disabled]="saving()">Remove</button><button type="button" class="button" (click)="pendingDelete.set(null)" [disabled]="saving()">Keep</button></div>
+              } @else {<div class="actions"><button type="button" class="link" [disabled]="saving()" (click)="startTarget(t)">Edit</button><button type="button" class="link danger-link" [disabled]="saving()" (click)="pendingDelete.set(t.id);editing.set(false);savingError.set('')">Remove</button></div>}
+            }
+          </article>
+        } @empty {<div class="empty-inline">{{d.canManageTargets?'No company targets yet. Add a goal for this reporting period.':'No company targets have been set for this period.'}}</div>}
+      </div>
+    </section>
+    <div class="ranking-grid">
+      <section class="panel ranking">
+        <div class="section-title"><div><h3>Product performance</h3><p>Ranked by approved report quantities or settled sales.</p></div></div>
+        <div class="filter-row">
+          <div class="period-control" role="group" aria-label="Product ranking mode">
+            <button type="button" [class.selected]="productMode()==='top'" [attr.aria-pressed]="productMode()==='top'" (click)="productMode.set('top');showAllProducts.set(false)">Best sellers</button>
+            <button type="button" [class.selected]="productMode()==='low'" [attr.aria-pressed]="productMode()==='low'" (click)="productMode.set('low');showAllProducts.set(false)">Low sales</button>
+          </div>
+          <label>Sort by<select [ngModel]="productSort()" (ngModelChange)="productSort.set($event);showAllProducts.set(false)"><option value="units">Units</option><option value="revenue">Sales · {{currency()}}</option></select></label>
+        </div>
+        <input [ngModel]="productSearch()" (ngModelChange)="productSearch.set($event);showAllProducts.set(false)" placeholder="Find product or article number" aria-label="Find product or article number">
+        <div class="ranking-heading"><span>Product</span><span>Units</span><span>Sales · {{currency()}}</span></div>
+        @for (p of (showAllProducts()?products():products().slice(0,8)); track p.id; let i = $index){
+          <div class="rank-row">
+            <div class="entity"><span class="rank-number">{{i+1}}</span><div>
+              @if (p.exists){<a [routerLink]="['/products',p.id]">{{p.name}}</a>} @else {<strong>{{p.name}}</strong>}
+              <small>{{p.articleNumber}}{{!p.active?' · Inactive / historical':''}}</small>
+              <div class="mini-track"><i [style.width.%]="p.units/barMax()*100"></i></div>
+            </div></div>
+            <strong class="qty">{{p.units | number}}</strong>
+            <span class="money">{{monetaryValue(cents(p.revenue,currency())) | currency:currency():'code':'1.0-2'}}</span>
+          </div>
+        } @empty {<div class="empty-inline">No matching products for this period.</div>}
+        @if (products().length>8){<button class="link more" type="button" (click)="showAllProducts.set(!showAllProducts())">{{showAllProducts()?'Show fewer':'Show all '+products().length+' products'}}</button>}
+        <p class="footnote">Low sales includes active products with no approved sales. Historical sales use the report's saved product identity.</p>
+      </section>
+      <section class="panel ranking">
+        <div class="section-title"><div><h3>Customer rankings</h3><p>Customers with approved sales during the period.</p></div></div>
+        <div class="filter-row">
+          <label>Rank by<select [ngModel]="customerSort()" (ngModelChange)="customerSort.set($event);showAllCustomers.set(false)"><option value="units">Units</option><option value="revenue">Sales · {{currency()}}</option></select></label>
+        </div>
+        <input [ngModel]="customerSearch()" (ngModelChange)="customerSearch.set($event);showAllCustomers.set(false)" placeholder="Find customer" aria-label="Find customer">
+        <div class="ranking-heading"><span>Customer</span><span>Units</span><span>Sales · {{currency()}}</span></div>
+        @for (c of (showAllCustomers()?customers():customers().slice(0,8)); track c.id; let i = $index){
+          <div class="rank-row customer-row">
+            <div class="entity"><span class="rank-number">{{i+1}}</span><div>
+              @if (c.exists){<a [routerLink]="['/accounts',c.id]" [queryParams]="{tab:'financials'}">{{c.name}}</a>} @else {<strong>{{c.name}}</strong>}
+              <small>Open balance: {{monetaryValue(cents(c.outstanding,currency())) | currency:currency():'code':'1.0-2'}}</small>
+            </div></div>
+            <strong class="qty">{{c.units | number}}</strong><span class="money">{{monetaryValue(cents(c.revenue,currency())) | currency:currency():'code':'1.0-2'}}</span>
+          </div>
+        } @empty {<div class="empty-inline">No matching customers for this reporting period.</div>}
+        @if (customers().length>8){<button class="link more" type="button" (click)="showAllCustomers.set(!showAllCustomers())">{{showAllCustomers()?'Show fewer':'Show all '+customers().length+' customers'}}</button>}
+        <p class="footnote">Open balance is current outstanding settlements, not necessarily overdue. It is not limited to this reporting period.</p>
+      </section>
+    </div>
+    <p class="footnote">Sales amounts are active B2B settlements, not P&amp;L revenue. Approved weekly reports are assigned by week-end date. Currencies remain separate; no FX conversion is applied.</p>
+  }
+</section>

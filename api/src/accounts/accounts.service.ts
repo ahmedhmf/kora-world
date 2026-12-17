@@ -65,6 +65,9 @@ export class AccountsService {
         throw new BadRequestException('Split payment requires an upfront percentage (0–100) and balance due milestone');
       }
     }
+    if (model === 'Consignment' && account.customerType !== 'Distributor') {
+      throw new BadRequestException('Consignment is only available for distributor accounts');
+    }
     if (model === 'Consignment') {
       if (!['fixed', 'percentage'].includes(account.consignmentPricingMethod || '') || !Number.isInteger(account.settlementDueDay) || account.settlementDueDay! < 1 || account.settlementDueDay! > 28) {
         throw new BadRequestException('Consignment requires a pricing method and settlement due day (1–28)');
@@ -89,12 +92,46 @@ export class AccountsService {
     }
   }
 
+  private applyContacts(account: Account): void {
+    if (!account.contacts?.length) {
+      account.contacts = [{
+        name: account.primaryContactName,
+        email: account.primaryContactEmail ?? undefined,
+        phone: account.primaryContactPhone,
+        jobTitle: '',
+        isPrimary: true,
+      }];
+    }
+    if (account.contacts.some(c => !c.name?.trim() || (!!c.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim())))) {
+      throw new BadRequestException('Every account contact requires a name; supplied emails must be valid');
+    }
+    if (account.contacts.filter(c => c.isPrimary).length !== 1) {
+      throw new BadRequestException('Exactly one account contact must be primary');
+    }
+    const primary = account.contacts.find(c => c.isPrimary)!;
+    account.primaryContactName = primary.name;
+    account.primaryContactEmail = primary.email?.trim() || null;
+    account.primaryContactPhone = primary.phone || undefined;
+  }
+
+  private applyAddresses(account: Account): void {
+    account.addresses ??= [];
+    if (account.addresses.filter(a => a.isPrimary).length > 1) {
+      throw new BadRequestException('Only one account address can be primary');
+    }
+    if (account.addresses.some(a => !['head_office', 'shop', 'warehouse', 'other'].includes(a.type))) {
+      throw new BadRequestException('Invalid account address type');
+    }
+  }
+
   async create(dto: CreateAccountDto): Promise<Account> {
     const accountNumber = await this.generateNextAccountNumber();
     const account = this.accountRepo.create({
       ...dto,
       accountNumber,
     });
+    this.applyContacts(account);
+    this.applyAddresses(account);
     this.validateFinancialTerms(account);
     this.clearIrrelevantTerms(account);
     return this.accountRepo.save(account);
@@ -103,6 +140,8 @@ export class AccountsService {
   async update(id: number, dto: UpdateAccountDto): Promise<Account> {
     const account = await this.findOne(id);
     Object.assign(account, dto);
+    if (dto.contacts || !account.contacts?.length) this.applyContacts(account);
+    this.applyAddresses(account);
     this.validateFinancialTerms(account);
     this.clearIrrelevantTerms(account);
     return this.accountRepo.save(account);

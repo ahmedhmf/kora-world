@@ -10,6 +10,7 @@ import {
   ValidateNested,
   IsDateString,
   Min,
+  IsNumber,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { POStatus } from '../entities/purchase-order.entity';
@@ -53,6 +54,11 @@ export class CreatePurchaseOrderDto {
   @Type(() => CreatePurchaseOrderLineItemDto)
   @ArrayNotEmpty()
   lineItems: CreatePurchaseOrderLineItemDto[];
+
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @IsOptional()
+  shippingCost?: number;
 
   @IsString()
   @IsOptional()

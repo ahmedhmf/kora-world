@@ -45,4 +45,10 @@ const { Client } = require('pg');
   } finally { await client.end(); }
 })().catch(err => { console.error(err); process.exitCode = 1; });
 JS
+# Execute complete ERP migration history in the new database, then check replay.
+npm run migration:run
+npm run migration:run
 npm test -- --runInBand commerce-pricing.integration.spec.ts commerce-groups.integration.spec.ts commerce-listings.integration.spec.ts
+# Exercise the real application startup and HTTP contract tests against the local fixture DB.
+export JWT_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+npm run test:e2e -- --runInBand

@@ -30,6 +30,7 @@ export interface PurchaseOrder {
   supplier?: Supplier;
   lineItems?: PurchaseOrderLineItem[];
   shippingCost?: number;
+  productionLeadTimeDays?: number | null;
   carrier?: string;
   trackingNumber?: string;
 }

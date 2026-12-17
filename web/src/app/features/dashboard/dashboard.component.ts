@@ -1,187 +1,97 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { SuppliersStore } from '../../store/suppliers.store';
-import { ProductsStore } from '../../store/products.store';
-import { PurchaseOrdersStore } from '../../store/purchase-orders.store';
-import { SamplesStore } from '../../store/samples.store';
-import { ApiService } from '../../core/services/api.service';
-import { AuthService } from '../../core/services/auth.service';
-import { forkJoin, of } from 'rxjs';
-import { catchError } from 'rxjs/operators';
+import { RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { LucideAngularModule } from 'lucide-angular';
-
-interface TrackingTimeline {
-  id: number;
-  trackingNumber: string;
-  referenceName: string;
-  type: string;
-  status: string;
-  estimatedDelivery?: string;
-  checkpoints: {
-    timestamp: string;
-    location: string;
-    description: string;
-    code: string;
-  }[];
-}
+import { AuthService } from '../../core/services/auth.service';
+import { DashboardPerformanceComponent } from './dashboard-performance.component';
+import { DashboardOverview, monthSeries } from './dashboard.model';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, LucideAngularModule],
+  imports: [CommonModule, FormsModule, RouterLink, LucideAngularModule, DashboardPerformanceComponent],
   templateUrl: './dashboard.component.html',
+  styleUrls: ['./dashboard.component.css', './dashboard-panels.css'],
 })
 export class DashboardComponent implements OnInit {
-  readonly suppliersStore = inject(SuppliersStore);
-  readonly productsStore = inject(ProductsStore);
-  readonly samplesStore = inject(SamplesStore);
-  readonly purchaseOrdersStore = inject(PurchaseOrdersStore);
-  readonly authService = inject(AuthService);
-  private readonly api = inject(ApiService);
+  readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private request?: Subscription;
+  private readonly base = ['localhost', '127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:3000' : '/api';
 
-  timelines = signal<TrackingTimeline[]>([]);
-  loadingTimelines = signal(false);
+  readonly month = signal(this.currentMonth());
+  readonly data = signal<DashboardOverview | null>(null);
+  readonly loading = signal(true);
+  readonly error = signal(false);
+  readonly view = signal<'overview' | 'performance'>('overview');
+  readonly performanceRefresh = signal(0);
+  readonly canPerformance = computed(() => ['admin','employee'].includes(this.auth.currentUser()?.role) || this.auth.hasPermission('financialReports'));
+  readonly target = computed(() => this.data()?.monthlyTarget ?? null);
+  readonly customerId = signal<number | null>(null);
+  readonly financeCurrency = signal('');
+  readonly trend = computed(() => monthSeries(this.month(), this.data()?.sales?.trend ?? []));
+  readonly currentSales = computed(() => this.trend().at(-1)!);
+  readonly maxBalls = computed(() => Math.max(1, ...this.trend().map(row => row.balls)));
+  readonly targetPercent = computed(() => this.target() ? Math.round(this.currentSales().balls / this.target()! * 100) : 0);
+  readonly selectedReceivables = computed(() => {
+    const finance = this.data()?.finance;
+    return (finance?.customers ?? []).filter(c => c.currency === this.financeCurrency()).slice(0, 5);
+  });
+  readonly firstName = computed(() => (this.auth.currentUser()?.name ?? '').trim().split(/\s+/)[0]);
+  readonly attentionCount = computed(() => {
+    const d = this.data();
+    return (d?.production?.overdueOrders ?? 0) + (d?.production?.reviewSamples ?? 0)
+      + (d?.inventory?.lowCount ?? 0) + (d?.approvals?.total ?? 0) + (d?.deliveries?.total ?? 0);
+  });
 
-  ngOnInit(): void {
-    this.suppliersStore.loadSuppliers();
-    this.productsStore.loadProducts({});
-    
-    // Load samples and POs, then fetch live tracking details for DHL items
-    this.samplesStore.loadSamples();
-    this.purchaseOrdersStore.loadPurchaseOrders();
+  ngOnInit(): void { this.refresh(); }
 
-    // Trigger load of live tracking details
-    this.loadDhlTrackingTimelines();
+  changeMonth(month: string): void {
+    if (!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || month === this.month()) return;
+    this.month.set(month);
+    if (this.view() === 'overview') this.refresh();
   }
 
-  loadDhlTrackingTimelines(): void {
-    this.loadingTimelines.set(true);
-    setTimeout(() => {
-      const items = this.getDhlActiveShipments();
-      if (items.length === 0) {
-        this.loadingTimelines.set(false);
-        return;
-      }
-
-      const requests = items.map(item => 
-        this.api.getDhlTracking(item.trackingNumber).pipe(
-          catchError(() => of(null))
-        )
-      );
-
-      forkJoin(requests).subscribe({
-        next: (results) => {
-          const validTimelines: TrackingTimeline[] = [];
-          results.forEach((res, index) => {
-            if (res) {
-              if (res.status === 'DELIVERED') {
-                // Find delivered checkpoint timestamp to check if it's within 24 hours
-                const deliveredCp = res.checkpoints.find((c: any) => c.code === 'DELIVERED');
-                const deliveryTime = deliveredCp ? new Date(deliveredCp.timestamp).getTime() : new Date(res.lastUpdate).getTime();
-                const hoursSinceDelivery = (Date.now() - deliveryTime) / (1000 * 60 * 60);
-                
-                if (hoursSinceDelivery <= 24) {
-                  validTimelines.push({
-                    id: items[index].id,
-                    trackingNumber: res.trackingNumber,
-                    referenceName: items[index].name,
-                    type: items[index].type,
-                    status: res.status,
-                    estimatedDelivery: res.estimatedDelivery,
-                    checkpoints: res.checkpoints,
-                  });
-                }
-              } else {
-                validTimelines.push({
-                  id: items[index].id,
-                  trackingNumber: res.trackingNumber,
-                  referenceName: items[index].name,
-                  type: items[index].type,
-                  status: res.status,
-                  estimatedDelivery: res.estimatedDelivery,
-                  checkpoints: res.checkpoints,
-                });
-              }
-            }
-          });
-          this.timelines.set(validTimelines);
-          this.loadingTimelines.set(false);
+  setView(view: 'overview' | 'performance'): void {
+    if (view === 'performance' && !this.canPerformance()) return;
+    if (view === this.view()) return;
+    this.view.set(view);
+    if (view === 'overview') this.refresh();
+  }
+  refresh(): void {
+    if (this.view() === 'performance') { this.performanceRefresh.update(n => n + 1); return; }
+    this.request?.unsubscribe();
+    this.loading.set(true);
+    this.error.set(false);
+    this.data.set(null);
+    this.request = this.http.get<DashboardOverview>(this.base + '/dashboard', { params: { month: this.month() } })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: result => {
+          this.data.set(result);
+          const currencies = result.finance?.currencies ?? [];
+          if (!currencies.some(c => c.currency === this.financeCurrency())) {
+            this.financeCurrency.set(currencies.find(c => c.currency === 'EGP')?.currency ?? currencies[0]?.currency ?? '');
+          }
+          if (!result.customers?.some(c => c.id === this.customerId())) this.customerId.set(null);
+          this.loading.set(false);
         },
-        error: (err) => {
-          this.loadingTimelines.set(false);
-          console.error('Failed to load tracking timelines:', err);
-        }
+        error: () => { this.error.set(true); this.loading.set(false); },
       });
-    }, 800);
   }
-
-  getDhlActiveShipments(): any[] {
-    const orders = this.purchaseOrdersStore.purchaseOrders()
-      .filter((o: any) => o.carrier?.toLowerCase() === 'dhl' && o.trackingNumber && o.trackingNumber.trim().length > 0)
-      .map((o: any) => ({
-        id: o.id,
-        type: 'Purchase Order',
-        name: o.poNumber,
-        trackingNumber: o.trackingNumber,
-      }));
-
-    const samples = this.samplesStore.samples()
-      .filter((p: any) => p.carrier?.toLowerCase() === 'dhl' && p.trackingNumber && p.trackingNumber.trim().length > 0)
-      .map((p: any) => ({
-        id: p.id,
-        type: 'Sample',
-        name: p.name,
-        trackingNumber: p.trackingNumber,
-      }));
-
-    return [...orders, ...samples];
+  monthLabel(month: string, short = false): string {
+    return new Intl.DateTimeFormat('en-GB', { month: short ? 'short' : 'long', year: short ? undefined : 'numeric', timeZone: 'UTC' })
+      .format(new Date(month + '-01T00:00:00Z'));
   }
-
-  getTimelineSteps(t: TrackingTimeline): any[] {
-    const findCp = (code: string) => t.checkpoints.find(c => c.code === code);
-    
-    const pickedUp = findCp('PICKED_UP');
-    const inTransit = findCp('IN_TRANSIT');
-    const outForDelivery = findCp('OUT_FOR_DELIVERY');
-    const delivered = findCp('DELIVERED');
-
-    const steps = [
-      {
-        code: 'PICKED_UP',
-        title: 'Picked Up',
-        icon: 'upload',
-        active: !!pickedUp,
-        timestamp: pickedUp?.timestamp || '',
-        desc: pickedUp?.description || 'Package picked up by DHL',
-      },
-      {
-        code: 'IN_TRANSIT',
-        title: 'In Transit',
-        icon: 'plane',
-        active: !!inTransit,
-        timestamp: inTransit?.timestamp || '',
-        desc: inTransit?.description || 'In transit to destination',
-      },
-      {
-        code: 'OUT_FOR_DELIVERY',
-        title: 'Out for Delivery',
-        icon: 'truck',
-        active: !!outForDelivery,
-        timestamp: outForDelivery?.timestamp || '',
-        desc: outForDelivery?.description || 'Out for final delivery',
-      },
-      {
-        code: 'DELIVERED',
-        title: 'Delivered',
-        icon: 'check-circle',
-        active: !!delivered,
-        timestamp: delivered?.timestamp || '',
-        desc: delivered?.description || 'Delivered & signed',
-      }
-    ];
-
-    return steps;
+  trendDescription(): string { return this.trend().map(row => this.monthLabel(row.month) + ': ' + row.balls).join(', '); }
+  statusLabel(status: string): string { return status.replace(/_/g, ' '); }
+  openTarget(): void { this.setView('performance'); }
+  private currentMonth(): string {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+    return parts.find(p => p.type === 'year')!.value + '-' + parts.find(p => p.type === 'month')!.value;
   }
 }
