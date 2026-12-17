@@ -1,4 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { WorkspaceHeaderComponent } from '../../shared/ui/workspace-header.component';
+import { WorkspaceStatusComponent } from '../../shared/ui/workspace-status.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Observable, firstValueFrom, forkJoin } from 'rxjs';
@@ -9,7 +12,7 @@ import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, Wa
 @Component({
   selector: 'app-warehouse',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink, WorkspaceHeaderComponent, WorkspaceStatusComponent],
   templateUrl: './warehouse.component.html',
 })
 export class WarehouseComponent implements OnInit {
@@ -25,7 +28,7 @@ export class WarehouseComponent implements OnInit {
   readonly success = signal('');
   readonly search = signal('');
   readonly locationFilter = signal(0);
-  readonly tab = signal<'stock' | 'movements' | 'locations' | 'report'>('stock');
+  readonly tab = signal<'stock' | 'record' | 'movements' | 'locations' | 'report'>('stock');
   readonly report = signal<{stock:{kind:string;itemId:number;code:string;name:string;locationCode:string;physical:number;reservedPeak:number;dispatched:number}[];events:{eventId:number;title:string;status:string;name:string;quantity:number;startsAt:string;endsAt:string;returned:number|null;damaged:number|null;missing:number|null;consumed:number|null;notes:string|null}[]} | null>(null);
   async loadReport(){this.tab.set('report');this.report.set(null);try{this.report.set(await firstValueFrom(this.api.getWarehouseReport(this.selectedId())));}catch(e){this.error.set(this.message(e));}}
   exportReport(){const data=this.report();if(!data)return;const quote=(value:unknown)=>{let s=String(value??'');if(/^[=+@\-\t\r]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};const rows=[['Type','Code','Item','Location','Physical','Peak reserved','Dispatched','Uncommitted'],...data.stock.map(r=>[r.kind,r.code,r.name,r.locationCode,r.physical,r.reservedPeak,r.dispatched,Math.max(0,r.physical-r.reservedPeak)]),[],['Event','Title','Status','Item','Quantity','Starts','Ends','Returned','Damaged','Missing','Consumed','Notes'],...data.events.map(r=>[r.eventId,r.title,r.status,r.name,r.quantity,r.startsAt,r.endsAt,r.returned,r.damaged,r.missing,r.consumed,r.notes])];const url=URL.createObjectURL(new Blob([rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='warehouse-'+this.selectedId()+'-report.csv';a.click();URL.revokeObjectURL(url);}
@@ -38,6 +41,14 @@ export class WarehouseComponent implements OnInit {
     return this.stock().filter(r => (!this.locationFilter() || r.locationId === this.locationFilter()) &&
       (!q || [r.articleNumber, r.productName, r.locationCode].some(v => v.toLowerCase().includes(q))));
   });
+  readonly movementSearch = signal('');
+  readonly visibleMovements = computed(() => {
+    const query = this.movementSearch().trim().toLowerCase();
+    return this.movements().filter(m => !query || [m.type, this.productLabel(m.productId), this.locationLabel(m.locationId), m.reference, m.notes].some(v => String(v ?? '').toLowerCase().includes(query)));
+  });
+  readonly visibleUnits = computed(() => this.visibleStock().reduce((sum, row) => sum + row.quantity, 0));
+  readonly activeLocations = computed(() => this.locations().filter(l => l.is_active).length);
+  clearStockFilters(): void { this.search.set(''); this.locationFilter.set(0); }
   readonly actions: { value: WarehouseAction; label: string }[] = [
     { value: 'receipts', label: 'Receive stock' }, { value: 'issues', label: 'Issue stock' },
     { value: 'returns', label: 'Return stock' }, { value: 'adjustments', label: 'Adjust stock' },
