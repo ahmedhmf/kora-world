@@ -34,7 +34,7 @@ describe('Commerce catalog HTTP contracts',()=>{
   const jwt=(sub:number)=>'Bearer '+signJwt({sub,role:'admin',name:'Fixture',email:'fixture@example.invalid'} as Parameters<typeof signJwt>[0],secret,60);
   const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]}),setChannelAllocation:jest.fn().mockResolvedValue({productId:1,allocation:{revision:1}})};
   const reservations={reserve:jest.fn().mockResolvedValue({status:'held'}),get:jest.fn().mockResolvedValue({status:'held'}),transition:jest.fn().mockResolvedValue({status:'confirmed'})};
-  const orders={shippingRates:jest.fn().mockResolvedValue([]),saveShippingRate:jest.fn().mockResolvedValue([]),shippingQuote:jest.fn().mockResolvedValue({shippingMinor:0}),list:jest.fn().mockResolvedValue({orders:[]}),get:jest.fn().mockResolvedValue({id:1}),create:jest.fn().mockResolvedValue({id:1}),transition:jest.fn().mockResolvedValue({id:1})};
+  const orders={settleCod:jest.fn().mockResolvedValue({id:1}),startCheckout:jest.fn().mockResolvedValue({checkoutUrl:'https://example.invalid'}),shippingRates:jest.fn().mockResolvedValue([]),saveShippingRate:jest.fn().mockResolvedValue([]),shippingQuote:jest.fn().mockResolvedValue({shippingMinor:0}),list:jest.fn().mockResolvedValue({orders:[]}),get:jest.fn().mockResolvedValue({id:1}),create:jest.fn().mockResolvedValue({id:1}),transition:jest.fn().mockResolvedValue({id:1})};
   const pricing={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:319900})};
   const b2b={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:210000})};
   const groups={list:jest.fn().mockResolvedValue([])};
@@ -120,6 +120,9 @@ describe('Commerce catalog HTTP contracts',()=>{
     await request(app.getHttpServer()).get('/online-orders/shipping/rates').set('Authorization',jwt(2)).expect(200);
     await request(app.getHttpServer()).post('/online-orders/shipping/rates').set('Authorization',jwt(2)).send({}).expect(403);
     await request(app.getHttpServer()).post('/online-orders/shipping/rates').set('Authorization',jwt(1)).send({}).expect(201);
+    await request(app.getHttpServer()).post('/online-orders/1/cod-settlement').set('Authorization',jwt(2)).send({}).expect(403);
+    await request(app.getHttpServer()).post('/online-orders/1/cod-settlement').set('Authorization',jwt(1)).send({}).expect(201);
+    await request(app.getHttpServer()).post('/online-orders/1/test-checkout').set('Authorization',jwt(2)).send({}).expect(403);
     await request(app.getHttpServer()).post('/online-orders/1/refund-return').set('Authorization',jwt(2)).send({}).expect(403);
     await request(app.getHttpServer()).post('/online-orders/1/dispatch').set('Authorization',jwt(2)).send({courier:'Fixture',trackingNumber:'123'}).expect(201);
     expect(orders.transition).toHaveBeenLastCalledWith(1,'dispatch',{courier:'Fixture',trackingNumber:'123'},2);
