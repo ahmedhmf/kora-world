@@ -1,3 +1,4 @@
+import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary } from '../models/online-order.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -69,6 +70,15 @@ export class ApiService {
   recordEquipment(id:number,dto:{equipmentId:number;locationId:number;toLocationId:number;quantity:number;action:string;reference:string;notes:string}) { return this.http.post<unknown>(`${this.base}/equipment/warehouse/${id}/movements`,dto); }
 
   getWarehouseReport(id:number){return this.http.get<{stock:{kind:string;itemId:number;code:string;name:string;locationCode:string;physical:number;reservedPeak:number;dispatched:number}[];events:{eventId:number;title:string;status:string;name:string;quantity:number;startsAt:string;endsAt:string;returned:number|null;damaged:number|null;missing:number|null;consumed:number|null;notes:string|null}[]}>(`${this.base}/warehouses/${id}/report`);}
+  getOnlineOrders(status='',before?:number) {
+    const params:Record<string,string>={};
+    if(status)params['status']=status;
+    if(before!==undefined)params['before']=String(before);
+    return this.http.get<{orders:OrderSummary[];nextBefore:number|null}>(`${this.base}/online-orders`,{params});
+  }
+  getOnlineOrder(id:number){return this.http.get<OnlineOrder>(`${this.base}/online-orders/${id}`);}
+  createOnlineOrder(dto:OnlineOrderInput){return this.http.post<OnlineOrder>(`${this.base}/online-orders`,dto);}
+  transitionOnlineOrder(id:number,action:OrderAction,body:object){return this.http.post<OnlineOrder>(`${this.base}/online-orders/${id}/${action}`,body);}
   // Warehouse
   getWarehouses() { return this.http.get<WarehouseSite[]>(`${this.base}/warehouses`); }
   createWarehouse(dto: { code: string; name: string; address?: string }) { return this.http.post<WarehouseSite>(`${this.base}/warehouses`, dto); }
