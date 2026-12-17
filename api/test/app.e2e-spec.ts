@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { ProductsService } from '../src/products/products.service';
 import { ProductCategory } from '../src/products/entities/product.entity';
+import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { AppModule } from './../src/app.module';
 
 describe('AppController (e2e)', () => {
@@ -69,6 +70,51 @@ describe('AppController (e2e)', () => {
     expect(newSku.bulk_price).toBeNull();
     expect(await db.query('SELECT product_id FROM product_prices WHERE product_id=$1',[variant.id])).toEqual([]);
     expect(await db.query('SELECT product_id FROM product_b2b_prices WHERE product_id=$1',[variant.id])).toEqual([]);
+  },30000);
+
+  (rehearsal ? it : it.skip)('calculates independent SKU availability using actual event peak, inactive locations and physical balances', async () => {
+    const db = app.get(DataSource);
+    const [target] = await db.query('SELECT current_database() AS database');
+    if (target.database !== 'kora_test') throw new Error('Unsafe stock fixture database');
+    const service = app.get(WarehouseService);
+    const tag = randomUUID().slice(0,8);
+    const [supplier] = await db.query('INSERT INTO suppliers(name) VALUES ($1) RETURNING id',['Availability '+tag]);
+    const [sku] = await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price) VALUES ($1,$2,$3,10) RETURNING id',[supplier.id,'STOCK-'+tag,'Test availability']);
+    const [other] = await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price) VALUES ($1,$2,$3,10) RETURNING id',[supplier.id,'OTHER-'+tag,'Test other variant']);
+    const [empty] = await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price) VALUES ($1,$2,$3,10) RETURNING id',[supplier.id,'EMPTY-'+tag,'Test no stock']);
+    const [site] = await db.query('INSERT INTO warehouse_sites(code,name) VALUES ($1,$2) RETURNING id',['S-'+tag,'Active warehouse '+tag]);
+    const [inactive] = await db.query('INSERT INTO warehouse_sites(code,name,is_active) VALUES ($1,$2,FALSE) RETURNING id',['I-'+tag,'Inactive warehouse '+tag]);
+    const [emptySite] = await db.query('INSERT INTO warehouse_sites(code,name) VALUES ($1,$2) RETURNING id',['E-'+tag,'Empty warehouse '+tag]);
+    const loc = async (warehouseId:number, code:string, active:boolean) => (await db.query('INSERT INTO warehouse_locations(warehouse_id,code,name,is_active) VALUES ($1,$2,$2,$3) RETURNING id',[warehouseId,code,active]))[0].id;
+    const a=await loc(site.id,'A',true), b=await loc(site.id,'B',true), c=await loc(site.id,'C',false), d=await loc(inactive.id,'D',true);
+    await db.query('INSERT INTO warehouse_stock(location_id,product_id,quantity) VALUES ($1,$5,100),($2,$5,30),($3,$5,20),($4,$5,15),($1,$6,500)',[a,b,c,d,sku.id,other.id]);
+    const [event] = await db.query("INSERT INTO events(title,category,start_date,end_date) VALUES ($1,'other',NOW(),NOW()+interval '10 days') RETURNING id",['Availability '+tag]);
+    const reserve = (location:number,quantity:number,start:number,end:number,status:string) => db.query(
+      "INSERT INTO event_stock_reservations(event_id,warehouse_id,location_id,product_id,quantity,starts_at,ends_at,status) VALUES ($1,$2,$3,$4,$5,NOW()+$6*interval '1 day',NOW()+$7*interval '1 day',$8)",
+      [event.id,site.id,location,sku.id,quantity,start,end,status]);
+    await reserve(a,30,1,3,'active');
+    await reserve(a,20,2,4,'active');
+    await reserve(a,60,5,6,'active');
+    await reserve(a,90,-3,-1,'active');
+    await reserve(a,90,1,5,'cancelled');
+    await reserve(a,90,1,5,'dispatched');
+    // Simulate inconsistent imported commitments: clamp availability per location, never borrow from another location.
+    await reserve(b,50,1,3,'active');
+    const before = await db.query('SELECT * FROM warehouse_stock WHERE product_id=$1 ORDER BY location_id',[sku.id]);
+    const result = await service.productAvailability(sku.id);
+    expect(result.totals).toEqual({physical:165,excluded:35,eventProtected:90,available:40,eventShortfall:20});
+    expect(result.warehouses).toEqual(expect.arrayContaining([
+      expect.objectContaining({warehouseId:site.id,physical:150,excluded:20,eventProtected:90,available:40,eventShortfall:20}),
+      expect.objectContaining({warehouseId:inactive.id,physical:15,excluded:15,eventProtected:0,available:0,eventShortfall:0}),
+      expect.objectContaining({warehouseId:emptySite.id,physical:0,available:0}),
+    ]));
+    expect((await service.productAvailability(other.id)).totals.available).toBe(500);
+    expect((await service.productAvailability(empty.id)).totals).toEqual({physical:0,excluded:0,eventProtected:0,available:0,eventShortfall:0});
+    expect(await db.query('SELECT * FROM warehouse_stock WHERE product_id=$1 ORDER BY location_id',[sku.id])).toEqual(before);
+    await db.query('UPDATE products SET is_active=FALSE WHERE id=$1',[sku.id]);
+    expect((await service.productAvailability(sku.id)).totals).toEqual({physical:165,excluded:165,eventProtected:0,available:0,eventShortfall:0});
+    await expect(service.productAvailability(0)).rejects.toThrow('Invalid product');
+    await expect(service.productAvailability(2147483647)).rejects.toThrow('Product not found');
   },30000);
 
   afterEach(async () => {
