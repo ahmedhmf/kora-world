@@ -71,7 +71,7 @@
       @if(loading()&&!orders().length){<p role="status" class="p-4 text-zinc-400">Loading orders…</p>}
       @for(o of orders();track o.id){
         <button type="button" (click)="select(o.id)" [disabled]="busy()" [class.bg-zinc-800]="selected()?.id===o.id" class="w-full text-left flex flex-wrap gap-3 items-center justify-between border-b border-zinc-800 px-4 py-3 hover:bg-zinc-800 disabled:opacity-50">
-          <div class="min-w-0"><p class="font-semibold">{{o.orderNumber}}</p><p class="text-sm text-zinc-300 break-words">{{o.customerName}}</p><p class="text-xs text-zinc-500">{{o.createdAt | date:'mediumDate'}}</p></div>
+          <div class="min-w-0"><p class="font-semibold">{{o.orderNumber}} @if(o.guestOrder){<span class="ml-1 text-[10px] rounded bg-blue-900 px-1.5 py-0.5 text-blue-200">Online guest</span>}</p><p class="text-sm text-zinc-300 break-words">{{o.customerName}}</p><p class="text-xs text-zinc-500">{{o.createdAt | date:'mediumDate'}}</p></div>
           <div class="text-right shrink-0"><p class="font-semibold">{{o.totalMinor/100 | currency:'EGP':'code'}}</p><p class="text-xs" [class.text-emerald-300]="o.status==='confirmed'||o.status==='fulfilled'" [class.text-amber-300]="o.status==='awaiting_payment'">{{statusLabel(o.status)}}</p><p class="text-xs text-zinc-400">{{paymentLabel(o.paymentStatus)}} · {{o.paymentMethod==='cod'?'COD':'Prepaid'}}</p>@if(o.shipmentStatus){<p class="text-xs capitalize text-zinc-300">{{o.shipmentStatus}}</p>}</div>
         </button>
       } @empty { @if(!loading()&&!error()){<p class="p-5 text-zinc-400 text-sm">No orders match this status.</p>} }
@@ -81,7 +81,7 @@
       @if(detailLoading()){<p role="status" class="text-zinc-400">Loading order…</p>}
       @if(detailError()){<p role="alert" class="rounded-lg bg-red-950/30 border border-red-900 p-3 text-sm text-red-300">{{detailError()}}</p>}
       @if(selected();as o){
-        <div class="flex flex-wrap justify-between gap-3"><div><h2 class="text-xl font-bold">{{o.orderNumber}}</h2><p class="text-xs text-zinc-400">{{o.createdAt | date:'medium'}}</p></div><div class="text-right"><p class="text-sm font-semibold text-emerald-300">{{statusLabel(o.status)}}</p><p class="text-xs text-zinc-400">{{paymentLabel(o.paymentStatus)}}</p><button type="button" class="text-xs underline text-zinc-300" (click)="select(o.id)" [disabled]="busy()">Refresh details</button></div></div>
+        <div class="flex flex-wrap justify-between gap-3"><div><h2 class="text-xl font-bold">{{o.orderNumber}}</h2>@if(o.guestOrder){<p class="text-xs text-blue-300">Online guest order</p>}<p class="text-xs text-zinc-400">{{o.createdAt | date:'medium'}}</p></div><div class="text-right"><p class="text-sm font-semibold text-emerald-300">{{statusLabel(o.status)}}</p><p class="text-xs text-zinc-400">{{paymentLabel(o.paymentStatus)}}</p><button type="button" class="text-xs underline text-zinc-300" (click)="select(o.id)" [disabled]="busy()">Refresh details</button></div></div>
         @if(o.status==='awaiting_payment'){<p class="rounded-lg bg-amber-950/30 border border-amber-900 p-3 text-sm text-amber-200">Stock hold expires {{o.expiresAt | date:'medium'}}. Refresh before recording payment.</p>}
         @if(o.status==='expired'){<p class="rounded-lg bg-amber-950/30 p-3 text-sm text-amber-200">Reservation expired. Do not record payment against this order.</p>}
         <div class="grid gap-3 sm:grid-cols-2 border-y border-zinc-800 py-3 text-sm">
