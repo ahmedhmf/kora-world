@@ -14,6 +14,8 @@ import { CommerceListingsService } from '../src/commerce-listings/commerce-listi
 import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
 import { CommerceGroupsService } from '../src/commerce-groups/commerce-groups.service';
 import sharp from 'sharp';
+import { GuestCheckoutService } from '../src/storefront/guest-checkout.service';
+import { TurnstileVerifier } from '../src/storefront/turnstile-verifier';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -392,6 +394,74 @@ describe('AppController (e2e)', () => {
       expect((await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200)).body.variants[0].availability).toBe('in_stock');
       // B2B allocations and unallocated physical stock cannot make a SKU available online.
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
+      // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
+      const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
+      const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
+      const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
+        if(token!=='fixture-proof')throw new Error('Rejected fixture challenge');
+      });
+      try{
+        delete process.env.COMMERCE_CHECKOUT_ENABLED;
+        await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(404);
+        process.env.COMMERCE_CHECKOUT_ENABLED='true';
+        const governorate='Guest '+tag;
+        await orderService.saveShippingRate({governorate,rateMinor:5000,freeFromMinor:600000,active:true,revision:0},actor.id);
+        expect((await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(200)).body.governorates).toContain(governorate);
+        const item={slug:a.slug,productId:sku,quantity:1};
+        const cart={items:[item],governorate};
+        const quote=await request(app.getHttpServer()).post(checkoutPath+'/quote').send(cart).expect(201);
+        expect(quote.body).toMatchObject({subtotalMinor:319900,shippingMinor:5000,totalMinor:324900,lines:[{name:'Public English family',productId:sku,unitPriceMinor:319900}]});
+        expect((await guest.quote({...cart,items:[{...item,quantity:2}]})).shippingMinor).toBe(0);
+        await expect(guest.quote({...cart,items:[{...item,productId:unselected}]})).rejects.toThrow('unavailable');
+        await expect(guest.quote({...cart,items:[{...item,quantity:4}]})).rejects.toThrow('unavailable');
+        await expect(guest.quote({...cart,governorate:'No shipping '+tag})).rejects.toThrow('No active shipping rate');
+        const session=await request(app.getHttpServer()).post(checkoutPath+'/session').send({turnstileToken:'fixture-proof'}).expect(201);
+        expect(session.body.checkoutToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(verify).toHaveBeenCalledWith('fixture-proof');
+        const token='Bearer '+session.body.checkoutToken;
+        const body={items:[{...item,expectedUnitPriceMinor:319900}],governorate,customerName:'Fixture Guest',customerPhone:'01098765432',
+          customerEmail:'guest@example.invalid',shippingAddress:'123 Fixture Street',shippingCity:'Cairo',paymentMethod:'cod',expectedShippingMinor:5000};
+        await request(app.getHttpServer()).get(checkoutPath+'/order').expect(404);
+        await expect(guest.create(token,{...body,expectedShippingMinor:0})).rejects.toThrow('Shipping quote changed');
+        await expect(guest.create(token,{...body,items:[{...body.items[0],expectedUnitPriceMinor:1}]})).rejects.toThrow('price changed');
+        // On failed validation no reservation or order is retained.
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
+        const created=await request(app.getHttpServer()).post(checkoutPath+'/order').set('Authorization',token).send(body).expect(201).expect('Cache-Control','no-store');
+        expect(created.body).toMatchObject({status:'confirmed',paymentMethod:'cod',paymentStatus:'pending',totalMinor:324900,reservationExpiresAt:null});
+        expect(created.body.lines[0]).toMatchObject({name:'Public English family',quantity:1});
+        expect(created.body.customerPhone).toBeUndefined();expect(created.body.shippingAddress).toBeUndefined();expect(created.body.id).toBeUndefined();
+        const retry=await guest.create(token,body);
+        expect(retry.orderNumber).toBe(created.body.orderNumber);
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(2);
+        await expect(guest.create(token,{...body,customerName:'Changed'})).rejects.toThrow('different details');
+        await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+'a'.repeat(43)).expect(404);
+        const tracked=await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization',token).expect(200);
+        expect(tracked.body.orderNumber).toBe(created.body.orderNumber);
+        const [linked]=await db.query("SELECT o.id,o.created_by_id,o.reservation_reference,g.token_hash FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id WHERE o.customer_phone='+201098765432'");
+        expect(linked.created_by_id).toBeNull();expect(linked.token_hash).not.toBe(session.body.checkoutToken);
+        expect((await orderService.get(linked.id)).guestOrder).toBe(true);
+        expect((await reservations.get(linked.reservation_reference)).status).toBe('confirmed');
+        const secondSession=await guest.session({turnstileToken:'fixture-proof'});
+        const token2='Bearer '+secondSession.checkoutToken;
+        await expect(guest.create(token2,{...body,customerPhone:'+20 1098765432'})).rejects.toThrow('contact KORA');
+        await orderService.transition(linked.id,'cancel',{reason:'Fixture cancelled'},actor.id);
+        expect((await guest.get(token)).status).toBe('cancelled');
+        const prepaid=await guest.create(token2,{...body,paymentMethod:'prepaid'});
+        expect(prepaid).toMatchObject({status:'awaiting_payment',paymentStatus:'pending',paymentMethod:'prepaid'});
+        expect(prepaid.reservationExpiresAt).not.toBeNull();
+        const [prepaidRow]=await db.query("SELECT id,reservation_reference FROM commerce_orders WHERE customer_phone='+201098765432' AND payment_method='prepaid'");
+        await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[prepaidRow.reservation_reference]);
+        expect((await guest.get(token2)).status).toBe('expired');
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
+        await db.query("UPDATE commerce_guest_checkouts SET tracking_expires_at=clock_timestamp()-interval '1 second' WHERE order_id=$1",[linked.id]);
+        await expect(guest.get(token)).rejects.toThrow('Checkout not found');
+        const unused=await guest.session({turnstileToken:'fixture-proof'});
+        await db.query("UPDATE commerce_guest_checkouts SET expires_at=clock_timestamp()-interval '1 second' WHERE order_id IS NULL");
+        await expect(guest.create('Bearer '+unused.checkoutToken,body)).rejects.toThrow('expired');
+      }finally{
+        verify.mockRestore();
+        if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
+      }
       // A stale publication is hidden in all endpoints, even if its status still says published.
       await db.query('DELETE FROM product_prices WHERE product_id=$1 AND price_list_id=$2',[other,priceList.id]);
       await request(app.getHttpServer()).get(path+'/'+a.slug).expect(404);
