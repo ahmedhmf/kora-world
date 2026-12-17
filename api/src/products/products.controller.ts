@@ -16,6 +16,7 @@ import {
 } from '@nestjs/common';
 import { ProductsService } from './products.service';
 import { CreateProductDto } from './dto/create-product.dto';
+import { CreateProductVariantDto } from './dto/create-product-variant.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
@@ -98,6 +99,12 @@ export class ProductsController {
   @Roles('admin', 'employee')
   create(@Body() dto: CreateProductDto) {
     return this.productsService.create(dto);
+  }
+
+  @Post(':id/variants')
+  @Roles('admin', 'employee')
+  createVariant(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateProductVariantDto) {
+    return this.productsService.createVariant(id, dto);
   }
 
   @Put(':id')
