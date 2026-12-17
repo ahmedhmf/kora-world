@@ -2,10 +2,12 @@
 
       <!-- Header -->
       <div class="mb-8">
-        <a routerLink="/products" class="text-zinc-500 hover:text-zinc-300 text-sm mb-4 inline-block">← Back to Products</a>
-        <h1 class="text-2xl font-bold text-white">{{ isEdit() ? 'Edit Product' : 'New Product' }}</h1>
+        <a [routerLink]="variantSource() ? ['/products', variantSource()!.id] : pricingProduct() ? ['/products', pricingProduct()!.id] : ['/products']" class="text-zinc-500 hover:text-zinc-300 text-sm mb-4 inline-block">{{ variantSource() || pricingProduct() ? '← Back to Product Details' : '← Back to Products' }}</a>
+        <h1 class="text-2xl font-bold text-white">{{ variantMode() ? 'Add Variant' : isEdit() ? 'Edit Product' : 'New Product' }}</h1>
       </div>
 
+      @if (variantLoading()) { <p role="status" class="text-sm text-zinc-400 mb-6">Loading source product and family…</p> }
+      @if (variantMode() && !variantSource() && variantError()) { <p role="alert" class="bg-red-900/30 border border-red-800 text-red-300 px-4 py-3 rounded-lg mb-6">{{ variantError() }}</p> }
       <!-- Error -->
       @if (store.error()) {
         <div class="bg-red-900/30 border border-red-800 text-red-300 px-4 py-3 rounded-lg mb-6 text-sm">
@@ -31,12 +33,48 @@
           <div class="mb-6">
             <app-commerce-pricing [productId]="product.id" [active]="product.isActive" [editable]="true"></app-commerce-pricing>
           </div>
-        } @else if (!isEdit()) {
+        } @else if (!isEdit() && !variantMode()) {
           <p class="text-sm text-zinc-400 mb-6">Commerce pricing: create the product first, then open Edit Product to configure retail and B2B prices.</p>
         }
       }
 
+      @if (!variantMode() || variantSource()) {
       <form (ngSubmit)="submit()" class="space-y-5">
+        @if (variantSource(); as source) {
+          <section aria-label="Variant options" class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <div>
+              <h2 class="text-lg font-bold text-white">Variant options</h2>
+              <p class="text-sm text-zinc-400 mt-1">Source: {{ source.name }} · {{ source.articleNumber }}</p>
+            </div>
+            @if (variantMembership(); as membership) {
+              <p class="text-sm text-zinc-300">Product family: <strong class="text-white">{{ membership.groupName }}</strong></p>
+            } @else {
+              <label class="block text-sm text-zinc-300">Product family name
+                <input [(ngModel)]="variantGroupName" name="variantGroupName" required maxlength="150" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+              </label>
+              <label class="block text-sm text-zinc-300">Original SKU color (optional)
+                <input [(ngModel)]="sourceColor" name="sourceColor" maxlength="80" placeholder="e.g. White" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+              </label>
+              <p class="text-xs text-zinc-400">The original and new SKU will be attached to this family. Existing product stock and prices stay unchanged.</p>
+            }
+            <label class="block text-sm text-zinc-300">New variant color
+              <input [(ngModel)]="variantColor" name="variantColor" maxlength="80" placeholder="e.g. Blue" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+            </label>
+            @if (source.category === 'lifestyle') {
+              <label class="block text-sm text-zinc-300">New variant size
+                <input [(ngModel)]="form.size" name="lifestyleVariantSize" maxlength="20" placeholder="e.g. M" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+              </label>
+            } @else {
+              <label class="block text-sm text-zinc-300">New variant size
+                <select [(ngModel)]="form.size" name="variantSize" (change)="onSizeChange()" class="block w-full mt-1 bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+                  <option value="">Select size</option>
+                  @for (sz of availableSizes; track sz) { <option [value]="sz">Size {{ sz }}</option> }
+                </select>
+              </label>
+            }
+            <p class="text-xs text-zinc-400">Review the new SKU's costs, specifications and photos. Retail and B2B prices can be set immediately after creating it. It is not automatically published.</p>
+          </section>
+        }
         <div class="grid grid-cols-2 gap-5">
 
           <!-- Product Pictures (Max 5) - FIRST SECTION -->
@@ -136,7 +174,7 @@
             <div>
               <label class="block text-sm font-medium text-zinc-400 mb-1.5">Category *</label>
               <select
-                [(ngModel)]="form.category" name="category" required
+                [(ngModel)]="form.category" name="category" required [disabled]="variantMode()"
                 (change)="onCategoryChange()"
                 class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500"
               >
@@ -171,6 +209,7 @@
                 </select>
               </div>
 
+              @if (!variantMode()) {
               <div>
                 <label class="block text-sm font-medium text-zinc-400 mb-1.5">Size</label>
                 <select
@@ -184,6 +223,7 @@
                   }
                 </select>
               </div>
+              }
             }
           } @else {
             <div>
@@ -279,6 +319,7 @@
             />
           </div>
 
+          @if (!variantMode()) {
           <div>
             <label class="block text-sm font-medium text-zinc-400 mb-1.5">Legacy 1 PC Price (EGP)</label>
             <input
@@ -297,6 +338,7 @@
             />
           </div>
 
+          }
           <div>
             <label class="block text-sm font-medium text-zinc-400 mb-1.5">MOQ</label>
             <input
@@ -529,20 +571,22 @@
 
         </div>
 
-        <div class="flex gap-3 pt-2">
+        @if (variantMode() && variantError()) { <p role="alert" class="bg-red-900/30 border border-red-800 text-red-300 px-4 py-3 rounded-lg text-sm">{{ variantError() }}</p> }
+        <div class="flex flex-wrap gap-3 pt-2">
           <button
             type="submit"
-            [disabled]="store.loading()"
+            [disabled]="store.loading() || variantSaving() || variantLoading()"
             class="px-6 py-2.5 bg-white text-zinc-900 text-sm font-semibold rounded-lg hover:bg-zinc-100 transition-colors disabled:opacity-50"
           >
-            {{ store.loading() ? 'Saving...' : (isEdit() ? 'Update Product' : 'Create Product') }}
+            {{ (store.loading() || variantSaving()) ? 'Saving...' : variantMode() ? 'Create variant & set prices' : (isEdit() ? 'Update Product' : 'Create Product') }}
           </button>
           <a
-            routerLink="/products"
+            [routerLink]="variantSource() ? ['/products', variantSource()!.id] : ['/products']"
             class="px-6 py-2.5 bg-zinc-800 text-zinc-300 text-sm font-medium rounded-lg hover:bg-zinc-700 transition-colors"
           >
             Cancel
           </a>
         </div>
       </form>
+      }
     </div>

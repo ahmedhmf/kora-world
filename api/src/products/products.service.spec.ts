@@ -24,6 +24,7 @@ describe('ProductsService', () => {
     create: jest.fn(),
     save: jest.fn(),
     createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
+    manager: { transaction: jest.fn(), query: jest.fn() },
   };
 
   const mockSuppliersService = {
@@ -48,6 +49,7 @@ describe('ProductsService', () => {
     service = module.get<ProductsService>(ProductsService);
 
     jest.clearAllMocks();
+    mockProductRepo.manager.transaction.mockImplementation(async (work) => work({ getRepository: () => mockProductRepo }));
   });
 
   it('should be defined', () => {

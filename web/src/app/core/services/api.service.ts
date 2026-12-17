@@ -122,6 +122,10 @@ export class ApiService {
     return this.http.post<Product>(`${this.base}/products`, dto);
   }
 
+  createProductVariant(sourceId: number, input: { expectedGroupId: number | null; groupName?: string; sourceColorLabel?: string; sizeLabel?: string; colorLabel?: string; product: CreateProductDto }): Observable<Product> {
+    return this.http.post<Product>(`${this.base}/products/${sourceId}/variants`, input);
+  }
+
   updateProduct(id: number, dto: Partial<CreateProductDto>): Observable<Product> {
     return this.http.put<Product>(`${this.base}/products/${id}`, dto);
   }
