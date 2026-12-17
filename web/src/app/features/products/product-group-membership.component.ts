@@ -20,8 +20,13 @@ import { ProductGroupDetail, ProductGroupMembership } from '../../core/models/co
               <p class="text-sm text-zinc-400 mt-1 break-words">{{ group.groupName }}</p>
             }
           </div>
+          <div class="flex flex-wrap gap-2">
+          @if (active && !loading() && !error()) {
+            <a routerLink="/products/new" [queryParams]="{variantOf: productId}" class="px-3 py-2 rounded-lg bg-white text-zinc-900 text-sm font-semibold hover:bg-zinc-200">+ Add Variant</a>
+          }
           <a routerLink="/products/groups" [queryParams]="membership() ? {groupId: membership()!.groupId} : {}"
             class="px-3 py-2 rounded-lg border border-zinc-700 text-sm font-semibold text-white hover:bg-zinc-800">Manage variants</a>
+          </div>
         </div>
         @if (loading()) { <p class="text-zinc-400 text-sm" role="status">Loading variants…</p> }
         @else if (error()) { <p class="text-red-300 text-sm" role="alert">Could not load all product variants. Use Manage variants to try again.</p> }
@@ -63,6 +68,7 @@ import { ProductGroupDetail, ProductGroupMembership } from '../../core/models/co
 })
 export class ProductGroupMembershipComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) productId!: number;
+  @Input() active = true;
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
   private request?: Subscription;
