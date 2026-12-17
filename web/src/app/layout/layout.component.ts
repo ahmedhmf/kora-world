@@ -67,6 +67,7 @@ export class LayoutComponent implements OnInit {
 
   navGroup(label: string): string {
     if (label === 'Dashboard') return 'WORKSPACE';
+    if (label === 'E-Commerce') return 'ONLINE STORE';
     if (['Accounts', 'Commercial Operations', 'Contacts'].includes(label)) return 'SALES & RELATIONSHIPS';
     if (['Product Development', 'Warehouse', 'Equipment'].includes(label)) return 'PRODUCTS & OPERATIONS';
     if (['Calendar', 'Kora Experiences'].includes(label)) return 'EVENTS';
@@ -107,7 +108,21 @@ export class LayoutComponent implements OnInit {
         { label: 'Forecasts', route: '/forecasts', icon: 'trending-up' },
         { label: 'Purchase Orders', route: '/purchase-orders', icon: 'clipboard-list' },
         { label: 'B2C Requests', route: '/b2c-requests', icon: 'smartphone' },
-        { label: 'Online Orders', route: '/online-orders', icon: 'shopping-cart', roles: ['admin','employee'] },
+      ],
+    },
+    {
+      label: 'E-Commerce',
+      route: '/ecommerce',
+      icon: 'shopping-cart',
+      roles: ['admin','employee'],
+      subItems: [
+        { label: 'Overview', route: '/ecommerce', icon: 'layout-dashboard' },
+        { label: 'Store Listings', route: '/ecommerce/listings', icon: 'package' },
+        { label: 'Online Orders', route: '/online-orders', icon: 'shopping-cart' },
+        { label: 'Online Inventory', route: '/ecommerce/inventory', icon: 'package' },
+        { label: 'Shipping & Fulfillment', route: '/ecommerce/shipping', icon: 'truck' },
+        { label: 'Payments', route: '/ecommerce/payments', icon: 'wallet' },
+        { label: 'Store Settings', route: '/ecommerce/settings', icon: 'settings' },
       ],
     },
     {

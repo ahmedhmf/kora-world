@@ -65,6 +65,35 @@ export class CommerceListingsService {
       preview: listing ? { en: project(listing, variants, media, 'en'), ar: project(listing, variants, media, 'ar') } : null };
   }
 
+  // Staff directory: use exactly the same publication-readiness policy as the editor.
+  async workspacePage(search:string, filter:string, offset:number, limit:number) {
+    return this.db.transaction('REPEATABLE READ', async m => {
+      const targets: (Target & {state:string|null})[] = await m.query(`
+        WITH targets AS (
+          SELECT 'group' AS kind,g.id,g.name AS label,l.state FROM product_groups g
+            LEFT JOIN store_listings l ON l.group_id=g.id AND l.market_code='EG'
+          UNION ALL
+          SELECT 'sku',p.id,p.name,l.state FROM products p
+            LEFT JOIN product_group_variants v ON v.product_id=p.id
+            LEFT JOIN store_listings l ON l.product_id=p.id AND l.market_code='EG'
+            WHERE (p.is_active AND v.product_id IS NULL) OR l.id IS NOT NULL
+        )
+        SELECT * FROM targets WHERE ($1='' OR strpos(lower(label),lower($1))>0)
+          AND ($2='' OR ($2='missing' AND state IS NULL) OR state=$2)
+        ORDER BY kind,id LIMIT $3 OFFSET $4
+      `,[search,filter,limit+1,offset]);
+      const items = [];
+      for(const target of targets.slice(0,limit)) {
+        const view = await this.read(m,target);
+        items.push({kind:target.kind,id:target.id,label:target.label,state:view.listing?.state??'missing',
+          slug:view.listing?.slug??null,category:view.listing?.category??null,
+          selected:view.variants.filter(v=>v.selected).length,variants:view.variants.length,
+          issues:view.issues,ready:!!view.listing&&!view.issues.length});
+      }
+      return {items,nextOffset:targets.length>limit?offset+limit:null};
+    });
+  }
+
   async get(kind: string, id: number) {
     return this.db.transaction('REPEATABLE READ', async m => this.read(m, await this.target(m, kind, id)));
   }

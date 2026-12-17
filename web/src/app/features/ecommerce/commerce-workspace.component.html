@@ -1,0 +1,104 @@
+<main class="max-w-[1500px] mx-auto space-y-6 p-4 sm:p-6">
+  <header class="flex flex-wrap justify-between items-start gap-4">
+    <div>
+      @if(page!=='overview'){<a routerLink="/ecommerce" class="text-sm text-zinc-400 hover:text-white">← E-Commerce overview</a>}
+      <h1 class="text-2xl sm:text-3xl font-bold text-white mt-1">{{title}}</h1>
+      <p class="text-sm text-zinc-400 mt-1">{{page==='overview'?'Manage your Egyptian online store from one place.':page==='listings'?'Prepare and publish product families and standalone SKUs.':page==='inventory'?'Manage sellable stock without affecting other sales channels.':'Store availability and operational configuration.'}}</p>
+    </div>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" class="border border-zinc-700 hover:bg-zinc-800 rounded-lg px-4 py-2 text-sm disabled:opacity-50" (click)="load()" [disabled]="loading()">Refresh</button>
+      @if(page==='overview'){<a routerLink="/online-orders" class="bg-red-600 hover:bg-red-500 rounded-lg px-4 py-2 text-sm font-semibold">Manage orders</a>}
+    </div>
+  </header>
+  @if(error()){<p role="alert" class="border border-red-900 bg-red-950/30 rounded-lg px-4 py-3 text-red-300 text-sm">{{error()}}</p>}
+  @if(loading()){<p role="status" class="text-sm text-zinc-400">Loading commerce data…</p>}
+
+  @if(page==='overview' && data();as d){
+    <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3" aria-label="Last 30 days">
+      <article class="rounded-xl bg-zinc-900 border border-zinc-800 p-5"><p class="text-sm text-zinc-400">Orders · last 30 days</p><p class="text-3xl font-bold mt-2 tabular-nums">{{d.orders.recentOrders|number}}</p><a routerLink="/online-orders" class="text-xs text-zinc-300 hover:text-white mt-2 inline-block">View orders →</a></article>
+      <article class="rounded-xl bg-zinc-900 border border-zinc-800 p-5"><p class="text-sm text-zinc-400">Verified collections · 30 days</p><p class="text-2xl font-bold mt-2 tabular-nums">{{d.money.capturedMinor/100|currency:'EGP':'code'}}</p><p class="text-xs text-zinc-500 mt-2">Order payments including shipping</p></article>
+      <article class="rounded-xl bg-zinc-900 border border-zinc-800 p-5"><p class="text-sm text-zinc-400">Verified refunds · 30 days</p><p class="text-2xl font-bold mt-2 tabular-nums">{{d.money.refundedMinor/100|currency:'EGP':'code'}}</p><p class="text-xs text-zinc-500 mt-2">Externally verified refunds</p></article>
+      <article class="rounded-xl bg-zinc-900 border border-zinc-800 p-5"><p class="text-sm text-zinc-400">Net recorded payments · 30 days</p><p class="text-2xl font-bold mt-2 tabular-nums">{{(d.money.capturedMinor-d.money.refundedMinor)/100|currency:'EGP':'code'}}</p><p class="text-xs text-zinc-500 mt-2">Before fees; not accounting revenue</p></article>
+    </section>
+    <section class="grid lg:grid-cols-2 gap-4">
+      <article class="bg-zinc-900 rounded-xl border border-zinc-800 p-5 space-y-4">
+        <h2 class="text-lg font-semibold">Order operations</h2>
+        @for(item of [{label:'Awaiting payment',value:d.orders.awaitingPayment,route:'/ecommerce/payments'},{label:'Awaiting dispatch',value:d.orders.awaitingDispatch,route:'/ecommerce/shipping'},{label:'In transit',value:d.orders.inTransit,route:'/ecommerce/shipping'},{label:'Failed delivery · review return',value:d.orders.failedDelivery,route:'/ecommerce/shipping'},{label:'Payment review',value:d.orders.paymentReview,route:'/ecommerce/payments'}];track item.label){
+          <a [routerLink]="item.route" class="flex justify-between items-center py-2 border-b border-zinc-800 hover:text-red-300"><span class="text-sm">{{item.label}}</span><span class="font-bold tabular-nums" [class.text-amber-300]="item.value>0">{{item.value|number}} →</span></a>
+        }
+      </article>
+      <article class="bg-zinc-900 rounded-xl border border-zinc-800 p-5 space-y-4">
+        <h2 class="text-lg font-semibold">Cash on delivery</h2>
+        <div class="rounded-lg border border-zinc-800 p-4"><p class="text-sm text-zinc-400">Uncollected on active orders</p><p class="text-2xl font-semibold mt-1">{{d.orders.codUncollectedMinor/100|currency:'EGP':'code'}}</p></div>
+        <div class="rounded-lg border border-zinc-800 p-4"><p class="text-sm text-zinc-400">Collected, not yet settled · gross</p><p class="text-2xl font-semibold mt-1">{{d.money.codUnsettledGrossMinor/100|currency:'EGP':'code'}}</p></div>
+        <a routerLink="/ecommerce/payments" class="text-sm text-zinc-300 hover:text-white">Manage payments & settlements →</a>
+      </article>
+      <article class="bg-zinc-900 rounded-xl border border-zinc-800 p-5 space-y-4">
+        <div class="flex justify-between gap-2 items-center"><h2 class="text-lg font-semibold">Store catalog</h2><a routerLink="/ecommerce/listings" class="text-sm text-zinc-400 hover:text-white">Manage →</a></div>
+        <div class="grid grid-cols-3 gap-2">
+          @for(x of [{label:'Published',value:d.catalog.published},{label:'Drafts',value:d.catalog.drafts},{label:'Archived',value:d.catalog.archived}];track x.label){
+            <div class="bg-zinc-950/60 p-3 rounded-lg"><p class="text-2xl font-bold">{{x.value|number}}</p><p class="text-xs text-zinc-400">{{x.label}}</p></div>
+          }
+        </div><p class="text-xs text-zinc-400">Publication status does not guarantee visibility; inspect readiness in Store Listings.</p>
+      </article>
+      <article class="bg-zinc-900 rounded-xl border border-zinc-800 p-5 space-y-4">
+        <div class="flex justify-between gap-2 items-center"><h2 class="text-lg font-semibold">Online inventory</h2><a routerLink="/ecommerce/inventory" class="text-sm text-zinc-400 hover:text-white">Manage →</a></div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+          @for(x of [{label:'Sellable units',value:d.inventory.available},{label:'Reserved units',value:d.inventory.held},{label:'Low stock SKUs',value:d.inventory.low},{label:'Out of stock SKUs',value:d.inventory.out}];track x.label){
+            <div class="bg-zinc-950/60 p-3 rounded-lg"><p class="text-xl font-bold">{{x.value|number}}</p><p class="text-xs text-zinc-400">{{x.label}}</p></div>
+          }
+        </div><p class="text-xs text-zinc-400">{{d.inventory.skus}} online SKUs · Low stock means 1–5 sellable units.</p>
+      </article>
+    </section>
+    <section class="rounded-xl bg-zinc-900 border border-zinc-800 p-5 flex flex-wrap items-center justify-between gap-3">
+      <div><h2 class="font-semibold">Store availability</h2><p class="text-sm text-zinc-400 mt-1">Catalog: {{d.settings.catalogEnabled?'Enabled':'Disabled'}} · Checkout: {{d.settings.checkoutEnabled?'Enabled':'Disabled'}}</p></div><a routerLink="/ecommerce/settings" class="border border-zinc-700 rounded-lg px-4 py-2 text-sm hover:bg-zinc-800">Store settings →</a>
+    </section>
+  }
+
+  @if(page==='listings'||page==='inventory'){
+    <form (ngSubmit)="load()" class="flex flex-wrap gap-3 items-end rounded-xl bg-zinc-900 border border-zinc-800 p-4">
+      <label class="text-sm flex-1 min-w-[180px]">Search<input name="search" [(ngModel)]="search" maxlength="100" [placeholder]="page==='listings'?'Product or family name':'Product name or article number'" class="block mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+      <label class="text-sm flex-1 min-w-[150px]">Filter<select name="filter" [(ngModel)]="filter" class="block mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2">@for(f of filters;track f.value){<option [value]="f.value">{{f.label}}</option>}</select></label>
+      <button class="bg-red-600 px-4 py-2 rounded-lg text-sm font-medium" type="submit">Apply</button><button type="button" class="border border-zinc-700 px-4 py-2 rounded-lg text-sm" (click)="reset()">Clear</button>
+    </form>
+  }
+  @if(page==='listings'){
+    <section class="rounded-xl bg-zinc-900 border border-zinc-800 overflow-hidden">
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm min-w-[720px]">
+        <thead class="text-xs text-zinc-400 border-b border-zinc-800"><tr><th class="p-4">Product / family</th><th class="p-4">State</th><th class="p-4">Selected SKUs</th><th class="p-4">Readiness</th><th class="p-4"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody>
+          @for(row of listings();track row.kind+':'+row.id){
+            <tr class="border-b border-zinc-800"><td class="p-4"><p class="font-semibold">{{row.label}}</p><p class="text-xs text-zinc-400">{{row.kind==='group'?'Product family':'Standalone SKU'}} @if(row.slug){· {{row.slug}}}</p></td>
+              <td class="p-4"><span class="capitalize text-xs rounded-full px-2 py-1 bg-zinc-800" [class.text-emerald-300]="row.state==='published'&&row.ready" [class.text-amber-300]="row.state==='published'&&!row.ready">{{listingState(row)}}</span></td>
+              <td class="p-4 tabular-nums">{{row.selected}} / {{row.variants}}</td>
+              <td class="p-4 max-w-xs">@if(row.ready){<span class="text-emerald-300">Ready</span>}@else{<p class="text-amber-300">{{row.issues.length}} {{row.issues.length===1?'issue':'issues'}}</p><p class="text-xs text-zinc-400 mt-1">{{row.issues[0]}}</p>}</td>
+              <td class="p-4"><a [routerLink]="['/products/store-listing',row.kind,row.id]" class="underline whitespace-nowrap hover:text-white">{{row.state==='missing'?'Create listing':'Open listing'}}</a></td></tr>
+          } @empty { @if(!loading()&&!error()){<tr><td colspan="5" class="p-8 text-center text-zinc-400">No listings match these filters.</td></tr>} }
+        </tbody>
+      </table></div>
+      @if(nextOffset()!==null){<button type="button" (click)="load(true)" [disabled]="loading()" class="w-full py-3 text-sm hover:bg-zinc-800">Load more</button>}
+    </section>
+  }
+  @if(page==='inventory'){
+    <p class="text-xs text-zinc-400">Online SKUs have an online allocation, live reservation or published listing selection. Choose All active SKUs to allocate a new product. Sellable quantities subtract protected stock and active holds.</p>
+    <section class="rounded-xl bg-zinc-900 border border-zinc-800 overflow-hidden">
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm min-w-[720px]">
+        <thead class="text-xs text-zinc-400 border-b border-zinc-800"><tr><th class="p-4">SKU</th><th class="p-4">Online allocation</th><th class="p-4">Reserved</th><th class="p-4">Sellable</th><th class="p-4">Status</th><th class="p-4"><span class="sr-only">Action</span></th></tr></thead>
+        <tbody>@for(row of inventory();track row.id){
+          <tr class="border-b border-zinc-800"><td class="p-4"><p class="font-semibold">{{row.name}}</p><p class="text-xs text-zinc-400">{{row.articleNumber}} {{row.size}} {{row.color}}</p></td><td class="p-4">{{row.allocated|number}}</td><td class="p-4">{{row.held|number}}</td><td class="p-4 font-bold">{{row.available|number}}</td><td class="p-4"><span [class.text-emerald-300]="row.available>5" [class.text-amber-300]="row.available>0&&row.available<=5" [class.text-red-300]="row.available===0">{{stockState(row)}}</span></td><td class="p-4"><a [routerLink]="['/products',row.id]" class="underline whitespace-nowrap">Manage stock</a></td></tr>
+        } @empty { @if(!loading()&&!error()){<tr><td colspan="6" class="p-8 text-center text-zinc-400">No SKUs match these filters. Try All active SKUs.</td></tr>} }
+        </tbody></table></div>
+      @if(nextOffset()!==null){<button type="button" (click)="load(true)" [disabled]="loading()" class="w-full py-3 text-sm hover:bg-zinc-800">Load more</button>}
+    </section>
+  }
+  @if(page==='settings' && data();as d){
+    <section class="rounded-xl bg-zinc-900 border border-zinc-800 p-5 space-y-4">
+      <h2 class="text-lg font-semibold">Production configuration</h2>
+      @for(s of [{label:'Public catalog',enabled:d.settings.catalogEnabled},{label:'Guest checkout',enabled:d.settings.checkoutEnabled},{label:'Turnstile secret',enabled:d.settings.turnstileConfigured}];track s.label){
+        <div class="flex justify-between items-center border-b border-zinc-800 pb-3"><p>{{s.label}}</p><span class="text-sm" [class.text-emerald-300]="s.enabled" [class.text-amber-300]="!s.enabled">{{s.enabled?'Configured / enabled':'Off / not configured'}}</span></div>
+      }
+      <p class="text-sm text-zinc-400">Read-only server configuration. Enabled does not mean end-to-end readiness. Changes to live flags require a reviewed deployment; Paymob customer checkout is not yet available.</p>
+    </section>
+    <section class="rounded-xl bg-zinc-900 border border-zinc-800 p-5 flex flex-wrap gap-3 items-center justify-between"><div><h2 class="font-semibold">Egypt shipping rates</h2><p class="text-sm text-zinc-400 mt-1">Governorate delivery charges and free-shipping thresholds.</p></div>@if(admin()){<a routerLink="/ecommerce/shipping" [queryParams]="{rates:'true'}" class="px-4 py-2 rounded-lg bg-red-600 text-sm">Configure rates</a>}@else{<span class="text-sm text-zinc-400">Administrator access required to edit.</span>}</section>
+  }
+</main>

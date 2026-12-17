@@ -1,4 +1,5 @@
 import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,11 +18,14 @@ const money=(value:number|null):number|null=>{
 };
 const message=(err:{error?:{message?:unknown}})=>typeof err?.error?.message==='string'?err.error.message:'Request failed. Refresh and retry.';
 @Component({
-  selector:'app-online-orders',standalone:true,imports:[FormsModule,CurrencyPipe,DatePipe],
+  selector:'app-online-orders',standalone:true,imports:[FormsModule,CurrencyPipe,DatePipe,RouterLink],
   templateUrl:'./online-orders.component.html',
 })
 export class OnlineOrdersComponent implements OnInit {
   private api=inject(ApiService);
+  private route=inject(ActivatedRoute,{optional:true});
+  readonly queue = this.route?.snapshot?.data?.['queue'] as 'shipping'|'payments'|undefined;
+  readonly title = this.queue==='shipping'?'Shipping & Fulfillment':this.queue==='payments'?'Payments':'Online Orders';
   private auth=inject(AuthService);
   private destroy=inject(DestroyRef);
   private listRequest?:Subscription;
@@ -108,7 +112,10 @@ export class OnlineOrdersComponent implements OnInit {
   settlementNet:number|null=null;
   actionReason='';
   acknowledged=false;
-  ngOnInit(){this.load();}
+  ngOnInit(){
+    this.load();
+    if(this.queue==='shipping' && this.route?.snapshot?.queryParamMap.get('rates')==='true' && this.isAdmin())this.toggleRates();
+  }
   statusLabel(value:string){return this.statuses.find(s=>s.value===value)?.label??value;}
   paymentLabel(value:string){return value==='pending'?'Not paid':value==='paid'?'Paid':'Refund recorded';}
   load(more=false){
@@ -117,7 +124,7 @@ export class OnlineOrdersComponent implements OnInit {
     this.listRequest?.unsubscribe();
     this.loading.set(true);this.error.set('');
     if(!more){this.orders.set([]);this.nextBefore.set(null);}
-    this.listRequest=this.api.getOnlineOrders(this.filter,before??undefined).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    this.listRequest=this.api.getOnlineOrders(this.filter,before??undefined,this.queue).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:r=>{this.orders.set(more?[...this.orders(),...r.orders]:r.orders);this.nextBefore.set(r.nextBefore);this.loading.set(false);},
       error:e=>{this.error.set(message(e));this.loading.set(false);}
     });
