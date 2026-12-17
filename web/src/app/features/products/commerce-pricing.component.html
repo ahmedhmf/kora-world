@@ -1,0 +1,84 @@
+@if (allowed()) {
+  <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-5 sm:p-6 space-y-5" aria-label="Commerce pricing">
+    <div>
+      <h2 class="text-lg font-bold text-white">Commerce Pricing</h2>
+      <p class="text-sm text-zinc-400 mt-1">Selling prices per unit, separate from procurement and legacy prices.</p>
+      @if (editable && active) {
+        <p class="text-xs text-zinc-400 mt-2">Save each price independently. The product form below has its own Save button.</p>
+      } @else if (editable && !active) {
+        <p class="text-xs text-amber-300 mt-2">Inactive product — selling prices cannot be changed.</p>
+      }
+    </div>
+
+    @if (loading()) {
+      <p class="text-sm text-zinc-400" role="status">Loading commerce prices…</p>
+    } @else if (loadError()) {
+      <div class="bg-red-950/30 rounded-lg border border-red-900/50 px-4 py-3 flex flex-wrap items-center gap-3">
+        <p class="text-sm text-red-300 flex-1" role="alert">{{ loadError() }}</p>
+        <button type="button" class="px-3 py-1.5 rounded-lg border border-zinc-700 text-sm text-white hover:bg-zinc-800" (click)="load()">Retry</button>
+      </div>
+    } @else {
+      @for (group of [{ title: 'Retail', rows: retailRows() }, { title: 'B2B · Internal only', rows: b2bRows() }]; track group.title) {
+        <div class="space-y-2">
+          <h3 class="text-sm font-bold text-zinc-300">{{ group.title }}</h3>
+          @if (!group.rows.length) {
+            <p class="text-xs text-zinc-400">No active price list configured.</p>
+          }
+          @for (row of group.rows; track row.key) {
+            <div class="bg-zinc-950/50 border border-zinc-800 rounded-lg p-3 sm:p-4">
+              <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <label [attr.for]="editable && active ? 'commerce-' + row.key : null" class="text-sm font-semibold text-white">{{ label(row.kind) }}</label>
+                  <p class="text-xs text-zinc-400 mt-1">{{ description(row.kind) }}</p>
+                  <p class="text-xs text-zinc-500 mt-1">{{ row.price.marketCode === 'EG' ? 'Egypt' : row.price.marketCode }} · {{ row.price.currency }} · {{ taxLabel(row.price.taxTreatment) }}</p>
+                  @if (row.price.amountMinor === null) {
+                    <span class="text-xs text-amber-300 mt-2 inline-block">Not configured</span>
+                  } @else if (row.kind === 'retail' && retailReady(row)) {
+                    <span class="text-xs text-emerald-400 mt-2 inline-block">Retail price configured</span>
+                  } @else if (row.kind === 'retail') {
+                    <span class="text-xs text-amber-300 mt-2 inline-block">Retail price not ready</span>
+                  }
+                </div>
+                @if (editable && active) {
+                  <div class="sm:w-44 shrink-0 space-y-2">
+                    <div class="relative">
+                      <input type="text" inputmode="decimal" [id]="'commerce-' + row.key"
+                        [value]="row.draft" [disabled]="row.saving" placeholder="Not set"
+                        [attr.aria-invalid]="row.draft.trim() !== '' && validAmount(row) === null"
+                        [attr.aria-describedby]="'commerce-help-' + row.key"
+                        (input)="edit(row, $any($event.target).value)"
+                        (keydown.enter)="$event.preventDefault(); save(row.key)"
+                        class="w-full bg-zinc-900 border border-zinc-700 rounded-lg pl-3 pr-12 py-2 text-right text-white text-sm tabular-nums focus:outline-none focus:border-zinc-400 disabled:opacity-50">
+                      <span class="absolute right-3 top-2 text-sm text-zinc-400 pointer-events-none">{{ row.price.currency }}</span>
+                    </div>
+                    <button type="button" [disabled]="!canSave(row)" (click)="save(row.key)"
+                      class="w-full px-3 py-2 rounded-lg bg-white text-zinc-950 font-semibold text-xs hover:bg-zinc-200 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:cursor-not-allowed">
+                      {{ row.saving ? 'Saving…' : 'Save price' }}
+                    </button>
+                  </div>
+                } @else {
+                  <div class="text-right shrink-0 text-lg font-semibold text-white tabular-nums">
+                    {{ row.price.amountMinor === null ? '—' : formatPrice(row.price.amountMinor, row.price.minorUnitExponent) + ' ' + row.price.currency }}
+                  </div>
+                }
+              </div>
+              @if (editable && active) {
+                <div [id]="'commerce-help-' + row.key" aria-live="polite">
+                  @if (row.error) {
+                    <p class="text-xs text-red-300 mt-2" role="alert">{{ row.error }}</p>
+                  } @else if (row.saved) {
+                    <p class="text-xs text-emerald-400 mt-2">Price saved.</p>
+                  } @else if (row.draft.trim() && validAmount(row) === null) {
+                    <p class="text-xs text-amber-300 mt-2">Enter a positive amount with at most {{ row.price.minorUnitExponent }} decimal places within the supported range.</p>
+                  } @else if (!row.draft.trim() && row.price.amountMinor !== null) {
+                    <p class="text-xs text-amber-300 mt-2">Clearing a saved price is not supported. Enter a new positive price.</p>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    }
+  </section>
+}

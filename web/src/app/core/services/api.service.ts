@@ -4,6 +4,9 @@ import { Observable } from 'rxjs';
 import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, WarehouseStockInput, WarehouseTransferInput, WarehouseAction } from '../models/warehouse.model';
 import { Supplier, CreateSupplierDto } from '../models/supplier.model';
 import { Product, CreateProductDto } from '../models/product.model';
+import { RetailPrice, B2bPrice, B2bPriceTier } from '../models/commerce-pricing.model';
+import { ListingDraft, ListingState, ListingTarget, ListingView } from '../models/store-listing.model';
+import { ProductGroupSummary, ProductGroupDetail, ProductGroupVariant, ProductGroupCandidate, ProductGroupMembership, SetGroupVariantInput } from '../models/commerce-groups.model';
 import { Sample, CreateSampleDto } from '../models/sample.model';
 import { PurchaseOrder, CreatePurchaseOrderDto } from '../models/purchase-order.model';
 import { User, CreateUserDto } from '../models/user.model';
@@ -19,6 +22,32 @@ export class ApiService {
   private get base(): string {
     const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
     return isLocal ? 'http://localhost:3000' : '/api';
+  }
+
+  catalogImageUrl(listingId:number,mediaId:string):string {
+    return `${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}/image`;
+  }
+  uploadCatalogImage(listingId:number,revision:number,file:File) {
+    const form=new FormData(); form.append('revision',String(revision)); form.append('file',file);
+    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/upload`,form);
+  }
+  saveCatalogGallery(listingId:number,input:{revision:number;items:{id:string;isPrimary:boolean;altEn:string;altAr:string}[]}) {
+    return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/gallery`,input);
+  }
+  approveCatalogImage(listingId:number,mediaId:string,input:{revision:number;approved:boolean}) {
+    return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}/approval`,input);
+  }
+  removeCatalogImage(listingId:number,mediaId:string,revision:number) {
+    return this.http.delete<{revision:number}>(`${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}?revision=${revision}`);
+  }
+  getStoreListing(kind: ListingTarget, id: number) {
+    return this.http.get<ListingView>(`${this.base}/store-listings/${kind}/${id}`);
+  }
+  saveStoreListing(kind: 'sku' | 'group', id: number, draft: ListingDraft) {
+    return this.http.put<ListingView>(`${this.base}/store-listings/${kind}/${id}`, draft);
+  }
+  transitionStoreListing(kind: 'sku' | 'group', id: number, input: { revision: number; state: ListingState }) {
+    return this.http.put<ListingView>(`${this.base}/store-listings/${kind}/${id}/state`, input);
   }
 
   getGoodsReceipts(id: number) {
@@ -99,6 +128,56 @@ export class ApiService {
 
   deleteProduct(id: number): Observable<void> {
     return this.http.delete<void>(`${this.base}/products/${id}`);
+  }
+
+  // Independent commerce prices (internal staff APIs)
+  getRetailPrices(productId: number): Observable<RetailPrice[]> {
+    return this.http.get<RetailPrice[]>(`${this.base}/products/${productId}/retail-prices`);
+  }
+
+  setRetailPrice(productId: number, priceListId: number, amountMinor: number): Observable<RetailPrice> {
+    return this.http.put<RetailPrice>(`${this.base}/products/${productId}/retail-prices/${priceListId}`, { amountMinor });
+  }
+
+  getB2bPrices(productId: number): Observable<B2bPrice[]> {
+    return this.http.get<B2bPrice[]>(`${this.base}/products/${productId}/b2b-prices`);
+  }
+
+  setB2bPrice(productId: number, priceListId: number, tier: B2bPriceTier, amountMinor: number): Observable<B2bPrice> {
+    return this.http.put<B2bPrice>(`${this.base}/products/${productId}/b2b-prices/${priceListId}/${tier}`, { amountMinor });
+  }
+
+  // Commerce product families (internal staff API)
+  getProductGroups(): Observable<ProductGroupSummary[]> {
+    return this.http.get<ProductGroupSummary[]>(`${this.base}/product-groups`);
+  }
+
+  getProductGroupCandidates(): Observable<ProductGroupCandidate[]> {
+    return this.http.get<ProductGroupCandidate[]>(`${this.base}/product-groups/candidates`);
+  }
+
+  getProductGroupMembership(productId: number): Observable<ProductGroupMembership | null> {
+    return this.http.get<ProductGroupMembership | null>(`${this.base}/product-groups/for-product/${productId}`);
+  }
+
+  getProductGroup(groupId: number): Observable<ProductGroupDetail> {
+    return this.http.get<ProductGroupDetail>(`${this.base}/product-groups/${groupId}`);
+  }
+
+  createProductGroup(name: string): Observable<ProductGroupSummary> {
+    return this.http.post<ProductGroupSummary>(`${this.base}/product-groups`, { name });
+  }
+
+  renameProductGroup(groupId: number, name: string): Observable<ProductGroupDetail> {
+    return this.http.put<ProductGroupDetail>(`${this.base}/product-groups/${groupId}`, { name });
+  }
+
+  setProductGroupVariant(groupId: number, productId: number, input: SetGroupVariantInput): Observable<ProductGroupVariant> {
+    return this.http.put<ProductGroupVariant>(`${this.base}/product-groups/${groupId}/variants/${productId}`, input);
+  }
+
+  detachProductGroupVariant(groupId: number, productId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base}/product-groups/${groupId}/variants/${productId}`);
   }
 
   // Samples
@@ -412,3 +491,4 @@ export class ApiService {
     return this.http.delete<void>(`${this.base}/b2c-requests/${id}`);
   }
 }
+
