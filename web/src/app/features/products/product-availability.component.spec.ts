@@ -8,6 +8,7 @@ const base = 'http://localhost:3000/warehouses/products/';
 const snapshot: ProductAvailability = {
   productId:7,isActive:true,asOf:'2026-12-17T10:00:00Z',
   totals:{physical:100,excluded:15,eventProtected:20,available:65,eventShortfall:0},
+  reservation:{temporary:0,confirmed:0,held:0,onlineAvailable:0},
   allocation:{revision:0,online:0,b2b:0,retail:0,buffer:0,updatedAt:null,updatedById:null,allocated:0,unallocated:65,shortfall:0},
   warehouses:[{warehouseId:1,warehouseCode:'CAI',warehouseName:'Cairo warehouse',isActive:true,physical:100,excluded:15,eventProtected:20,available:65,eventShortfall:0}],
 };
@@ -32,6 +33,16 @@ describe('Product stock availability panel',()=>{
     expect(el.textContent).toContain('65');
     expect(el.textContent).toContain('Cairo warehouse');
     expect(el.textContent).toContain('Event-protected');
+  });
+
+  it('shows online hold quantities and prevents reducing allocation below held stock',()=>{
+    http.expectOne(base+'7/availability').flush({...snapshot,reservation:{temporary:4,confirmed:6,held:10,onlineAvailable:15},allocation:{...snapshot.allocation,online:25,allocated:25,unallocated:40}});
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Confirmed, awaiting fulfillment');
+    const component=fixture.componentInstance;
+    component.draft.set({online:9,b2b:0,retail:0,buffer:0});
+    expect(component.validDraft()).toBe(false);
+    component.save();http.expectNone(base+'7/allocations');
   });
 
   it('validates quantities and saves all four channels with the snapshot revision',()=>{
