@@ -30,6 +30,9 @@ export class WarehouseController {
   @Get(':id/report')
   report(@Param('id',ParseIntPipe) id:number){return this.service.report(id);}
 
+  @Get('products/:productId/availability')
+  availability(@Param('productId', ParseIntPipe) productId: number) { return this.service.productAvailability(productId); }
+
   @Get(':id/stock')
   stock(@Param('id', ParseIntPipe) id: number) { return this.service.stock(id); }
 
