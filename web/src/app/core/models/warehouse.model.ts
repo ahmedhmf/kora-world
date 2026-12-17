@@ -25,4 +25,17 @@ export interface ProductAvailability {
   asOf: string;
   totals: StockAvailabilityQuantities;
   warehouses: WarehouseAvailability[];
+  allocation: ChannelAllocation;
+  reservation: { temporary:number; confirmed:number; held:number; onlineAvailable:number };
 }
+
+export type ChannelAllocationQuantities = {online:number; b2b:number; retail:number; buffer:number};
+export interface ChannelAllocation extends ChannelAllocationQuantities {
+  revision:number;
+  updatedAt:string|null;
+  updatedById:number|null;
+  allocated:number;
+  unallocated:number;
+  shortfall:number;
+}
+export interface ChannelAllocationInput extends ChannelAllocationQuantities { expectedRevision:number; }

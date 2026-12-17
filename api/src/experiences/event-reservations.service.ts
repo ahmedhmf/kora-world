@@ -40,7 +40,8 @@ export class EventReservationsService {
       if(lock) await m.query(`INSERT INTO ${table}(location_id,${column},quantity) VALUES($1,$2,0) ON CONFLICT DO NOTHING`,[dto.locationId,item.inventoryId]);
       const [stock]=await m.query(`SELECT quantity FROM ${table} WHERE location_id=$1 AND ${column}=$2`+(lock?' FOR UPDATE':''),[dto.locationId,item.inventoryId]);
       const [peak]=await m.query('SELECT warehouse_reserved_peak($1,$2,$3,$4,$5,$6) AS quantity',[dto.locationId,product?item.inventoryId:null,product?null:item.inventoryId,ctx.start,ctx.end,eventId]);
-      const physical=stock?.quantity??0,reservedByOthers=Number(peak.quantity),available=Math.max(0,physical-reservedByOthers);
+      const [commerce]= product ? await m.query('SELECT commerce_reserved_quantity($1,$2) AS quantity',[dto.locationId,item.inventoryId]) : [{quantity:0}];
+      const physical=stock?.quantity??0,reservedByOthers=Number(peak.quantity)+Number(commerce.quantity),available=Math.max(0,physical-reservedByOthers);
       result.push({...item,physical,reservedByOthers,available,missing:Math.max(0,item.quantity-available)});
     }
     return result;
@@ -67,7 +68,8 @@ export class EventReservationsService {
     if(balance.quantity+delta<0)throw new BadRequestException('Insufficient physical stock for reservation #'+r.id);
     if(delta<0){
       const [peak]=await m.query("SELECT warehouse_reserved_peak($1,$2,$3,NOW(),'infinity'::timestamptz,NULL) AS quantity",[r.location_id,r.product_id,r.equipment_id]);
-      if(balance.quantity+delta<Number(peak.quantity))throw new BadRequestException('Dispatch would leave insufficient physical stock for another event. Review future reservations first.');
+      const [commerce]= product ? await m.query('SELECT commerce_reserved_quantity($1,$2) AS quantity',[r.location_id,r.product_id]) : [{quantity:0}];
+      if(balance.quantity+delta<Number(peak.quantity)+Number(commerce.quantity))throw new BadRequestException('Dispatch would leave insufficient physical stock for another event. Review future reservations first.');
     }
     await m.query(`UPDATE ${stock} SET quantity=quantity+$3 WHERE location_id=$1 AND ${column}=$2`,[r.location_id,item,delta]);
     await m.query(`INSERT INTO ${movements}(warehouse_id,location_id,${column},quantity_change,movement_type,reference,notes,performed_by_id)

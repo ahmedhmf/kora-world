@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Post, Put, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -32,6 +32,13 @@ export class WarehouseController {
 
   @Get('products/:productId/availability')
   availability(@Param('productId', ParseIntPipe) productId: number) { return this.service.productAvailability(productId); }
+
+  @Put('products/:productId/allocations')
+  setAllocation(@Param('productId', ParseIntPipe) productId: number,
+    @Body() dto: {expectedRevision: number; online: number; b2b: number; retail: number; buffer: number},
+    @Req() req: AuthenticatedRequest) {
+    return this.service.setChannelAllocation(productId, dto, req.user.sub);
+  }
 
   @Get(':id/stock')
   stock(@Param('id', ParseIntPipe) id: number) { return this.service.stock(id); }

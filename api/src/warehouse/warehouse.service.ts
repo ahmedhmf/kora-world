@@ -1,5 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
+
+const allocationChannels = ['online', 'b2b', 'retail', 'buffer'] as const;
+type ChannelQuantities = Record<typeof allocationChannels[number], number>;
+type AllocationInput = ChannelQuantities & { expectedRevision: number };
 
 type AvailabilityQuantities = {
   physical: number;
@@ -90,7 +94,10 @@ export class WarehouseService {
   async productAvailability(productId: number) {
     this.positiveId(productId, 'product');
     if (productId > 2147483647) throw new BadRequestException('Invalid product');
-    return this.db.transaction('REPEATABLE READ', async m => {
+    return this.db.transaction('REPEATABLE READ', async m => this.availabilitySnapshot(m, productId));
+  }
+
+  private async availabilitySnapshot(m: EntityManager, productId: number) {
       const [product] = await m.query('SELECT id, is_active AS "isActive", NOW() AS "asOf" FROM products WHERE id=$1', [productId]);
       if (!product) throw new NotFoundException('Product not found');
       const rows = await m.query(`
@@ -127,7 +134,63 @@ export class WarehouseService {
         available: acc.available + w.available,
         eventShortfall: acc.eventShortfall + w.eventShortfall,
       }), {physical:0, excluded:0, eventProtected:0, available:0, eventShortfall:0});
-      return {productId, isActive: product.isActive, asOf: product.asOf, totals, warehouses};
+      const [plan] = await m.query(`
+        SELECT revision,online,b2b,retail,buffer,updated_at AS "updatedAt",updated_by_id AS "updatedById"
+        FROM commerce_channel_allocation_revisions WHERE product_id=$1 ORDER BY revision DESC LIMIT 1
+      `, [productId]);
+      const allocation = plan ?? {revision:0, online:0, b2b:0, retail:0, buffer:0, updatedAt:null, updatedById:null};
+      const allocated = allocationChannels.reduce((total, key) => total + Number(allocation[key]), 0);
+      const [holds] = await m.query(`
+        SELECT COALESCE(SUM(l.quantity) FILTER (WHERE r.status='held' AND r.expires_at>statement_timestamp()),0) AS temporary,
+          COALESCE(SUM(l.quantity) FILTER (WHERE r.status='confirmed'),0) AS confirmed
+        FROM commerce_stock_reservation_lines l JOIN commerce_stock_reservations r USING(reference)
+        WHERE l.product_id=$1
+      `,[productId]);
+      const temporary=Number(holds.temporary), confirmed=Number(holds.confirmed), held=temporary+confirmed;
+      // Use location-clamped remaining physical quantities; do not borrow from a shortfall elsewhere.
+      const [free] = await m.query(`
+        SELECT COALESCE(SUM(GREATEST(s.quantity-warehouse_reserved_peak(s.location_id,s.product_id,NULL,statement_timestamp(),'infinity'::timestamptz,NULL)
+          -commerce_reserved_quantity(s.location_id,s.product_id),0)),0) AS quantity
+        FROM warehouse_stock s JOIN warehouse_locations l ON l.id=s.location_id JOIN warehouse_sites w ON w.id=l.warehouse_id
+        WHERE s.product_id=$1 AND $2::boolean AND l.is_active AND w.is_active
+      `,[productId,product.isActive]);
+      const onlineAvailable=Math.max(0,Math.min(allocation.online-held,Number(free.quantity)-allocation.b2b-allocation.retail-allocation.buffer));
+      return {productId, isActive: product.isActive, asOf: product.asOf, totals, warehouses,
+        reservation: {temporary,confirmed,held,onlineAvailable},
+        allocation: {...allocation, allocated, unallocated: Math.max(totals.available-allocated,0),
+          shortfall: Math.max(allocated-totals.available,0)}};
+  }
+
+  // An allocation is an internal planning limit, not a physical stock movement or reservation.
+  // Serialize allocation edits for the same SKU, recheck the current warehouse snapshot and reject stale edits.
+  async setChannelAllocation(productId: number, dto: AllocationInput, userId: number) {
+    this.positiveId(productId, 'product');
+    this.positiveId(userId, 'user');
+    if (productId > 2147483647 || !dto || !Number.isInteger(dto.expectedRevision) ||
+        dto.expectedRevision < 0 || dto.expectedRevision >= 2147483647 ||
+        allocationChannels.some(key => !Number.isInteger(dto[key]) || dto[key] < 0 || dto[key] > 2147483647)) {
+      throw new BadRequestException('Supply a revision and four non-negative whole-number channel quantities');
+    }
+    const requested = allocationChannels.reduce((total,key)=>total+dto[key],0);
+    return this.db.transaction('READ COMMITTED', async m => {
+      // Existing warehouse writers are intentionally not blocked by allocation plans.
+      // Product row lock serializes allocation edits only; each new snapshot uses committed stock.
+      const [product] = await m.query('SELECT id FROM products WHERE id=$1 FOR NO KEY UPDATE',[productId]);
+      if (!product) throw new NotFoundException('Product not found');
+      const current = await this.availabilitySnapshot(m, productId);
+      if (current.allocation.revision !== dto.expectedRevision) {
+        throw new ConflictException('Allocation changed; refresh and review the current plan');
+      }
+      if (dto.online < current.reservation.held) throw new ConflictException('Online allocation cannot be less than active stock reservations');
+      if (requested > current.totals.available) {
+        throw new BadRequestException('Allocation exceeds currently available stock');
+      }
+      if (current.allocation.revision > 0 && allocationChannels.every(key=>current.allocation[key]===dto[key])) return current;
+      await m.query(`
+        INSERT INTO commerce_channel_allocation_revisions(product_id,revision,online,b2b,retail,buffer,updated_by_id)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)
+      `, [productId,dto.expectedRevision+1,dto.online,dto.b2b,dto.retail,dto.buffer,userId]);
+      return this.availabilitySnapshot(m, productId);
     });
   }
 

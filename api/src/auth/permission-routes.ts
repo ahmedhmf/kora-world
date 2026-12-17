@@ -31,7 +31,7 @@ export function permissionForRequest(controller: string, handler: string, method
     case 'ProductsController': return write ? 'products' : undefined;
     case 'SuppliersController': return write ? 'suppliers' : undefined;
     case 'PurchaseOrdersController': return write ? 'purchaseOrders' : undefined;
-    case 'WarehouseController': case 'EquipmentController': case 'GoodsReceiptsController': return write ? 'warehouseModify' : 'warehouseView';
+    case 'CommerceReservationsController': case 'WarehouseController': case 'EquipmentController': case 'GoodsReceiptsController': return write ? 'warehouseModify' : 'warehouseView';
     case 'EventsController': case 'EventOffersController': case 'EventOperationsController': case 'ExperiencesController': case 'EventExperiencesController': return write ? 'events' : undefined;
     case 'EventReservationsController': return write ? 'warehouseModify' : 'warehouseView';
     case 'AcademyController': case 'AcademyLearningController': return 'academy';

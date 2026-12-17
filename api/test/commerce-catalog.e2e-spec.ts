@@ -15,6 +15,8 @@ import { CommerceListingsController } from '../src/commerce-listings/commerce-li
 import { CommerceListingsService } from '../src/commerce-listings/commerce-listings.service';
 import { CommerceMediaController } from '../src/commerce-media/commerce-media.controller';
 import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
+import { CommerceReservationsController } from '../src/warehouse/commerce-reservations.controller';
+import { CommerceReservationsService } from '../src/warehouse/commerce-reservations.service';
 import { WarehouseController } from '../src/warehouse/warehouse.controller';
 import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { sanitizeImage } from '../src/commerce-media/catalog-image';
@@ -25,10 +27,11 @@ describe('Commerce catalog HTTP contracts',()=>{
   let webp:Buffer;
   const secret='isolated-commerce-http-test-key';
   const id='11111111-1111-4111-8111-111111111111';
-  const actors=['admin','employee','supplier','accountant','accountant'];
+  const actors=['admin','employee','supplier','accountant','accountant','accountant'];
   // Actual AuthGuard and RolesGuard run; user lookup and unrelated persistence are mocked.
   const jwt=(sub:number)=>'Bearer '+signJwt({sub,role:'admin',name:'Fixture',email:'fixture@example.invalid'} as Parameters<typeof signJwt>[0],secret,60);
-  const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]})};
+  const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]}),setChannelAllocation:jest.fn().mockResolvedValue({productId:1,allocation:{revision:1}})};
+  const reservations={reserve:jest.fn().mockResolvedValue({status:'held'}),get:jest.fn().mockResolvedValue({status:'held'}),transition:jest.fn().mockResolvedValue({status:'confirmed'})};
   const pricing={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:319900})};
   const b2b={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:210000})};
   const groups={list:jest.fn().mockResolvedValue([])};
@@ -44,17 +47,17 @@ describe('Commerce catalog HTTP contracts',()=>{
     png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
     webp=(await sanitizeImage({originalname:'fixture.png',mimetype:'image/png',size:png.length,buffer:png})).data;
     const module=await Test.createTestingModule({
-      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController,WarehouseController],
+      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController,WarehouseController,CommerceReservationsController],
       providers:[
         {provide:ConfigService,useValue:{get:(key:string)=>key==='JWT_SECRET'?secret:undefined}},
         {provide:DataSource,useValue:{getRepository:()=>({findOne:async(args:{where:{id:number}})=>{
           const sub=args.where.id;const role=actors[sub-1];
-          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true,warehouseView:sub!==5}}:null;
+          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true,warehouseView:sub!==5,warehouseModify:sub!==6}}:null;
         }})}},
         {provide:CommercePricingService,useValue:pricing},{provide:B2bPricingService,useValue:b2b},
         {provide:CommerceGroupsService,useValue:groups},{provide:CommerceListingsService,useValue:listings},
         {provide:CommerceMediaService,useValue:media},
-        {provide:WarehouseService,useValue:warehouse},
+        {provide:WarehouseService,useValue:warehouse},{provide:CommerceReservationsService,useValue:reservations},
       ],
     }).compile();
     app=module.createNestApplication();
@@ -75,6 +78,29 @@ describe('Commerce catalog HTTP contracts',()=>{
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(4)).expect(200);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(5)).expect(403);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(2)).expect(200);
+  });
+  it('requires warehouse-modify access and forwards draft revision and actor for allocation edits',async()=>{
+    const path='/warehouses/products/7/allocations';
+    const dto={expectedRevision:0,online:12,b2b:3,retail:4,buffer:5};
+    await request(app.getHttpServer()).put(path).send(dto).expect(401);
+    await request(app.getHttpServer()).put(path).set('Authorization',jwt(3)).send(dto).expect(403);
+    await request(app.getHttpServer()).put(path).set('Authorization',jwt(6)).send(dto).expect(403);
+    await request(app.getHttpServer()).put(path).set('Authorization',jwt(2)).send(dto).expect(200);
+    expect(warehouse.setChannelAllocation).toHaveBeenLastCalledWith(7,dto,2);
+    await request(app.getHttpServer()).put(path).set('Authorization',jwt(4)).send(dto).expect(200);
+    expect(warehouse.setChannelAllocation).toHaveBeenLastCalledWith(7,dto,4);
+  });
+  it('protects reservation lifecycle using existing warehouse permissions',async()=>{
+    const path='/commerce-reservations',dto={reference:'test',items:[{productId:7,quantity:2}]};
+    await request(app.getHttpServer()).post(path).send(dto).expect(401);
+    await request(app.getHttpServer()).post(path).set('Authorization',jwt(3)).send(dto).expect(403);
+    await request(app.getHttpServer()).post(path).set('Authorization',jwt(6)).send(dto).expect(403);
+    await request(app.getHttpServer()).post(path).set('Authorization',jwt(2)).send(dto).expect(201);
+    expect(reservations.reserve).toHaveBeenLastCalledWith(dto,2);
+    await request(app.getHttpServer()).get(path+'/test').set('Authorization',jwt(5)).expect(403);
+    await request(app.getHttpServer()).get(path+'/test').set('Authorization',jwt(4)).expect(200);
+    await request(app.getHttpServer()).post(path+'/test/confirm').set('Authorization',jwt(1)).expect(201);
+    expect(reservations.transition).toHaveBeenLastCalledWith('test','confirm',1);
   });
   it('returns the requested SKU availability to staff',async()=>{
     await request(app.getHttpServer()).get('/warehouses/products/7/availability').set('Authorization',jwt(1)).expect(200);
