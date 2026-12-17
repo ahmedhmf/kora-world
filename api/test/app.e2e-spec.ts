@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { ProductsService } from '../src/products/products.service';
 import { ProductCategory } from '../src/products/entities/product.entity';
+import { CommerceReservationsService } from '../src/warehouse/commerce-reservations.service';
 import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { AppModule } from './../src/app.module';
 
@@ -145,6 +146,56 @@ describe('AppController (e2e)', () => {
     expect((await service.productAvailability(sku.id)).totals).toEqual({physical:165,excluded:165,eventProtected:0,available:0,eventShortfall:0});
     await expect(service.productAvailability(0)).rejects.toThrow('Invalid product');
     await expect(service.productAvailability(2147483647)).rejects.toThrow('Product not found');
+  },30000);
+
+  (rehearsal ? it : it.skip)('protects location-backed online holds, expires, confirms and fulfills exactly once', async ()=>{
+    const db=app.get(DataSource), warehouse=app.get(WarehouseService), commerce=app.get(CommerceReservationsService);
+    const [target]=await db.query('SELECT current_database() AS database');
+    if(target.database!=='kora_test')throw new Error('Unsafe reservation fixture database');
+    const tag=randomUUID().slice(0,8);
+    const [actor]=await db.query('INSERT INTO users(email,password,name,role) VALUES($1,$2,$3,$4) RETURNING id',[tag+'@reservation.example.invalid','fixture','Reservation fixture','admin']);
+    const [supplier]=await db.query('INSERT INTO suppliers(name) VALUES($1) RETURNING id',['Reservation '+tag]);
+    const product=async(code:string)=>(await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price) VALUES($1,$2,$2,10) RETURNING id',[supplier.id,code+'-'+tag]))[0].id;
+    const sku=await product('HOLD'),other=await product('OTHER');
+    const [site]=await db.query('INSERT INTO warehouse_sites(code,name) VALUES($1,$1) RETURNING id',['H-'+tag]);
+    const [loc]=await db.query("INSERT INTO warehouse_locations(warehouse_id,code,name) VALUES($1,'A','A') RETURNING id",[site.id]);
+    await db.query('INSERT INTO warehouse_stock(location_id,product_id,quantity) VALUES($1,$2,100),($1,$3,20)',[loc.id,sku,other]);
+    const [event]=await db.query("INSERT INTO events(title,category,start_date,end_date) VALUES($1,'other',NOW(),NOW()+interval '10 days') RETURNING id",['Reservation '+tag]);
+    const eventHold=(qty:number)=>db.query("INSERT INTO event_stock_reservations(event_id,warehouse_id,location_id,product_id,quantity,starts_at,ends_at,status) VALUES($1,$2,$3,$4,$5,NOW()+interval '1 day',NOW()+interval '3 days','active')",[event.id,site.id,loc.id,sku,qty]);
+    await eventHold(20);
+    const plan={expectedRevision:0,online:60,b2b:10,retail:5,buffer:5};
+    await warehouse.setChannelAllocation(sku,plan,actor.id);
+    await warehouse.setChannelAllocation(other,{...plan,online:10,b2b:0,retail:0,buffer:0},actor.id);
+    const input=(key:string,quantity:number)=>({reference:tag+'-'+key,items:[{productId:sku,quantity}]});
+    const reserve=(key:string,quantity:number)=>commerce.reserve(input(key,quantity),actor.id);
+    await expect(commerce.reserve({reference:tag+'-atomic',items:[{productId:sku,quantity:10},{productId:other,quantity:11}]},actor.id)).rejects.toThrow('Insufficient');
+    await expect(commerce.get(tag+'-atomic')).rejects.toThrow('not found');
+    const results=await Promise.allSettled([reserve('one',40),reserve('two',40)]);
+    expect(results.filter(x=>x.status==='fulfilled')).toHaveLength(1);
+    const winner=results[0].status==='fulfilled'?'one':'two';
+    const reference=tag+'-'+winner;
+    expect((await reserve(winner,40)).status).toBe('held');
+    await expect(reserve(winner,39)).rejects.toThrow('different items');
+    expect((await warehouse.productAvailability(sku)).reservation).toEqual({temporary:40,confirmed:0,held:40,onlineAvailable:20});
+    expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(10);
+    await expect(warehouse.setChannelAllocation(sku,{...plan,expectedRevision:1,online:39},actor.id)).rejects.toThrow('active stock reservations');
+    await expect(db.query('UPDATE warehouse_stock SET quantity=50 WHERE product_id=$1 AND location_id=$2',[sku,loc.id])).rejects.toThrow('reserved for online orders');
+    await expect(eventHold(50)).rejects.toThrow('conflicts with online stock holds');
+    expect((await commerce.transition(reference,'cancel',actor.id)).status).toBe('cancelled');
+    expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(60);
+    const exp=await reserve('expired',60);
+    await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[exp.reference]);
+    expect((await commerce.get(exp.reference)).status).toBe('expired');
+    expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(60);
+    await expect(commerce.transition(exp.reference,'confirm',actor.id)).rejects.toThrow('expired');
+    const paid=await reserve('paid',20);
+    expect((await commerce.transition(paid.reference,'confirm',actor.id)).status).toBe('confirmed');
+    await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[paid.reference]);
+    expect((await warehouse.productAvailability(sku)).reservation.confirmed).toBe(20);
+    expect((await commerce.transition(paid.reference,'fulfill',actor.id)).status).toBe('fulfilled');
+    expect((await commerce.transition(paid.reference,'fulfill',actor.id)).status).toBe('fulfilled');
+    expect((await warehouse.productAvailability(sku))).toMatchObject({totals:{physical:80,available:60},allocation:{revision:2,online:40},reservation:{held:0,onlineAvailable:40}});
+    expect(await db.query('SELECT quantity_change FROM warehouse_movements WHERE reference=$1',['WEB-'+paid.reference])).toEqual([{quantity_change:-20}]);
   },30000);
 
   afterEach(async () => {
