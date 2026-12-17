@@ -1,7 +1,7 @@
 # Commerce Phase 2 — Step 2.1: Stock availability
 
 ## Scope
-Read-only staff endpoint `GET /warehouses/products/:productId/availability` and a SKU-specific panel on Product Details. It uses existing warehouse and event tables and the existing reservation peak function. No new migration, stock movement, price change, or public endpoints.
+Read-only internal endpoint `GET /warehouses/products/:productId/availability` and a SKU-specific panel on Product Details. It uses existing warehouse and event tables and the existing reservation peak function. No new migration, stock movement, price change, or public endpoints. Access follows existing warehouse authorization: administrators, employees, and accountants with warehouseView permission; suppliers and unauthenticated callers are denied.
 
 ## Calculation
 Read the product and warehouse snapshot using REPEATABLE READ; report the snapshot timestamp.
@@ -22,6 +22,6 @@ This is available warehouse stock **before sales-channel allocation**, not an e-
 
 ## Verification
 - PostgreSQL fixture uses actual migrated tables; verifies separate SKUs, active/inactive storage, nonoverlapping and overlapping event peaks, past/cancelled/dispatched commitments, inconsistent reservation shortfall, no-stock and inactive SKU, read-only snapshot.
-- HTTP contract staff-only authentication, validation and SKU forwarding.
+- HTTP contract internal authentication, warehouse-view authorization, validation and SKU forwarding.
 - Angular panel load, refresh/error and request cancellation when changing SKU.
 - No merge or deployment without approval.
