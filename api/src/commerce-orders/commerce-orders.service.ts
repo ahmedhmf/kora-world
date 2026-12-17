@@ -6,11 +6,11 @@ import { CommerceReservationsService } from '../warehouse/commerce-reservations.
 const MAX=2147483647;
 const STATES=['awaiting_payment','confirmed','fulfilled','cancelled','expired'] as const;
 type LineInput={productId:number;quantity:number;expectedUnitPriceMinor:number};
-type CreateInput={requestKey:string;customerName:string;customerPhone:string;customerEmail?:string;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingMinor:number;items:LineInput[]};
-type Action='confirm'|'cancel'|'refund-cancel'|'fulfill';
+type CreateInput={requestKey:string;customerName:string;customerPhone:string;customerEmail?:string;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingMinor:number;shippingMode?:'manual'|'zone';paymentMethod?:'prepaid'|'cod';items:LineInput[]};
+type Action='confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
 const statusSql="CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END";
 const listSql=`SELECT o.id, 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
-  o.customer_name AS "customerName", o.currency, o.total_minor AS "totalMinor", o.payment_status AS "paymentStatus",
+  o.customer_name AS "customerName", o.currency, o.total_minor AS "totalMinor", o.payment_status AS "paymentStatus",o.payment_method AS "paymentMethod",(SELECT status FROM commerce_shipments WHERE order_id=o.id) AS "shipmentStatus",
   ${statusSql} AS status, o.created_at AS "createdAt", r.expires_at AS "expiresAt"
   FROM commerce_orders o JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference`;
 function integer(v:unknown,field:string,min=1,max=MAX):number {
@@ -32,15 +32,44 @@ function parse(dto:CreateInput){
   if(customerEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail))throw new BadRequestException('Invalid email');
   const customerPhone=str(dto.customerPhone,'phone',40);
   if(!/^[+0-9 ()-]{6,40}$/.test(customerPhone)||customerPhone.replace(/\D/g,'').length<6)throw new BadRequestException('Invalid phone');
+  if(dto.shippingMode!==undefined&&!['manual','zone'].includes(dto.shippingMode))throw new BadRequestException('Invalid shipping mode');
+  if(dto.paymentMethod!==undefined&&!['prepaid','cod'].includes(dto.paymentMethod))throw new BadRequestException('Invalid payment method');
   return {requestKey:key,customerName:str(dto.customerName,'customer name',160),customerPhone,customerEmail,
     shippingAddress:str(dto.shippingAddress,'shipping address',500),shippingCity:str(dto.shippingCity,'city',100),
-    shippingGovernorate:str(dto.shippingGovernorate,'governorate',100),shippingMinor:integer(dto.shippingMinor,'shipping amount',0),items};
+    shippingGovernorate:str(dto.shippingGovernorate,'governorate',100),shippingMinor:integer(dto.shippingMinor,'shipping amount',0),items,
+    ...(dto.shippingMode==='zone'?{shippingMode:'zone' as const}:{}),...(dto.paymentMethod==='cod'?{paymentMethod:'cod' as const}:{})};
 }
 @Injectable()
 export class CommerceOrdersService {
   constructor(private readonly db:DataSource,private readonly reservations:CommerceReservationsService) {}
   private async history(m:EntityManager,id:number,action:string,userId:number){
     await m.query('INSERT INTO commerce_order_history(order_id,action,actor_id) VALUES($1,$2,$3)',[id,action,userId]);
+  }
+  async shippingRates(){
+    return this.db.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
+  }
+  async saveShippingRate(body:unknown,userId:number){
+    const b=(body??{}) as {governorate?:unknown;rateMinor?:unknown;freeFromMinor?:unknown;active?:unknown;revision?:unknown};
+    const governorate=str(b.governorate,'governorate',100),key=governorate.toLowerCase().replace(/\s+/g,' ');
+    const rate=integer(b.rateMinor,'shipping rate',0),free=b.freeFromMinor===null?null:integer(b.freeFromMinor,'free shipping threshold');
+    const revision=integer(b.revision,'rate revision',0);
+    if(typeof b.active!=='boolean')throw new BadRequestException('Invalid active flag');
+    return this.db.transaction(async m=>{
+      await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-shipping:'||$1,0))",[key]);
+      const [old]=await m.query('SELECT id,revision FROM commerce_shipping_rates WHERE governorate_key=$1 FOR UPDATE',[key]);
+      if((old?.revision??0)!==revision)throw new ConflictException('Shipping rate changed; refresh');
+      if(old)await m.query('UPDATE commerce_shipping_rates SET governorate=$2,rate_minor=$3,free_from_minor=$4,active=$5,revision=revision+1,updated_by_id=$6,updated_at=NOW() WHERE id=$1',[old.id,governorate,rate,free,b.active,userId]);
+      else await m.query('INSERT INTO commerce_shipping_rates(governorate,governorate_key,rate_minor,free_from_minor,active,updated_by_id) VALUES($1,$2,$3,$4,$5,$6)',[governorate,key,rate,free,b.active,userId]);
+      return m.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
+    });
+  }
+  private async quote(m:EntityManager,governorate:string,subtotal:number,lock=false){
+    const [rate]=await m.query('SELECT id,governorate,rate_minor,free_from_minor,revision FROM commerce_shipping_rates WHERE governorate_key=$1 AND active'+(lock?' FOR SHARE':''),[governorate.toLowerCase().replace(/\s+/g,' ')]);
+    if(!rate)throw new BadRequestException('No active shipping rate for this governorate');
+    return {rateId:rate.id,governorate:rate.governorate,revision:rate.revision,shippingMinor:rate.free_from_minor!==null&&subtotal>=rate.free_from_minor?0:rate.rate_minor};
+  }
+  shippingQuote(governorate:string,subtotal:string){
+    return this.db.transaction(m=>this.quote(m,str(governorate,'governorate',100),integer(Number(subtotal),'subtotal')));
   }
   async list(status?:string,before?:string){
     if(status&&!STATES.includes(status as typeof STATES[number]))throw new BadRequestException('Invalid order status');
@@ -56,7 +85,7 @@ export class CommerceOrdersService {
       shipping_address AS "shippingAddress", shipping_city AS "shippingCity", shipping_governorate AS "shippingGovernorate",
       shipping_country AS "shippingCountry", subtotal_minor AS "subtotalMinor", shipping_minor AS "shippingMinor",
       payment_reference AS "paymentReference", refund_reference AS "refundReference", cancel_reason AS "cancelReason",
-      reservation_reference AS "reservationReference",updated_at AS "updatedAt" FROM commerce_orders WHERE id=$1`,[id]);
+      reservation_reference AS "reservationReference",shipping_mode AS "shippingMode",shipping_workflow AS "shippingWorkflow",updated_at AS "updatedAt" FROM commerce_orders WHERE id=$1`,[id]);
     const lines=await m.query(`SELECT product_id AS "productId",article_number AS "articleNumber",product_name AS "productName",size_label AS "sizeLabel",
       color_label AS "colorLabel",quantity,unit_price_minor AS "unitPriceMinor",line_total_minor AS "lineTotalMinor",price_list_code AS "priceListCode"
       FROM commerce_order_lines WHERE order_id=$1 ORDER BY product_id`,[id]);
@@ -65,7 +94,9 @@ export class CommerceOrdersService {
     const locations=await m.query(`SELECT l.product_id AS "productId",w.name AS "warehouseName",loc.code AS "locationCode",l.quantity
       FROM commerce_stock_reservation_lines l JOIN warehouse_locations loc ON loc.id=l.location_id
       JOIN warehouse_sites w ON w.id=loc.warehouse_id WHERE l.reference=$1 ORDER BY l.product_id,l.location_id`,[detail.reservationReference]);
-    return {...summary,...detail,lines,history,locations};
+    const [shipment]=await m.query(`SELECT status,courier,tracking_number AS "trackingNumber",failure_reason AS "failureReason",return_note AS "returnNote",
+      restocked,packed_at AS "packedAt",dispatched_at AS "dispatchedAt",delivered_at AS "deliveredAt",returned_at AS "returnedAt" FROM commerce_shipments WHERE order_id=$1`,[id]);
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
@@ -93,28 +124,85 @@ export class CommerceOrdersService {
         if(!Number.isSafeInteger(subtotal)||subtotal>MAX||subtotal+input.shippingMinor>MAX)throw new BadRequestException('Order total is too large');
         priced.push({item,article:p.article_number,name:p.name,size:p.size,color:p.color,amount:p.amount_minor,total});
       }
+      const rate=input.shippingMode==='zone'?await this.quote(m,input.shippingGovernorate,subtotal,true):null;
+      if(rate&&rate.shippingMinor!==input.shippingMinor)throw new ConflictException('Shipping quote changed; refresh');
+      const cod=input.paymentMethod==='cod';
+      if(cod)await this.reservations.transitionInTransaction(m,reference,'confirm',userId,true);
       const [order]=await m.query(`INSERT INTO commerce_orders(request_key,request_hash,reservation_reference,customer_name,customer_phone,customer_email,
-        shipping_address,shipping_city,shipping_governorate,subtotal_minor,shipping_minor,total_minor,created_by_id)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,[input.requestKey,hash,reference,input.customerName,input.customerPhone,input.customerEmail,
-        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal+input.shippingMinor,userId]);
+        shipping_address,shipping_city,shipping_governorate,subtotal_minor,shipping_minor,total_minor,created_by_id,payment_method,state,shipping_mode,shipping_rate_id,shipping_rate_revision)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[input.requestKey,hash,reference,input.customerName,input.customerPhone,input.customerEmail,
+        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal+input.shippingMinor,userId,cod?'cod':'prepaid',cod?'confirmed':'awaiting_payment',input.shippingMode??'manual',rate?.rateId??null,rate?.revision??null]);
       for(const p of priced)await m.query(`INSERT INTO commerce_order_lines(order_id,product_id,article_number,product_name,size_label,color_label,quantity,unit_price_minor,line_total_minor,price_list_code)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EG-RETAIL-EGP')`,[order.id,p.item.productId,p.article,p.name,p.size,p.color,p.item.quantity,p.amount,p.total]);
       await this.history(m,order.id,'created',userId);
+      if(cod)await this.history(m,order.id,'cod_confirmed',userId);
       return this.read(m,order.id);
     });
   }
   async transition(id:number,action:Action,body:unknown,userId:number){
     integer(id,'order ID');
-    const input=(body??{}) as {reference?:unknown;amountMinor?:unknown;reason?:unknown};
-    const ref=action==='confirm'||action==='refund-cancel'?str(input.reference,'external payment/refund reference',160):null;
+    const input=(body??{}) as {reference?:unknown;amountMinor?:unknown;reason?:unknown;courier?:unknown;trackingNumber?:unknown;restock?:unknown};
+    const ref=action==='confirm'||action==='refund-cancel'||action==='refund-return'?str(input.reference,'external payment/refund reference',160):null;
     const amount=ref?integer(input.amountMinor,'verified payment/refund amount'):null;
     const reason=action==='cancel'||action==='refund-cancel'?str(input.reason,'cancellation reason',500):null;
     try{return await this.db.transaction('READ COMMITTED',async m=>{
       const [o]=await m.query('SELECT * FROM commerce_orders WHERE id=$1 FOR UPDATE',[id]);
       if(!o)throw new NotFoundException('Online order not found');
+      const [shipment]=await m.query('SELECT * FROM commerce_shipments WHERE order_id=$1 FOR UPDATE',[id]);
       if(ref&&amount!==o.total_minor)throw new ConflictException('Verified amount must equal the order total');
-      if(action==='confirm'){
+      if(action==='pack'){
+        if(shipment?.status==='packed')return this.read(m,id);
+        if(shipment||o.state!=='confirmed')throw new ConflictException('Only a confirmed order can be packed');
+        await m.query("INSERT INTO commerce_shipments(order_id,status) VALUES($1,'packed')",[id]);
+        await this.history(m,id,'packed',userId);
+      }else if(action==='dispatch'){
+        const courier=str(input.courier,'courier',100),tracking=str(input.trackingNumber,'tracking number',120);
+        if(shipment?.status==='dispatched'&&shipment.courier===courier&&shipment.tracking_number===tracking)return this.read(m,id);
+        if(shipment?.status!=='packed'||o.state!=='confirmed')throw new ConflictException('Pack the confirmed order before dispatch');
+        await this.reservations.transitionInTransaction(m,o.reservation_reference,'fulfill',userId,true);
+        await m.query("UPDATE commerce_orders SET state='fulfilled',updated_at=clock_timestamp() WHERE id=$1",[id]);
+        await m.query("UPDATE commerce_shipments SET status='dispatched',courier=$2,tracking_number=$3,dispatched_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id,courier,tracking]);
+        await this.history(m,id,'dispatched',userId);
+      }else if(action==='deliver'||action==='fail'){
+        const target=action==='deliver'?'delivered':'failed';
+        const failure=action==='fail'?str(input.reason,'delivery failure reason',500):null;
+        if(shipment?.status===target&&shipment.failure_reason===failure)return this.read(m,id);
+        if(shipment?.status!=='dispatched')throw new ConflictException('Only dispatched shipments can be delivered or marked failed');
+        await m.query("UPDATE commerce_shipments SET status=$2,failure_reason=$3,delivered_at=CASE WHEN $2='delivered' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp() WHERE order_id=$1",[id,target,failure]);
+        await this.history(m,id,action==='deliver'?'delivered':'delivery_failed',userId);
+      }else if(action==='return'){
+        const note=str(input.reason,'return inspection note',500);
+        if(typeof input.restock!=='boolean')throw new BadRequestException('Explicit restock decision required');
+        if(shipment?.status==='returned'&&shipment.restocked===input.restock&&shipment.return_note===note)return this.read(m,id);
+        if(!shipment||!['failed','delivered'].includes(shipment.status)||o.state!=='fulfilled')throw new ConflictException('Only failed or delivered shipments can be returned');
+        if(input.restock){
+          // All units must have physically returned and passed inspection; stock is unallocated.
+          const lines=await m.query(`SELECT r.product_id,r.location_id,r.quantity,l.warehouse_id,(l.is_active AND w.is_active AND p.is_active) AS eligible
+            FROM commerce_stock_reservation_lines r JOIN warehouse_locations l ON l.id=r.location_id JOIN warehouse_sites w ON w.id=l.warehouse_id
+            JOIN products p ON p.id=r.product_id WHERE r.reference=$1 ORDER BY r.product_id,r.location_id`,[o.reservation_reference]);
+          if(!lines.length||lines.some((l:{eligible:boolean})=>!l.eligible))throw new ConflictException('Original stock location or SKU inactive; review return manually');
+          for(const l of lines){
+            await m.query('INSERT INTO warehouse_stock(location_id,product_id,quantity) VALUES($1,$2,0) ON CONFLICT DO NOTHING',[l.location_id,l.product_id]);
+            await m.query('UPDATE warehouse_stock SET quantity=quantity+$3 WHERE location_id=$1 AND product_id=$2',[l.location_id,l.product_id,l.quantity]);
+            await m.query(`INSERT INTO warehouse_movements(warehouse_id,location_id,product_id,quantity_change,movement_type,reference,notes,performed_by_id)
+              VALUES($1,$2,$3,$4,'return',$5,$6,$7)`,[l.warehouse_id,l.location_id,l.product_id,l.quantity,'WEB-RETURN-'+id,'Inspected online order return',userId]);
+          }
+        }
+        await m.query("UPDATE commerce_shipments SET status='returned',return_note=$2,restocked=$3,returned_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id,note,input.restock]);
+        await this.history(m,id,'returned',userId);
+      }else if(action==='refund-return'){
+        if(o.payment_status==='refunded'&&o.refund_reference===ref&&shipment?.status==='returned')return this.read(m,id);
+        if(shipment?.status!=='returned'||o.payment_status!=='paid')throw new ConflictException('Only paid returned shipments can have a refund recorded');
+        await m.query("UPDATE commerce_orders SET payment_status='refunded',refund_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
+        await this.history(m,id,'return_refund_recorded',userId);
+      }else if(action==='confirm'){
         if(o.payment_status==='paid'&&o.payment_reference===ref)return this.read(m,id);
+        if(o.payment_method==='cod'){
+          if(shipment?.status!=='delivered'||o.payment_status!=='pending')throw new ConflictException('COD payment can only be recorded after delivery');
+          await m.query("UPDATE commerce_orders SET payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
+          await this.history(m,id,'payment_recorded',userId);
+          return this.read(m,id);
+        }
         if(o.state!=='awaiting_payment'||o.payment_status!=='pending')throw new ConflictException('Order cannot be confirmed');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'confirm',userId,true);
         await m.query("UPDATE commerce_orders SET state='confirmed',payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
@@ -122,6 +210,7 @@ export class CommerceOrdersService {
       }else if(action==='fulfill'){
         if(o.state==='fulfilled')return this.read(m,id);
         if(o.state!=='confirmed'||o.payment_status!=='paid')throw new ConflictException('Only a confirmed paid order can be fulfilled');
+        if(o.shipping_workflow||shipment)throw new ConflictException('Use packing and dispatch for this order');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'fulfill',userId,true);
         await m.query("UPDATE commerce_orders SET state='fulfilled',updated_at=clock_timestamp() WHERE id=$1",[id]);
         await this.history(m,id,'fulfilled',userId);
@@ -130,14 +219,16 @@ export class CommerceOrdersService {
           if(o.cancel_reason!==reason||o.refund_reference!==ref)throw new ConflictException('Order already cancelled with different details');
           return this.read(m,id);
         }
-        if(action==='cancel'&&(o.state!=='awaiting_payment'||o.payment_status!=='pending'))throw new ConflictException('Paid orders require recorded refund before cancellation');
+        if(action==='cancel'&&(o.payment_status!=='pending'||!(o.state==='awaiting_payment'||(o.state==='confirmed'&&o.payment_method==='cod'))))throw new ConflictException('Paid orders require recorded refund before cancellation');
         if(action==='refund-cancel'&&(o.state!=='confirmed'||o.payment_status!=='paid'))throw new ConflictException('Only an unfulfilled paid order can be refund-cancelled');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'cancel',userId,true);
         await m.query("UPDATE commerce_orders SET state='cancelled',payment_status=$2,refund_reference=$3,cancel_reason=$4,updated_at=clock_timestamp() WHERE id=$1",
           [id,action==='refund-cancel'?'refunded':'pending',ref,reason]);
+        if(shipment?.status==='packed')await m.query("UPDATE commerce_shipments SET status='cancelled',updated_at=clock_timestamp() WHERE order_id=$1",[id]);
         await this.history(m,id,action==='refund-cancel'?'refund_recorded':'cancelled',userId);
       }
+      await m.query('UPDATE commerce_orders SET updated_at=clock_timestamp() WHERE id=$1',[id]);
       return this.read(m,id);
-    });}catch(e){if((e as {code?:string})?.code==='23505')throw new ConflictException('External payment or refund reference already recorded');throw e;}
+    });}catch(e){if((e as {code?:string})?.code==='23505')throw new ConflictException('External payment, refund or tracking reference already recorded');throw e;}
   }
 }
