@@ -75,9 +75,9 @@ export class CommerceWorkspaceService {
         LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id
       `);
       const [money] = await m.query(`
-        SELECT COALESCE(SUM(amount_minor) FILTER (WHERE kind='capture' AND recorded_at>=statement_timestamp()-interval '30 days'),0) AS "capturedMinor",
-          COALESCE(SUM(amount_minor) FILTER (WHERE kind='refund' AND recorded_at>=statement_timestamp()-interval '30 days'),0) AS "refundedMinor",
-          COALESCE(SUM(amount_minor) FILTER (WHERE kind='capture' AND provider='cod' AND c.order_id IS NULL),0) AS "codUnsettledGrossMinor"
+        SELECT COALESCE(SUM(t.amount_minor) FILTER (WHERE t.kind='capture' AND t.recorded_at>=statement_timestamp()-interval '30 days'),0) AS "capturedMinor",
+          COALESCE(SUM(t.amount_minor) FILTER (WHERE t.kind='refund' AND t.recorded_at>=statement_timestamp()-interval '30 days'),0) AS "refundedMinor",
+          COALESCE(SUM(t.amount_minor) FILTER (WHERE t.kind='capture' AND t.provider='cod' AND c.order_id IS NULL),0) AS "codUnsettledGrossMinor"
         FROM commerce_payment_transactions t LEFT JOIN commerce_cod_settlements c ON c.order_id=t.order_id
       `);
       const [catalog] = await m.query(`
