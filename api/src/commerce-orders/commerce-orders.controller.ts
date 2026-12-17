@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, ParseIntPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { RolesGuard } from '../auth/roles.guard';
 import { Roles } from '../auth/roles.decorator';
@@ -16,6 +16,10 @@ export class CommerceOrdersController {
   @Get('shipping/quote') quote(@Query('governorate') governorate:string,@Query('subtotalMinor') subtotal:string){return this.orders.shippingQuote(governorate,subtotal);}
   @Get(':id') get(@Param('id',ParseIntPipe) id:number){return this.orders.get(id);}
   @Post() create(@Body() dto:Parameters<CommerceOrdersService['create']>[0],@Req() req:AuthenticatedRequest){return this.orders.create(dto,req.user.sub);}
+  @Post(':id/test-checkout') @Roles('admin') @Header('Cache-Control','no-store')
+  startCheckout(@Param('id',ParseIntPipe) id:number,@Req() req:AuthenticatedRequest){return this.orders.startCheckout(id,req.user.sub);}
+  @Post(':id/cod-settlement') @Roles('admin')
+  settleCod(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.settleCod(id,dto,req.user.sub);}
   @Post(':id/confirm') @Roles('admin')
   confirm(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'confirm',dto,req.user.sub);}
   @Post(':id/cancel') cancel(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'cancel',dto,req.user.sub);}
@@ -28,4 +32,12 @@ export class CommerceOrdersController {
   @Post(':id/return') return(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'return',dto,req.user.sub);}
   @Post(':id/refund-return') @Roles('admin') refundreturn(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'refund-return',dto,req.user.sub);}
   @Post(':id/fulfill') fulfill(@Param('id',ParseIntPipe) id:number,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'fulfill',{},req.user.sub);}
+}
+
+// Deliberately separate from authenticated staff routes; verification is performed by the provider adapter.
+@Controller('commerce-payment-webhooks')
+export class CommercePaymentWebhooksController {
+  constructor(private readonly orders:CommerceOrdersService){}
+  @Post('paymob') @HttpCode(200)
+  paymob(@Body() body:unknown,@Query('hmac') signature:unknown){return this.orders.paymentWebhook(body,signature);}
 }

@@ -81,6 +81,7 @@ export class ApiService {
   }
   getOnlineOrder(id:number){return this.http.get<OnlineOrder>(`${this.base}/online-orders/${id}`);}
   createOnlineOrder(dto:OnlineOrderInput){return this.http.post<OnlineOrder>(`${this.base}/online-orders`,dto);}
+  startTestCheckout(id:number){return this.http.post<{checkoutUrl:string}>(`${this.base}/online-orders/${id}/test-checkout`,{});}
   transitionOnlineOrder(id:number,action:OrderAction,body:object){return this.http.post<OnlineOrder>(`${this.base}/online-orders/${id}/${action}`,body);}
   // Warehouse
   getWarehouses() { return this.http.get<WarehouseSite[]>(`${this.base}/warehouses`); }

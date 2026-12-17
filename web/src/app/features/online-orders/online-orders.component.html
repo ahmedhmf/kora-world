@@ -108,7 +108,7 @@
           } @else {<p class="text-zinc-400">No shipment created.</p>}
         </div>
         <div class="flex flex-wrap gap-2">
-          @if((o.status==='awaiting_payment'||(o.paymentMethod==='cod'&&o.shipmentStatus==='delivered'&&o.paymentStatus==='pending'))&&isAdmin()){<button type="button" (click)="begin('confirm')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Record payment</button>}
+          @if(((o.status==='awaiting_payment'&&!o.paymentAttempt)||(o.paymentMethod==='cod'&&o.shipmentStatus==='delivered'&&o.paymentStatus==='pending'))&&isAdmin()){<button type="button" (click)="begin('confirm')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Record payment</button>}
           @if(o.status==='confirmed'&&!o.shipment){<button type="button" (click)="begin('pack')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Pack order</button>}
           @if(o.status==='confirmed'&&o.shipmentStatus==='packed'){<button type="button" (click)="begin('dispatch')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Dispatch</button>}
           @if(o.status==='confirmed'&&!o.shippingWorkflow&&!o.shipment&&o.paymentStatus==='paid'){<button type="button" (click)="begin('fulfill')" [disabled]="busy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Legacy fulfillment</button>}
@@ -121,6 +121,13 @@
         @if(action();as a){
           <form (ngSubmit)="submitAction()" class="rounded-lg border border-zinc-700 p-3 space-y-3">
             <h3 class="font-semibold">{{actionLabel(a)}}</h3>
+              @if(a==='cod-settlement'){
+                <p class="text-xs text-zinc-400">Record the courier statement allocation for this order, not a transfer or accounting journal.</p>
+                <label class="block text-sm">Courier statement reference<input required maxlength="160" name="settlementRef" [(ngModel)]="actionReference" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+                <label class="block text-sm">Gross collected (EGP)<input required type="number" min="0" step="0.01" name="gross" [(ngModel)]="actionAmount" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+                <label class="block text-sm">Courier fee (EGP)<input required type="number" min="0" step="0.01" name="fee" [(ngModel)]="settlementFee" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+                <label class="block text-sm">Net received (EGP)<input required type="number" min="0" step="0.01" name="net" [(ngModel)]="settlementNet" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+              }
             <fieldset [disabled]="busy()" class="space-y-3">
               @if(a==='confirm'||a==='refund-cancel'||a==='refund-return'){
                 <p class="text-xs text-zinc-400">This records an external transaction only. It does not collect or refund payment.</p>
@@ -135,6 +142,37 @@
             </fieldset>
           </form>
         }
+        <section class="rounded-xl border border-zinc-800 p-4 space-y-3">
+          <h3 class="font-semibold">Payment transactions</h3>
+          @for(t of o.payments ?? [];track t.id){
+            <div class="flex flex-wrap justify-between gap-2 text-sm border-b border-zinc-800 pb-2">
+              <div><p class="capitalize">{{t.kind==='capture'?'Collection': 'Refund'}} · {{t.provider}}</p><p class="text-xs text-zinc-400 break-all">{{t.reference}} · {{t.source}} · {{t.actor||'System / legacy'}}</p></div>
+              <div class="text-right"><p>{{t.amountMinor/100 | currency:'EGP':'code'}}</p><p class="text-xs text-zinc-400">{{t.recordedAt | date:'medium'}}</p></div>
+            </div>
+          } @empty {<p class="text-sm text-zinc-400">No recorded payment transactions.</p>}
+          @if(isAdmin()&&o.testCheckoutAvailable&&o.paymentMethod==='prepaid'&&o.status==='awaiting_payment'&&!o.paymentAttempt){
+            <button type="button" class="rounded-lg border border-amber-600 text-amber-300 px-3 py-2 text-sm" (click)="requestTestCheckout()" [disabled]="busy()">Create Paymob test checkout</button>
+            <p class="text-xs text-amber-300">Test environment only. Do not use real customer payment details.</p>
+          }
+          @if(checkoutUrl();as url){<a [href]="url" target="_blank" rel="noopener noreferrer" class="text-sm underline text-amber-300">Open test checkout (available until refresh)</a>}
+          @if(o.paymentAttempt;as attempt){
+            <p class="text-sm">Test payment attempt: <span class="capitalize">{{attempt.status.replaceAll('_',' ')}}</span> · {{attempt.providerOrderId||'Awaiting provider reference'}}</p>
+            @for(event of o.paymentEvents ?? [];track $index){
+              <p class="text-xs text-zinc-400">{{event.reference}} · {{event.outcome.replaceAll('_',' ')}} · {{event.amountMinor/100 | currency:event.currency:'code'}} · {{event.receivedAt | date:'medium'}}</p>
+            }
+            @if(attempt.status==='review'){<p class="text-sm text-amber-300">Review the provider dashboard before further payment or fulfillment.</p>}
+          }
+          @if(o.paymentMethod==='cod'){
+            <h4 class="text-sm font-semibold">Courier settlement</h4>
+            @if(o.codSettlement;as st){
+              <div class="grid grid-cols-3 gap-2 text-sm"><div><p class="text-zinc-400">Gross</p>{{st.grossMinor/100 | currency:'EGP':'code'}}</div><div><p class="text-zinc-400">Fee</p>{{st.feeMinor/100 | currency:'EGP':'code'}}</div><div><p class="text-zinc-400">Net received</p>{{st.netMinor/100 | currency:'EGP':'code'}}</div></div>
+              <p class="text-xs text-zinc-400 break-all">{{st.courier}} · {{st.reference}} · {{st.recordedAt | date:'medium'}} · {{st.actor||'Former user'}}</p>
+            } @else if(o.paymentStatus==='paid'||o.paymentStatus==='refunded'){
+              <p class="text-sm text-amber-300">Collected from customer — awaiting verified courier settlement.</p>
+              @if(isAdmin()){<button type="button" (click)="begin('cod-settlement')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Record settlement</button>}
+            } @else {<p class="text-sm text-zinc-400">Awaiting verified customer collection.</p>}
+          }
+        </section>
         <h3 class="font-semibold">Order history</h3>
         @for(h of o.history;track $index){<div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{h.action.replaceAll('_',' ')}} · {{h.actor||'Former user'}}</span><span class="text-xs text-zinc-400">{{h.occurredAt | date:'medium'}}</span></div>}
       } @else if(!detailLoading()){<p class="text-sm text-zinc-400">Select an order to view its details and history.</p>}

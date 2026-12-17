@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { ProductsService } from '../src/products/products.service';
 import { ProductCategory } from '../src/products/entities/product.entity';
@@ -258,6 +258,11 @@ describe('AppController (e2e)', () => {
     await orders.transition(cod.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-2'},actor.id);
     expect((await orders.transition(cod.id,'deliver',{},actor.id)).shipmentStatus).toBe('delivered');
     expect((await orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).paymentStatus).toBe('paid');
+    const settled={reference:tag+'-statement',grossMinor:cod.totalMinor,feeMinor:1200,netMinor:cod.totalMinor-1200};
+    await expect(orders.settleCod(cod.id,{...settled,netMinor:1},actor.id)).rejects.toThrow('Gross less fee');
+    expect((await orders.settleCod(cod.id,settled,actor.id)).codSettlement).toMatchObject({reference:settled.reference,feeMinor:1200,netMinor:settled.netMinor});
+    await orders.settleCod(cod.id,settled,actor.id);
+    await expect(orders.settleCod(cod.id,{...settled,reference:'other'},actor.id)).rejects.toThrow('different details');
     const failed=await orders.create({...codInput,requestKey:randomUUID()},actor.id);
     await orders.transition(failed.id,'pack',{},actor.id);
     await orders.transition(failed.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-3'},actor.id);
@@ -272,6 +277,39 @@ describe('AppController (e2e)', () => {
     await orders.transition(cod.id,'return',{reason:'Received damaged',restock:false},actor.id);
     expect((await orders.transition(cod.id,'refund-return',{reference:tag+'-COD-REFUND',amountMinor:cod.totalMinor},actor.id)).paymentStatus).toBe('refunded');
     expect((await warehouse.productAvailability(sku)).totals.physical).toBe(stockBefore+1);
+    expect((await orders.get(cod.id)).payments).toEqual(expect.arrayContaining([expect.objectContaining({kind:'capture',provider:'cod',source:'staff'}),expect.objectContaining({kind:'refund',source:'staff'})]));
+    await expect(orders.settleCod(failed.id,settled,actor.id)).rejects.toThrow('Record verified COD collection');
+
+    // Sandbox signature and order-state workflow without external network access.
+    const environment={...process.env};
+    try {
+      Object.assign(process.env,{NODE_ENV:'test',COMMERCE_PAYMOB_TEST_ENABLED:'true',PAYMOB_SECRET_KEY:'sk_test_fixture',PAYMOB_PUBLIC_KEY:'pk_test_fixture',
+        PAYMOB_HMAC_SECRET:'fixture-signature-secret',PAYMOB_INTEGRATION_ID:'123',PAYMOB_NOTIFICATION_URL:'https://example.invalid/webhook',PAYMOB_REDIRECTION_URL:'https://example.invalid/return'});
+      const gatewayInput={...orderInput,requestKey:randomUUID(),items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]};
+      const gateway=await orders.create(gatewayInput,actor.id);
+      const late=await orders.create({...gatewayInput,requestKey:randomUUID()},actor.id);
+      const mismatch=await orders.create({...gatewayInput,requestKey:randomUUID()},actor.id);
+      for(const o of [gateway,late,mismatch])await db.query("INSERT INTO commerce_payment_attempts(order_id,provider,provider_order_id,status,amount_minor,actor_id) VALUES($1,'paymob',$2,'checkout_ready',$3,$4)",[o.id,String(o.id+10000000),o.totalMinor,actor.id]);
+      const event=(o:typeof gateway,amount=o.totalMinor,txn=o.id+20000000)=>{
+        const obj={amount_cents:amount,created_at:'2026-01-01T00:00:00Z',currency:'EGP',error_occured:false,has_parent_transaction:false,id:txn,integration_id:123,is_3d_secure:true,is_auth:false,is_capture:false,is_refunded:false,is_standalone_payment:true,is_voided:false,order:{id:o.id+10000000},owner:5,pending:false,source_data:{pan:'1234',sub_type:'MasterCard',type:'card'},success:true};
+        const canonical=[obj.amount_cents,obj.created_at,obj.currency,obj.error_occured,obj.has_parent_transaction,obj.id,obj.integration_id,obj.is_3d_secure,obj.is_auth,obj.is_capture,obj.is_refunded,obj.is_standalone_payment,obj.is_voided,obj.order.id,obj.owner,obj.pending,obj.source_data.pan,obj.source_data.sub_type,obj.source_data.type,obj.success].join('');
+        return {body:{type:'TRANSACTION',obj},signature:createHmac('sha512','fixture-signature-secret').update(canonical).digest('hex')};
+      };
+      const e=event(gateway);
+      await expect(orders.paymentWebhook(e.body,'0'.repeat(128))).rejects.toThrow('Invalid payment signature');
+      await expect(orders.transition(gateway.id,'confirm',{reference:'manual',amountMinor:gateway.totalMinor},actor.id)).rejects.toThrow('Gateway checkout exists');
+      expect(await orders.paymentWebhook(e.body,e.signature)).toEqual({outcome:'captured'});
+      expect(await orders.paymentWebhook(e.body,e.signature)).toEqual({outcome:'captured'});
+      expect((await orders.get(gateway.id))).toMatchObject({status:'confirmed',paymentStatus:'paid',payments:[{provider:'paymob',kind:'capture',source:'webhook'}]});
+      expect((await commerce.get(gateway.reservationReference)).status).toBe('confirmed');
+      await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[late.reservationReference]);
+      const l=event(late);expect(await orders.paymentWebhook(l.body,l.signature)).toEqual({outcome:'review_expired'});
+      expect(await orders.get(late.id)).toMatchObject({status:'expired',paymentStatus:'pending',paymentAttempt:{status:'review'}});
+      const w=event(mismatch,mismatch.totalMinor-1);expect(await orders.paymentWebhook(w.body,w.signature)).toEqual({outcome:'review_amount'});
+      expect(await orders.get(mismatch.id)).toMatchObject({paymentStatus:'pending',paymentAttempt:{status:'review'}});
+      const second=event(gateway,gateway.totalMinor,gateway.id+30000000);expect(await orders.paymentWebhook(second.body,second.signature)).toEqual({outcome:'review_order'});
+      await expect(orders.transition(gateway.id,'pack',{},actor.id)).rejects.toThrow('manual reconciliation');
+    } finally {process.env=environment;}
   },30000);
 
   afterEach(async () => {

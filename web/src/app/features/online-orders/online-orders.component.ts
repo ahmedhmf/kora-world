@@ -45,6 +45,16 @@ export class OnlineOrdersComponent implements OnInit {
   readonly nextBefore=signal<number|null>(null);
   readonly subtotal=computed(()=>this.lines().reduce((sum,l)=>sum+l.quantity*l.expectedUnitPriceMinor,0));
   readonly action=signal<OrderAction|null>(null);
+  readonly checkoutUrl=signal<string|null>(null);
+  requestTestCheckout(){
+    const o=this.selected();
+    if(!o||this.busy()||!this.isAdmin()||!o.testCheckoutAvailable||o.paymentAttempt)return;
+    this.busy.set(true);this.detailError.set('');this.checkoutUrl.set(null);
+    this.api.startTestCheckout(o.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:r=>{this.busy.set(false);this.select(o.id);this.checkoutUrl.set(r.checkoutUrl);},
+      error:e=>{this.busy.set(false);this.select(o.id);this.detailError.set(message(e));}
+    });
+  }
   readonly rates=signal<ShippingRate[]>([]);
   readonly showRates=signal(false);
   readonly rateBusy=signal(false);
@@ -84,8 +94,8 @@ export class OnlineOrdersComponent implements OnInit {
       error:e=>{this.zoneBusy.set(false);this.formError.set(message(e));}
     });
   }
-  actionLabel(a:OrderAction){return ({confirm:'Record verified payment','refund-cancel':'Record completed refund & cancel',fulfill:'Confirm legacy physical fulfillment',cancel:'Cancel unpaid order',pack:'Confirm packing',dispatch:'Dispatch and issue stock',deliver:'Confirm delivery',fail:'Record failed delivery',return:'Receive full returned shipment','refund-return':'Record completed return refund'})[a];}
-  actionAcknowledgement(a:OrderAction){return ({confirm:'I verified full payment externally.','refund-cancel':'I verified the full refund externally.',fulfill:'I confirm physical stock is being issued.',cancel:'I confirm this order is unpaid and should be cancelled.',pack:'I verified all items are packed.',dispatch:'I confirm all items are being handed to the courier; stock will be issued.',deliver:'I verified delivery to the customer.',fail:'I verified the failed delivery; stock has not yet returned.',return:'I physically received the full shipment and inspected the items.','refund-return':'I verified the full refund externally.'})[a];}
+  actionLabel(a:OrderAction){return ({'cod-settlement':'Record courier settlement',confirm:'Record verified payment','refund-cancel':'Record completed refund & cancel',fulfill:'Confirm legacy physical fulfillment',cancel:'Cancel unpaid order',pack:'Confirm packing',dispatch:'Dispatch and issue stock',deliver:'Confirm delivery',fail:'Record failed delivery',return:'Receive full returned shipment','refund-return':'Record completed return refund'})[a];}
+  actionAcknowledgement(a:OrderAction){return ({'cod-settlement':'I verified the courier statement and actual net amount received.',confirm:'I verified full payment externally.','refund-cancel':'I verified the full refund externally.',fulfill:'I confirm physical stock is being issued.',cancel:'I confirm this order is unpaid and should be cancelled.',pack:'I verified all items are packed.',dispatch:'I confirm all items are being handed to the courier; stock will be issued.',deliver:'I verified delivery to the customer.',fail:'I verified the failed delivery; stock has not yet returned.',return:'I physically received the full shipment and inspected the items.','refund-return':'I verified the full refund externally.'})[a];}
 
   customer=emptyCustomer();
   shippingAmount:number|null=0;
@@ -94,6 +104,8 @@ export class OnlineOrdersComponent implements OnInit {
   requestKey='';
   actionReference='';
   actionAmount:number|null=null;
+  settlementFee:number|null=null;
+  settlementNet:number|null=null;
   actionReason='';
   acknowledged=false;
   ngOnInit(){this.load();}
@@ -112,7 +124,7 @@ export class OnlineOrdersComponent implements OnInit {
   }
   select(id:number){
     if(this.busy())return;
-    this.detailRequest?.unsubscribe();this.selected.set(null);this.action.set(null);this.detailError.set('');this.detailLoading.set(true);
+    this.detailRequest?.unsubscribe();this.checkoutUrl.set(null);this.selected.set(null);this.action.set(null);this.detailError.set('');this.detailLoading.set(true);
     this.detailRequest=this.api.getOnlineOrder(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:r=>{this.selected.set(r);this.detailLoading.set(false);},error:e=>{this.detailError.set(message(e));this.detailLoading.set(false);}
     });
@@ -156,15 +168,20 @@ export class OnlineOrdersComponent implements OnInit {
     const dto:OnlineOrderInput={...this.customer,requestKey:this.requestKey,shippingMinor:shipping,shippingMode:this.shippingMode,paymentMethod:this.paymentMethod,
       items:this.lines().map(({label,...line})=>line)};
     this.api.createOnlineOrder(dto).pipe(takeUntilDestroyed(this.destroy)).subscribe({
-      next:o=>{this.busy.set(false);this.closeForm();this.selected.set(o);this.action.set(null);this.detailError.set('');this.load();},
+      next:o=>{this.busy.set(false);this.closeForm();this.checkoutUrl.set(null);this.selected.set(o);this.action.set(null);this.detailError.set('');this.load();},
       error:e=>{this.busy.set(false);this.formError.set(message(e));}
     });
   }
-  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.actionReason='';this.courier='';this.trackingNumber='';this.restockChoice='';this.acknowledged=false;this.detailError.set('');}
+  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.settlementFee=null;this.settlementNet=null;this.actionReason='';this.courier='';this.trackingNumber='';this.restockChoice='';this.acknowledged=false;this.detailError.set('');}
   submitAction(){
     const o=this.selected(),action=this.action();
     if(!o||!action||!this.acknowledged||this.busy())return;
     const body:Record<string,unknown>={};
+    if(action==='cod-settlement'){
+      const gross=money(this.actionAmount),fee=money(this.settlementFee),net=money(this.settlementNet);
+      if(gross!==o.totalMinor||fee===null||net===null||gross-fee!==net||!this.actionReference.trim()){this.detailError.set('Enter verified settlement reference, exact gross amount, fee and net received.');return;}
+      body['reference']=this.actionReference;body['grossMinor']=gross;body['feeMinor']=fee;body['netMinor']=net;
+    }
     if(action==='confirm'||action==='refund-cancel'||action==='refund-return'){
       const amount=money(this.actionAmount);
       if(amount!==o.totalMinor||!this.actionReference.trim()){this.detailError.set('Enter verified external reference and the exact order total.');return;}

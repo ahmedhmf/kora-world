@@ -9,6 +9,11 @@ export interface OnlineOrder extends OrderSummary {
   subtotalMinor:number;shippingMinor:number;paymentReference:string|null;refundReference:string|null;cancelReason:string|null;
   reservationReference:string;updatedAt:string;shippingMode?:'manual'|'zone';shippingWorkflow?:boolean;
   shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
+  payments?:{id:number;kind:'capture'|'refund';provider:string;reference:string;amountMinor:number;currency:'EGP';source:string;recordedAt:string;actor:string|null}[];
+  testCheckoutAvailable?:boolean;
+  paymentAttempt?:{provider:string;status:string;providerOrderId:string|null;createdAt:string}|null;
+  paymentEvents?:{reference:string;amountMinor:number;currency:string;outcome:string;receivedAt:string}[];
+  codSettlement?:{courier:string;reference:string;grossMinor:number;feeMinor:number;netMinor:number;recordedAt:string;actor:string|null}|null;
   lines:{productId:number;articleNumber:string;productName:string;sizeLabel:string|null;colorLabel:string|null;quantity:number;unitPriceMinor:number;lineTotalMinor:number;priceListCode:string}[];
   history:{action:string;occurredAt:string;actor:string|null}[];
   locations:{productId:number;warehouseName:string;locationCode:string;quantity:number}[];
@@ -17,5 +22,5 @@ export interface OnlineOrderInput {
   requestKey:string;customerName:string;customerPhone:string;customerEmail?:string;shippingAddress:string;shippingCity:string;shippingGovernorate:string;
   shippingMinor:number;shippingMode?:'manual'|'zone';paymentMethod?:'prepaid'|'cod';items:{productId:number;quantity:number;expectedUnitPriceMinor:number}[];
 }
-export type OrderAction='confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
+export type OrderAction='cod-settlement'|'confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
 export interface ShippingRate {id:number;governorate:string;rateMinor:number;freeFromMinor:number|null;active:boolean;revision:number}
