@@ -1,0 +1,106 @@
+<main class="space-y-5 text-zinc-100">
+  <header class="flex flex-wrap items-start justify-between gap-3">
+    <div><h1 class="text-2xl font-bold">Online Orders</h1><p class="text-sm text-zinc-400 mt-1">Egypt · EGP · Internal order management</p></div>
+    <div class="flex gap-2"><button type="button" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm" (click)="load()" [disabled]="loading()">Refresh</button>
+      <button type="button" class="rounded-lg bg-red-600 hover:bg-red-500 px-4 py-2 text-sm font-semibold" (click)="start()" [disabled]="busy()||creating()">New order</button></div>
+  </header>
+  @if (creating()) {
+    <section class="rounded-xl border border-zinc-700 bg-zinc-900 p-4 sm:p-5 space-y-4">
+      <div class="flex items-center justify-between"><h2 class="text-lg font-semibold">Create online order</h2><button type="button" (click)="closeForm()" [disabled]="busy()" class="text-sm text-zinc-400">Close</button></div>
+      <p class="text-xs text-zinc-400">Saving reserves stock for 15 minutes. Customer payment is not collected here.</p>
+      <form (ngSubmit)="create()" class="space-y-4">
+        <fieldset [disabled]="busy()" class="space-y-4">
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <label class="text-sm">Customer name<input required maxlength="160" name="name" [(ngModel)]="customer.customerName" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm">Phone<input required type="tel" maxlength="40" name="phone" [(ngModel)]="customer.customerPhone" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm">Email (optional)<input type="email" maxlength="254" name="email" [(ngModel)]="customer.customerEmail" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm sm:col-span-2 lg:col-span-3">Shipping address<input required maxlength="500" name="address" [(ngModel)]="customer.shippingAddress" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm">City<input required maxlength="100" name="city" [(ngModel)]="customer.shippingCity" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm">Governorate<input required maxlength="100" name="governorate" [(ngModel)]="customer.shippingGovernorate" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+            <label class="text-sm">Shipping charge (EGP)<input required type="number" min="0" step="0.01" name="shipping" [(ngModel)]="shippingAmount" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+          </div>
+          <div class="rounded-lg border border-zinc-800 p-3 space-y-3">
+            <h3 class="font-medium">Products</h3>
+            <div class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_100px_auto] items-end">
+              <label class="text-sm">Product variant<select name="product" [ngModel]="productId" (ngModelChange)="quoteProduct($event)" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"><option [ngValue]="null">Select SKU</option>@for(p of products();track p.id){<option [ngValue]="p.id">{{p.name}} · {{p.articleNumber}}{{p.size?' · '+p.size:''}}</option>}</select></label>
+              <label class="text-sm">Quantity<input type="number" name="qty" min="1" step="1" [(ngModel)]="quantity" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+              <button type="button" (click)="addLine()" [disabled]="!quote()||quoteLoading()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm disabled:opacity-40">Add item</button>
+            </div>
+            @if(quoteLoading()){<p role="status" class="text-xs text-zinc-400">Loading retail price…</p>}
+            @if(quote();as price){<p class="text-sm text-emerald-300">{{price/100 | currency:'EGP':'code'}} per unit, tax included</p>}
+            @for(l of lines();track l.productId){
+              <div class="flex flex-wrap justify-between items-center gap-2 border-t border-zinc-800 pt-2"><div><p class="text-sm">{{l.label}}</p><p class="text-xs text-zinc-400">{{l.quantity}} × {{l.expectedUnitPriceMinor/100 | currency:'EGP':'code'}}</p></div><div class="flex items-center gap-3"><strong>{{l.quantity*l.expectedUnitPriceMinor/100 | currency:'EGP':'code'}}</strong><button type="button" (click)="removeLine(l.productId)" class="text-sm text-red-300">Remove</button></div></div>
+            } @empty {<p class="text-sm text-zinc-400">No products added.</p>}
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div><p class="text-xs text-zinc-400">Estimated total (including shipping)</p><p class="text-2xl font-semibold">{{(subtotal()+(shippingMinor()??0))/100 | currency:'EGP':'code'}}</p></div>
+            <button type="submit" [disabled]="busy()||!lines().length||shippingMinor()===null" class="bg-red-600 rounded-lg px-4 py-2 font-semibold text-sm disabled:opacity-40">{{busy()?'Saving…':'Create & reserve stock'}}</button>
+          </div>
+        </fieldset>
+        @if(formError()){<p role="alert" class="text-sm text-red-300">{{formError()}}</p>}
+      </form>
+    </section>
+  }
+  <div class="grid xl:grid-cols-[minmax(360px,0.9fr)_minmax(0,1.1fr)] gap-4 items-start">
+    <section class="rounded-xl border border-zinc-800 bg-zinc-900 overflow-hidden">
+      <div class="p-4 flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800">
+        <h2 class="font-semibold">Orders</h2>
+        <label class="text-xs text-zinc-400">Status <select [(ngModel)]="filter" (ngModelChange)="load()" class="ml-1 rounded-lg bg-zinc-950 border border-zinc-700 p-2 text-sm text-white">@for(s of statuses;track s.value){<option [value]="s.value">{{s.label}}</option>}</select></label>
+      </div>
+      @if(error()){<p role="alert" class="p-4 text-red-300 text-sm">{{error()}}</p>}
+      @if(loading()&&!orders().length){<p role="status" class="p-4 text-zinc-400">Loading orders…</p>}
+      @for(o of orders();track o.id){
+        <button type="button" (click)="select(o.id)" [disabled]="busy()" [class.bg-zinc-800]="selected()?.id===o.id" class="w-full text-left flex flex-wrap gap-3 items-center justify-between border-b border-zinc-800 px-4 py-3 hover:bg-zinc-800 disabled:opacity-50">
+          <div class="min-w-0"><p class="font-semibold">{{o.orderNumber}}</p><p class="text-sm text-zinc-300 break-words">{{o.customerName}}</p><p class="text-xs text-zinc-500">{{o.createdAt | date:'mediumDate'}}</p></div>
+          <div class="text-right shrink-0"><p class="font-semibold">{{o.totalMinor/100 | currency:'EGP':'code'}}</p><p class="text-xs" [class.text-emerald-300]="o.status==='confirmed'||o.status==='fulfilled'" [class.text-amber-300]="o.status==='awaiting_payment'">{{statusLabel(o.status)}}</p><p class="text-xs text-zinc-400">{{paymentLabel(o.paymentStatus)}}</p></div>
+        </button>
+      } @empty { @if(!loading()&&!error()){<p class="p-5 text-zinc-400 text-sm">No orders match this status.</p>} }
+      @if(nextBefore()){<button type="button" (click)="load(true)" [disabled]="loading()" class="w-full py-3 text-sm text-zinc-300 hover:bg-zinc-800">Load older orders</button>}
+    </section>
+    <section class="rounded-xl border border-zinc-800 bg-zinc-900 p-4 sm:p-5 space-y-4">
+      @if(detailLoading()){<p role="status" class="text-zinc-400">Loading order…</p>}
+      @if(detailError()){<p role="alert" class="rounded-lg bg-red-950/30 border border-red-900 p-3 text-sm text-red-300">{{detailError()}}</p>}
+      @if(selected();as o){
+        <div class="flex flex-wrap justify-between gap-3"><div><h2 class="text-xl font-bold">{{o.orderNumber}}</h2><p class="text-xs text-zinc-400">{{o.createdAt | date:'medium'}}</p></div><div class="text-right"><p class="text-sm font-semibold text-emerald-300">{{statusLabel(o.status)}}</p><p class="text-xs text-zinc-400">{{paymentLabel(o.paymentStatus)}}</p><button type="button" class="text-xs underline text-zinc-300" (click)="select(o.id)" [disabled]="busy()">Refresh details</button></div></div>
+        @if(o.status==='awaiting_payment'){<p class="rounded-lg bg-amber-950/30 border border-amber-900 p-3 text-sm text-amber-200">Stock hold expires {{o.expiresAt | date:'medium'}}. Refresh before recording payment.</p>}
+        @if(o.status==='expired'){<p class="rounded-lg bg-amber-950/30 p-3 text-sm text-amber-200">Reservation expired. Do not record payment against this order.</p>}
+        <div class="grid gap-3 sm:grid-cols-2 border-y border-zinc-800 py-3 text-sm">
+          <div><p class="text-xs text-zinc-400">Customer</p><p class="font-medium break-words">{{o.customerName}}</p><p class="break-words">{{o.customerPhone}}</p>@if(o.customerEmail){<p class="break-all">{{o.customerEmail}}</p>}</div>
+          <div><p class="text-xs text-zinc-400">Shipping address</p><p class="break-words">{{o.shippingAddress}}</p><p>{{o.shippingCity}}, {{o.shippingGovernorate}}, Egypt</p></div>
+        </div>
+        <h3 class="font-semibold">Items</h3>
+        @for(l of o.lines;track l.productId){
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2"><div><p class="font-medium text-sm">{{l.productName}}</p><p class="text-xs text-zinc-400">{{l.articleNumber}} {{l.sizeLabel}} {{l.colorLabel}}</p><p class="text-xs text-zinc-400">{{l.quantity}} × {{l.unitPriceMinor/100 | currency:'EGP':'code'}}</p></div><p class="font-semibold">{{l.lineTotalMinor/100 | currency:'EGP':'code'}}</p></div>
+        }
+        <div class="space-y-1 text-sm"><div class="flex justify-between"><span class="text-zinc-400">Subtotal (tax included)</span><span>{{o.subtotalMinor/100 | currency:'EGP':'code'}}</span></div><div class="flex justify-between"><span class="text-zinc-400">Shipping</span><span>{{o.shippingMinor/100 | currency:'EGP':'code'}}</span></div><div class="flex justify-between text-lg font-bold pt-2 border-t border-zinc-700"><span>Total</span><span>{{o.totalMinor/100 | currency:'EGP':'code'}}</span></div></div>
+        @if(o.paymentReference){<p class="text-sm break-all"><span class="text-zinc-400">Payment reference:</span> {{o.paymentReference}}</p>}
+        @if(o.refundReference){<p class="text-sm break-all"><span class="text-zinc-400">Refund reference:</span> {{o.refundReference}}</p>}
+        @if(o.cancelReason){<p class="text-sm break-words"><span class="text-zinc-400">Cancellation:</span> {{o.cancelReason}}</p>}
+        <details class="rounded-lg border border-zinc-800 p-3 text-sm"><summary class="cursor-pointer">Reservation locations</summary>@for(l of o.locations;track $index){<p class="mt-2 text-zinc-300">SKU {{l.productId}} · {{l.warehouseName}} / {{l.locationCode}} · {{l.quantity}} units</p>}</details>
+        <div class="flex flex-wrap gap-2">
+          @if(o.status==='awaiting_payment'&&isAdmin()){<button type="button" (click)="begin('confirm')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold">Record payment</button>}
+          @if(o.status==='confirmed'){<button type="button" (click)="begin('fulfill')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold">Fulfill order</button>}
+          @if(o.status==='awaiting_payment'||o.status==='expired'){<button type="button" (click)="begin('cancel')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Cancel order</button>}
+          @if(o.status==='confirmed'&&isAdmin()){<button type="button" (click)="begin('refund-cancel')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Record refund & cancel</button>}
+        </div>
+        @if(action();as a){
+          <form (ngSubmit)="submitAction()" class="rounded-lg border border-zinc-700 p-3 space-y-3">
+            <h3 class="font-semibold">{{a==='confirm'?'Record verified payment':a==='refund-cancel'?'Record completed refund':a==='fulfill'?'Confirm physical fulfillment':'Cancel unpaid order'}}</h3>
+            <fieldset [disabled]="busy()" class="space-y-3">
+              @if(a==='confirm'||a==='refund-cancel'){
+                <p class="text-xs text-zinc-400">This records an external transaction only. It does not collect or refund payment.</p>
+                <label class="block text-sm">External reference<input required maxlength="160" name="ref" [(ngModel)]="actionReference" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+                <label class="block text-sm">Verified amount (EGP)<input required type="number" min="0" step="0.01" name="amount" [(ngModel)]="actionAmount" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
+              }
+              @if(a==='cancel'||a==='refund-cancel'){<label class="block text-sm">Reason<textarea required maxlength="500" name="reason" [(ngModel)]="actionReason" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></textarea></label>}
+              <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="ack" [(ngModel)]="acknowledged" class="mt-1">{{a==='fulfill'?'I confirm these units are being issued from warehouse stock.':a==='confirm'?'I verified receipt of the full payment externally.':a==='refund-cancel'?'I verified the full refund externally.':'I confirm the order is unpaid and should be cancelled.'}}</label>
+              <div class="flex gap-2 justify-end"><button type="button" (click)="action.set(null)" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Back</button><button type="submit" [disabled]="!acknowledged||busy()" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold disabled:opacity-40">Confirm action</button></div>
+            </fieldset>
+          </form>
+        }
+        <h3 class="font-semibold">Order history</h3>
+        @for(h of o.history;track $index){<div class="flex flex-wrap justify-between gap-2 text-sm"><span>{{h.action.replaceAll('_',' ')}} · {{h.actor||'Former user'}}</span><span class="text-xs text-zinc-400">{{h.occurredAt | date:'medium'}}</span></div>}
+      } @else if(!detailLoading()){<p class="text-sm text-zinc-400">Select an order to view its details and history.</p>}
+    </section>
+  </div>
+</main>

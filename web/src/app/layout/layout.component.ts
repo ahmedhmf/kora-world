@@ -107,6 +107,7 @@ export class LayoutComponent implements OnInit {
         { label: 'Forecasts', route: '/forecasts', icon: 'trending-up' },
         { label: 'Purchase Orders', route: '/purchase-orders', icon: 'clipboard-list' },
         { label: 'B2C Requests', route: '/b2c-requests', icon: 'smartphone' },
+        { label: 'Online Orders', route: '/online-orders', icon: 'shopping-cart', roles: ['admin','employee'] },
       ],
     },
     {

@@ -45,11 +45,16 @@ export class CommerceReservationsService {
     return this.db.transaction('REPEATABLE READ',m=>this.read(m,this.reference(reference)));
   }
   async reserve(dto:Input,userId:number) {
-    const reference=this.reference(dto?.reference),items=this.items(dto);
-    return this.db.transaction('READ COMMITTED',async m=>{
+    return this.db.transaction('READ COMMITTED',m=>this.reserveInTransaction(m,dto,userId));
+  }
+  // Online order creation owns the transaction and its reservation. Standalone stock endpoints
+  // cannot take ownership of or mutate an order's reservation.
+  async reserveInTransaction(m:EntityManager,dto:Input,userId:number,orderOwned=false) {
+      const reference=this.reference(dto?.reference),items=this.items(dto);
       await this.lockReference(m,reference);
-      const [old]=await m.query('SELECT requested FROM commerce_stock_reservations WHERE reference=$1',[reference]);
+      const [old]=await m.query('SELECT requested,order_owned FROM commerce_stock_reservations WHERE reference=$1',[reference]);
       if(old){
+        if(old.order_owned!==orderOwned)throw new ConflictException('Reservation belongs to a different workflow');
         if(!Array.isArray(old.requested)||old.requested.length!==items.length||
           items.some((i,index)=>i.productId!==old.requested[index].productId||i.quantity!==old.requested[index].quantity))
           throw new ConflictException('Reservation reference already used for different items');
@@ -83,8 +88,8 @@ export class CommerceReservationsService {
         }
         if(remaining)throw new ConflictException('Insufficient physical stock for SKU '+i.productId);
       }
-      await m.query(`INSERT INTO commerce_stock_reservations(reference,requested,expires_at,created_by_id,updated_by_id)
-        VALUES($1,$2::jsonb,clock_timestamp()+interval '15 minutes',$3,$3)`,[reference,JSON.stringify(items),userId]);
+      await m.query(`INSERT INTO commerce_stock_reservations(reference,requested,expires_at,created_by_id,updated_by_id,order_owned)
+        VALUES($1,$2::jsonb,clock_timestamp()+interval '15 minutes',$3,$3,$4)`,[reference,JSON.stringify(items),userId,orderOwned]);
       for(const l of lines){
         // Touch the locked stock version so concurrent repeatable-read reducers must retry.
         await m.query('UPDATE warehouse_stock SET quantity=quantity WHERE product_id=$1 AND location_id=$2',[l.productId,l.locationId]);
@@ -92,14 +97,16 @@ export class CommerceReservationsService {
           [reference,l.productId,l.locationId,l.quantity]);
       }
       return this.read(m,reference);
-    });
   }
   async transition(ref:string,action:Action,userId:number) {
-    const reference=this.reference(ref);
-    return this.db.transaction('READ COMMITTED',async m=>{
+    return this.db.transaction('READ COMMITTED',m=>this.transitionInTransaction(m,ref,action,userId));
+  }
+  async transitionInTransaction(m:EntityManager,ref:string,action:Action,userId:number,orderOwned=false) {
+      const reference=this.reference(ref);
       await this.lockReference(m,reference);
       const [row]=await m.query('SELECT * FROM commerce_stock_reservations WHERE reference=$1 FOR UPDATE',[reference]);
       if(!row)throw new NotFoundException('Reservation not found');
+      if(row.order_owned!==orderOwned)throw new ConflictException('Use the owning order workflow for this reservation');
       const target=action==='confirm'?'confirmed':action==='cancel'?'cancelled':'fulfilled';
       if(row.status===target||(action==='confirm'&&row.status==='fulfilled'))return this.read(m,reference);
       if(row.status==='cancelled'||row.status==='fulfilled'||(action==='fulfill'&&row.status!=='confirmed'))
@@ -146,6 +153,5 @@ export class CommerceReservationsService {
         }
       }
       return this.read(m,reference);
-    });
   }
 }

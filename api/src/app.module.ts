@@ -70,6 +70,7 @@ import { InventoryAdjustment } from './delivery-notes/inventory-adjustment.entit
 import { WeeklySalesReport } from './delivery-notes/weekly-sales-report.entity';
 import { DeliveryNotesModule } from './delivery-notes/delivery-notes.module';
 import { WarehouseModule } from './warehouse/warehouse.module';
+import { CommerceOrdersModule } from './commerce-orders/commerce-orders.module';
 import { DropdownOption } from './dropdown-options/entities/dropdown-option.entity';
 import { DropdownOptionsModule } from './dropdown-options/dropdown-options.module';
 
@@ -155,6 +156,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     DropdownOptionsModule,
     DeliveryNotesModule,
     WarehouseModule,
+    CommerceOrdersModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60000,
