@@ -6,7 +6,7 @@ import { Subscription } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Product } from '../../core/models/product.model';
-import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary } from '../../core/models/online-order.model';
+import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingRate } from '../../core/models/online-order.model';
 
 type DraftLine=OnlineOrderInput['items'][number]&{label:string};
 const emptyCustomer=()=>({customerName:'',customerPhone:'',customerEmail:'',shippingAddress:'',shippingCity:'',shippingGovernorate:''});
@@ -45,7 +45,48 @@ export class OnlineOrdersComponent implements OnInit {
   readonly nextBefore=signal<number|null>(null);
   readonly subtotal=computed(()=>this.lines().reduce((sum,l)=>sum+l.quantity*l.expectedUnitPriceMinor,0));
   readonly action=signal<OrderAction|null>(null);
+  readonly rates=signal<ShippingRate[]>([]);
+  readonly showRates=signal(false);
+  readonly rateBusy=signal(false);
+  readonly rateError=signal('');
+  rateForm={governorate:'',rate:0 as number|null,free:null as number|null,active:true,revision:0};
+  shippingMode:'manual'|'zone'='manual';
+  paymentMethod:'prepaid'|'cod'='prepaid';
+  zoneKey='';
+  zoneBusy=signal(false);
+  courier='';
+  trackingNumber='';
+  restockChoice='' as ''|'yes'|'no';
   filter='';
+  toggleRates(){
+    this.showRates.update(v=>!v);
+    if(this.showRates())this.refreshRates();
+  }
+  refreshRates(){this.rateBusy.set(true);this.rateError.set('');this.api.getShippingRates().pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    next:r=>{this.rates.set(r);this.rateBusy.set(false);},error:e=>{this.rateError.set(message(e));this.rateBusy.set(false);}
+  });}
+  editRate(r:ShippingRate){this.rateForm={governorate:r.governorate,rate:r.rateMinor/100,free:r.freeFromMinor===null?null:r.freeFromMinor/100,active:r.active,revision:r.revision};}
+  clearRate(){this.rateForm={governorate:'',rate:0,free:null,active:true,revision:0};}
+  saveRate(){
+    const rate=money(this.rateForm.rate),free=this.rateForm.free===null?null:money(this.rateForm.free);
+    if(!this.rateForm.governorate.trim()||rate===null||(this.rateForm.free!==null&&(free===null||free===0))){this.rateError.set('Enter valid rate and optional positive free-shipping threshold.');return;}
+    this.rateBusy.set(true);this.rateError.set('');
+    this.api.saveShippingRate({governorate:this.rateForm.governorate,rateMinor:rate,freeFromMinor:free,active:this.rateForm.active,revision:this.rateForm.revision}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:r=>{this.rates.set(r);this.clearRate();this.rateBusy.set(false);},error:e=>{this.rateError.set(message(e));this.rateBusy.set(false);}
+    });
+  }
+  currentZoneKey(){return this.customer.shippingGovernorate.trim().toLowerCase()+'|'+this.subtotal();}
+  quoteShipping(){
+    if(!this.customer.shippingGovernorate.trim()||!this.subtotal()){this.formError.set('Choose a governorate and add products first.');return;}
+    const key=this.currentZoneKey();this.zoneKey='';this.zoneBusy.set(true);this.formError.set('');
+    this.api.getShippingQuote(this.customer.shippingGovernorate,this.subtotal()).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+      next:r=>{this.zoneBusy.set(false);if(this.currentZoneKey()===key&&this.shippingMode==='zone'){this.shippingAmount=r.shippingMinor/100;this.zoneKey=key;}},
+      error:e=>{this.zoneBusy.set(false);this.formError.set(message(e));}
+    });
+  }
+  actionLabel(a:OrderAction){return ({confirm:'Record verified payment','refund-cancel':'Record completed refund & cancel',fulfill:'Confirm legacy physical fulfillment',cancel:'Cancel unpaid order',pack:'Confirm packing',dispatch:'Dispatch and issue stock',deliver:'Confirm delivery',fail:'Record failed delivery',return:'Receive full returned shipment','refund-return':'Record completed return refund'})[a];}
+  actionAcknowledgement(a:OrderAction){return ({confirm:'I verified full payment externally.','refund-cancel':'I verified the full refund externally.',fulfill:'I confirm physical stock is being issued.',cancel:'I confirm this order is unpaid and should be cancelled.',pack:'I verified all items are packed.',dispatch:'I confirm all items are being handed to the courier; stock will be issued.',deliver:'I verified delivery to the customer.',fail:'I verified the failed delivery; stock has not yet returned.',return:'I physically received the full shipment and inspected the items.','refund-return':'I verified the full refund externally.'})[a];}
+
   customer=emptyCustomer();
   shippingAmount:number|null=0;
   productId:number|null=null;
@@ -78,7 +119,7 @@ export class OnlineOrdersComponent implements OnInit {
   }
   start(){
     if(this.busy())return;
-    this.creating.set(true);this.formError.set('');this.customer=emptyCustomer();this.shippingAmount=0;this.lines.set([]);
+    this.creating.set(true);this.formError.set('');this.customer=emptyCustomer();this.shippingAmount=0;this.shippingMode='manual';this.paymentMethod='prepaid';this.zoneKey='';this.lines.set([]);
     this.requestKey=crypto.randomUUID();this.productId=null;this.quantity=1;this.quote.set(null);
     this.api.getProducts().pipe(takeUntilDestroyed(this.destroy)).subscribe({next:p=>this.products.set(p.filter(x=>x.isActive)),error:e=>this.formError.set(message(e))});
   }
@@ -107,30 +148,33 @@ export class OnlineOrdersComponent implements OnInit {
   shippingMinor(){return money(this.shippingAmount);}
   create(){
     if(this.busy())return;
+    if(this.shippingMode==='zone'&&this.zoneKey!==this.currentZoneKey()){this.formError.set('Refresh the shipping quote for the current destination and items.');return;}
     const shipping=this.shippingMinor();
     if(shipping===null||!this.lines().length||this.subtotal()+shipping>2147483647){this.formError.set('Add valid products and a shipping amount with at most two decimal places.');return;}
     this.detailRequest?.unsubscribe();this.detailLoading.set(false);
     this.busy.set(true);this.formError.set('');
-    const dto:OnlineOrderInput={...this.customer,requestKey:this.requestKey,shippingMinor:shipping,
+    const dto:OnlineOrderInput={...this.customer,requestKey:this.requestKey,shippingMinor:shipping,shippingMode:this.shippingMode,paymentMethod:this.paymentMethod,
       items:this.lines().map(({label,...line})=>line)};
     this.api.createOnlineOrder(dto).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:o=>{this.busy.set(false);this.closeForm();this.selected.set(o);this.action.set(null);this.detailError.set('');this.load();},
       error:e=>{this.busy.set(false);this.formError.set(message(e));}
     });
   }
-  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.actionReason='';this.acknowledged=false;this.detailError.set('');}
+  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.actionReason='';this.courier='';this.trackingNumber='';this.restockChoice='';this.acknowledged=false;this.detailError.set('');}
   submitAction(){
     const o=this.selected(),action=this.action();
     if(!o||!action||!this.acknowledged||this.busy())return;
     const body:Record<string,unknown>={};
-    if(action==='confirm'||action==='refund-cancel'){
+    if(action==='confirm'||action==='refund-cancel'||action==='refund-return'){
       const amount=money(this.actionAmount);
       if(amount!==o.totalMinor||!this.actionReference.trim()){this.detailError.set('Enter verified external reference and the exact order total.');return;}
       body['reference']=this.actionReference;body['amountMinor']=amount;
     }
-    if(action==='cancel'||action==='refund-cancel'){
+    if(action==='cancel'||action==='refund-cancel'||action==='fail'||action==='return'){
       if(!this.actionReason.trim()){this.detailError.set('Enter a cancellation reason.');return;}body['reason']=this.actionReason;
     }
+    if(action==='dispatch'){if(!this.courier.trim()||!this.trackingNumber.trim()){this.detailError.set('Enter courier and tracking number.');return;}body['courier']=this.courier;body['trackingNumber']=this.trackingNumber;}
+    if(action==='return'){if(!this.restockChoice){this.detailError.set('Select a stock inspection outcome.');return;}body['restock']=this.restockChoice==='yes';}
     this.busy.set(true);this.detailError.set('');
     this.api.transitionOnlineOrder(o.id,action,body).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:updated=>{this.selected.set(updated);this.action.set(null);this.busy.set(false);this.load();},
