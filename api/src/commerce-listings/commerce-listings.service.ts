@@ -82,7 +82,7 @@ export class CommerceListingsService {
           AND ($2='' OR ($2='missing' AND state IS NULL) OR state=$2)
         ORDER BY kind,id LIMIT $3 OFFSET $4
       `,[search,filter,limit+1,offset]);
-      const items = [];
+      const items: {kind:Target['kind'];id:number;label:string;state:string;slug:string|null;category:string|null;selected:number;variants:number;issues:string[];ready:boolean}[] = [];
       for(const target of targets.slice(0,limit)) {
         const view = await this.read(m,target);
         items.push({kind:target.kind,id:target.id,label:target.label,state:view.listing?.state??'missing',
