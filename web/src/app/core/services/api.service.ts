@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, WarehouseStockInput, WarehouseTransferInput, WarehouseAction } from '../models/warehouse.model';
+import { WarehouseSite, WarehouseLocation, WarehouseStock, WarehouseMovement, WarehouseStockInput, WarehouseTransferInput, WarehouseAction, ProductAvailability } from '../models/warehouse.model';
 import { Supplier, CreateSupplierDto } from '../models/supplier.model';
 import { Product, CreateProductDto } from '../models/product.model';
 import { RetailPrice, B2bPrice, B2bPriceTier } from '../models/commerce-pricing.model';
@@ -74,6 +74,7 @@ export class ApiService {
   createWarehouse(dto: { code: string; name: string; address?: string }) { return this.http.post<WarehouseSite>(`${this.base}/warehouses`, dto); }
   getWarehouseLocations(id: number) { return this.http.get<WarehouseLocation[]>(`${this.base}/warehouses/${id}/locations`); }
   createWarehouseLocation(id: number, dto: { code: string; name: string }) { return this.http.post<WarehouseLocation>(`${this.base}/warehouses/${id}/locations`, dto); }
+  getProductAvailability(productId: number) { return this.http.get<ProductAvailability>(`${this.base}/warehouses/products/${productId}/availability`); }
   getWarehouseStock(id: number) { return this.http.get<WarehouseStock[]>(`${this.base}/warehouses/${id}/stock`); }
   getWarehouseMovements(id: number) { return this.http.get<WarehouseMovement[]>(`${this.base}/warehouses/${id}/movements`); }
   recordWarehouseMovement(id: number, action: Exclude<WarehouseAction, 'transfers'>, dto: WarehouseStockInput) {
