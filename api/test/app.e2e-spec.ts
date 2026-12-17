@@ -111,7 +111,37 @@ describe('AppController (e2e)', () => {
     expect((await service.productAvailability(other.id)).totals.available).toBe(500);
     expect((await service.productAvailability(empty.id)).totals).toEqual({physical:0,excluded:0,eventProtected:0,available:0,eventShortfall:0});
     expect(await db.query('SELECT * FROM warehouse_stock WHERE product_id=$1 ORDER BY location_id',[sku.id])).toEqual(before);
+    // Step 2.2: plans are SKU-specific, bounded, revisioned and never mutate stock.
+    const [actor] = await db.query('INSERT INTO users(email,password,name,role) VALUES ($1,$2,$3,$4) RETURNING id',
+      [tag+'@allocation.example.invalid','not-a-login-password','Allocation fixture','admin']);
+    const zero={expectedRevision:0,online:0,b2b:0,retail:0,buffer:0};
+    expect(result.allocation).toMatchObject({revision:0,allocated:0,unallocated:40,shortfall:0});
+    await expect(service.setChannelAllocation(sku.id,{...zero,online:41},actor.id)).rejects.toThrow('exceeds');
+    await expect(service.setChannelAllocation(sku.id,{...zero,b2b:-1},actor.id)).rejects.toThrow('non-negative');
+    await expect(service.setChannelAllocation(sku.id,{...zero,retail:0.5},actor.id)).rejects.toThrow('non-negative');
+    await expect(service.setChannelAllocation(sku.id,{...zero,buffer:'1' as unknown as number},actor.id)).rejects.toThrow('non-negative');
+    const saved=await service.setChannelAllocation(sku.id,{...zero,online:20,b2b:5,retail:5,buffer:5},actor.id);
+    expect(saved.allocation).toMatchObject({revision:1,online:20,b2b:5,retail:5,buffer:5,allocated:35,unallocated:5,shortfall:0,updatedById:actor.id});
+    expect((await service.productAvailability(other.id)).allocation).toMatchObject({revision:0,allocated:0,unallocated:500});
+    const competing=await Promise.allSettled([
+      service.setChannelAllocation(sku.id,{...zero,expectedRevision:1,online:35},actor.id),
+      service.setChannelAllocation(sku.id,{...zero,expectedRevision:1,b2b:35},actor.id)
+    ]);
+    expect(competing.filter(x=>x.status==='fulfilled')).toHaveLength(1);
+    expect(competing.filter(x=>x.status==='rejected')).toHaveLength(1);
+    expect((await service.productAvailability(sku.id)).allocation).toMatchObject({revision:2,allocated:35});
+    expect(await db.query('SELECT * FROM warehouse_stock WHERE product_id=$1 ORDER BY location_id',[sku.id])).toEqual(before);
+    await db.query('UPDATE warehouse_stock SET quantity=80 WHERE location_id=$1 AND product_id=$2',[a,sku.id]);
+    expect((await service.productAvailability(sku.id)).allocation).toMatchObject({revision:2,allocated:35,unallocated:0,shortfall:15});
+    const reduced=await service.setChannelAllocation(sku.id,{...zero,expectedRevision:2,online:10,buffer:5},actor.id);
+    expect(reduced.allocation).toMatchObject({revision:3,allocated:15,unallocated:5,shortfall:0});
+    expect(await db.query('SELECT revision FROM commerce_channel_allocation_revisions WHERE product_id=$1 ORDER BY revision',[sku.id])).toEqual([{revision:1},{revision:2},{revision:3}]);
+    // Restore stock for the pre-existing inactive SKU assertions.
+    await db.query('UPDATE warehouse_stock SET quantity=100 WHERE location_id=$1 AND product_id=$2',[a,sku.id]);
     await db.query('UPDATE products SET is_active=FALSE WHERE id=$1',[sku.id]);
+    expect((await service.productAvailability(sku.id)).allocation).toMatchObject({allocated:15,shortfall:15});
+    await expect(service.setChannelAllocation(sku.id,{...zero,expectedRevision:3,online:1},actor.id)).rejects.toThrow('exceeds');
+    expect((await service.setChannelAllocation(sku.id,{...zero,expectedRevision:3},actor.id)).allocation).toMatchObject({revision:4,allocated:0,shortfall:0});
     expect((await service.productAvailability(sku.id)).totals).toEqual({physical:165,excluded:165,eventProtected:0,available:0,eventShortfall:0});
     await expect(service.productAvailability(0)).rejects.toThrow('Invalid product');
     await expect(service.productAvailability(2147483647)).rejects.toThrow('Product not found');
