@@ -1,6 +1,20 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+type AvailabilityQuantities = {
+  physical: number;
+  excluded: number;
+  eventProtected: number;
+  available: number;
+  eventShortfall: number;
+};
+type WarehouseAvailability = AvailabilityQuantities & {
+  warehouseId: number;
+  warehouseCode: string;
+  warehouseName: string;
+  isActive: boolean;
+};
+
 type StockAction = 'receipt' | 'issue' | 'return' | 'adjustment';
 type StockInput = { locationId: number; productId: number; quantity: number; reference?: string; notes?: string };
 
@@ -68,6 +82,53 @@ export class WarehouseService {
       [warehouseId, dto.code.trim().toUpperCase(), dto.name.trim()],
     );
     return rows[0];
+  }
+
+  // Phase 2.1: read-only, before channel allocation and checkout reservations.
+  // Use the same future event peak per location as the warehouse stock-reduction trigger.
+  // Dispatched events have already reduced physical stock, so never subtract them again.
+  async productAvailability(productId: number) {
+    this.positiveId(productId, 'product');
+    if (productId > 2147483647) throw new BadRequestException('Invalid product');
+    return this.db.transaction('REPEATABLE READ', async m => {
+      const [product] = await m.query('SELECT id, is_active AS "isActive", NOW() AS "asOf" FROM products WHERE id=$1', [productId]);
+      if (!product) throw new NotFoundException('Product not found');
+      const rows = await m.query(`
+        WITH balances AS (
+          SELECT l.warehouse_id, s.quantity,
+            ($2::boolean AND l.is_active AND w.is_active) AS eligible,
+            CASE WHEN $2::boolean AND l.is_active AND w.is_active
+              THEN warehouse_reserved_peak(l.id, s.product_id, NULL::int, NOW(), 'infinity'::timestamptz, NULL)
+              ELSE 0 END AS peak
+          FROM warehouse_stock s
+          JOIN warehouse_locations l ON l.id=s.location_id
+          JOIN warehouse_sites w ON w.id=l.warehouse_id
+          WHERE s.product_id=$1
+        )
+        SELECT w.id AS "warehouseId", w.code AS "warehouseCode", w.name AS "warehouseName", w.is_active AS "isActive",
+          COALESCE(SUM(b.quantity),0) AS physical,
+          COALESCE(SUM(CASE WHEN NOT b.eligible THEN b.quantity ELSE 0 END),0) AS excluded,
+          COALESCE(SUM(CASE WHEN b.eligible THEN LEAST(b.quantity,b.peak) ELSE 0 END),0) AS "eventProtected",
+          COALESCE(SUM(CASE WHEN b.eligible THEN GREATEST(b.quantity-b.peak,0) ELSE 0 END),0) AS available,
+          COALESCE(SUM(CASE WHEN b.eligible THEN GREATEST(b.peak-b.quantity,0) ELSE 0 END),0) AS "eventShortfall"
+        FROM warehouse_sites w LEFT JOIN balances b ON b.warehouse_id=w.id
+        WHERE w.is_active OR b.warehouse_id IS NOT NULL
+        GROUP BY w.id,w.code,w.name,w.is_active ORDER BY w.name,w.id
+      `, [productId, product.isActive]);
+      const warehouses: WarehouseAvailability[] = rows.map(row => ({
+        warehouseId: row.warehouseId, warehouseCode: row.warehouseCode, warehouseName: row.warehouseName, isActive: row.isActive,
+        physical: Number(row.physical), excluded: Number(row.excluded), eventProtected: Number(row.eventProtected),
+        available: Number(row.available), eventShortfall: Number(row.eventShortfall),
+      }));
+      const totals = warehouses.reduce<AvailabilityQuantities>((acc, w) => ({
+        physical: acc.physical + w.physical,
+        excluded: acc.excluded + w.excluded,
+        eventProtected: acc.eventProtected + w.eventProtected,
+        available: acc.available + w.available,
+        eventShortfall: acc.eventShortfall + w.eventShortfall,
+      }), {physical:0, excluded:0, eventProtected:0, available:0, eventShortfall:0});
+      return {productId, isActive: product.isActive, asOf: product.asOf, totals, warehouses};
+    });
   }
 
   async stock(warehouseId: number) {
