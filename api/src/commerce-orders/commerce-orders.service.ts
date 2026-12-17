@@ -168,7 +168,7 @@ export class CommerceOrdersService {
         const failure=action==='fail'?str(input.reason,'delivery failure reason',500):null;
         if(shipment?.status===target&&shipment.failure_reason===failure)return this.read(m,id);
         if(shipment?.status!=='dispatched')throw new ConflictException('Only dispatched shipments can be delivered or marked failed');
-        await m.query("UPDATE commerce_shipments SET status=$2,failure_reason=$3,delivered_at=CASE WHEN $2='delivered' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp() WHERE order_id=$1",[id,target,failure]);
+        await m.query("UPDATE commerce_shipments SET status=$2::varchar,failure_reason=$3,delivered_at=CASE WHEN $2::varchar='delivered' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp() WHERE order_id=$1",[id,target,failure]);
         await this.history(m,id,action==='deliver'?'delivered':'delivery_failed',userId);
       }else if(action==='return'){
         const note=str(input.reason,'return inspection note',500);
