@@ -15,6 +15,8 @@ import { CommerceListingsController } from '../src/commerce-listings/commerce-li
 import { CommerceListingsService } from '../src/commerce-listings/commerce-listings.service';
 import { CommerceMediaController } from '../src/commerce-media/commerce-media.controller';
 import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
+import { CommerceOrdersController } from '../src/commerce-orders/commerce-orders.controller';
+import { CommerceOrdersService } from '../src/commerce-orders/commerce-orders.service';
 import { CommerceReservationsController } from '../src/warehouse/commerce-reservations.controller';
 import { CommerceReservationsService } from '../src/warehouse/commerce-reservations.service';
 import { WarehouseController } from '../src/warehouse/warehouse.controller';
@@ -32,6 +34,7 @@ describe('Commerce catalog HTTP contracts',()=>{
   const jwt=(sub:number)=>'Bearer '+signJwt({sub,role:'admin',name:'Fixture',email:'fixture@example.invalid'} as Parameters<typeof signJwt>[0],secret,60);
   const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]}),setChannelAllocation:jest.fn().mockResolvedValue({productId:1,allocation:{revision:1}})};
   const reservations={reserve:jest.fn().mockResolvedValue({status:'held'}),get:jest.fn().mockResolvedValue({status:'held'}),transition:jest.fn().mockResolvedValue({status:'confirmed'})};
+  const orders={list:jest.fn().mockResolvedValue({orders:[]}),get:jest.fn().mockResolvedValue({id:1}),create:jest.fn().mockResolvedValue({id:1}),transition:jest.fn().mockResolvedValue({id:1})};
   const pricing={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:319900})};
   const b2b={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:210000})};
   const groups={list:jest.fn().mockResolvedValue([])};
@@ -47,7 +50,7 @@ describe('Commerce catalog HTTP contracts',()=>{
     png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
     webp=(await sanitizeImage({originalname:'fixture.png',mimetype:'image/png',size:png.length,buffer:png})).data;
     const module=await Test.createTestingModule({
-      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController,WarehouseController,CommerceReservationsController],
+      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController,WarehouseController,CommerceReservationsController,CommerceOrdersController],
       providers:[
         {provide:ConfigService,useValue:{get:(key:string)=>key==='JWT_SECRET'?secret:undefined}},
         {provide:DataSource,useValue:{getRepository:()=>({findOne:async(args:{where:{id:number}})=>{
@@ -57,7 +60,7 @@ describe('Commerce catalog HTTP contracts',()=>{
         {provide:CommercePricingService,useValue:pricing},{provide:B2bPricingService,useValue:b2b},
         {provide:CommerceGroupsService,useValue:groups},{provide:CommerceListingsService,useValue:listings},
         {provide:CommerceMediaService,useValue:media},
-        {provide:WarehouseService,useValue:warehouse},{provide:CommerceReservationsService,useValue:reservations},
+        {provide:WarehouseService,useValue:warehouse},{provide:CommerceReservationsService,useValue:reservations},{provide:CommerceOrdersService,useValue:orders},
       ],
     }).compile();
     app=module.createNestApplication();
@@ -101,6 +104,16 @@ describe('Commerce catalog HTTP contracts',()=>{
     await request(app.getHttpServer()).get(path+'/test').set('Authorization',jwt(4)).expect(200);
     await request(app.getHttpServer()).post(path+'/test/confirm').set('Authorization',jwt(1)).expect(201);
     expect(reservations.transition).toHaveBeenLastCalledWith('test','confirm',1);
+  });
+  it('restricts order customer data and manual payment actions',async()=>{
+    await request(app.getHttpServer()).get('/online-orders').expect(401);
+    await request(app.getHttpServer()).get('/online-orders/1').set('Authorization',jwt(3)).expect(403);
+    await request(app.getHttpServer()).get('/online-orders').set('Authorization',jwt(4)).expect(403);
+    await request(app.getHttpServer()).get('/online-orders/1').set('Authorization',jwt(2)).expect(200);
+    await request(app.getHttpServer()).post('/online-orders/1/confirm').set('Authorization',jwt(2)).send({reference:'PAY',amountMinor:100}).expect(403);
+    await request(app.getHttpServer()).post('/online-orders/1/refund-cancel').set('Authorization',jwt(2)).send({}).expect(403);
+    await request(app.getHttpServer()).post('/online-orders/1/confirm').set('Authorization',jwt(1)).send({reference:'PAY',amountMinor:100}).expect(201);
+    expect(orders.transition).toHaveBeenLastCalledWith(1,'confirm',{reference:'PAY',amountMinor:100},1);
   });
   it('returns the requested SKU availability to staff',async()=>{
     await request(app.getHttpServer()).get('/warehouses/products/7/availability').set('Authorization',jwt(1)).expect(200);
