@@ -1,0 +1,107 @@
+import 'reflect-metadata';
+import { randomUUID } from 'node:crypto';
+import { DataSource, QueryRunner } from 'typeorm';
+import { CreateCommerceProductGroups1797552000005 } from '../migrations/1797552000005-CreateCommerceProductGroups';
+import { CreateCommerceRetailPricing1797552000003 } from '../migrations/1797552000003-CreateCommerceRetailPricing';
+import { CreateCommerceStoreListings1797552000006 } from '../migrations/1797552000006-CreateCommerceStoreListings';
+import { CommerceListingsService } from './commerce-listings.service';
+import sharp from 'sharp';
+import { CreateCatalogMediaFiles1797552000007 } from '../migrations/1797552000007-CreateCatalogMediaFiles';
+import { CommerceMediaService } from '../commerce-media/commerce-media.service';
+import { emptyContent } from './listing-policy';
+
+const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
+(enabled ? describe : describe.skip)('Store listings PostgreSQL rehearsal', () => {
+  let db: DataSource;
+  let runner: QueryRunner;
+  let service: CommerceListingsService;
+  let media: CommerceMediaService;
+  let groupId: number;
+  beforeAll(async () => {
+    const host = process.env.DATABASE_HOST;
+    if (process.env.DATABASE_NAME !== 'kora_test' || !host || !['localhost','127.0.0.1','::1'].includes(host) ||
+        !process.env.DATABASE_USER || !process.env.DATABASE_PASSWORD) throw new Error('Explicit local kora_test connection required');
+    db = new DataSource({ type: 'postgres', host, port: Number(process.env.DATABASE_PORT ?? 5432), database: 'kora_test',
+      username: process.env.DATABASE_USER, password: process.env.DATABASE_PASSWORD, entities: [], synchronize: false, migrationsRun: false });
+    await db.initialize();
+    runner = db.createQueryRunner();
+    await runner.connect();
+    const [target] = await runner.query('SELECT current_database() AS db');
+    if (target.db !== 'kora_test') throw new Error('Unsafe database target');
+    await runner.startTransaction();
+    const schema = 'commerce_listing_test_' + randomUUID().replace(/-/g,'');
+    await runner.query('CREATE SCHEMA ' + schema);
+    await runner.query('SET LOCAL search_path TO ' + schema);
+    await runner.query('CREATE TABLE products (id INTEGER PRIMARY KEY, name TEXT, article_number TEXT, size TEXT, is_active BOOLEAN, unit_price NUMERIC, supplier_id INTEGER)');
+    await runner.query('CREATE TABLE users (id INTEGER PRIMARY KEY)');
+    await runner.query("INSERT INTO users VALUES (1)");
+    await runner.query("INSERT INTO products VALUES (1,'Sample 5','SAMPLE-5','5',TRUE,12,1),(2,'Sample 4','SAMPLE-4','4',TRUE,10,1),(3,'Sample standalone','SAMPLE-3','3',TRUE,8,2)");
+    await new CreateCommerceRetailPricing1797552000003().up(runner);
+    await new CreateCommerceProductGroups1797552000005().up(runner);
+    await new CreateCommerceStoreListings1797552000006().up(runner);
+    await new CreateCatalogMediaFiles1797552000007().up(runner);
+    const [g] = await runner.query("INSERT INTO product_groups(name) VALUES ('Sample group') RETURNING id");
+    groupId = g.id;
+    await runner.query("INSERT INTO product_group_variants(product_id,group_id,size_label) VALUES (1,$1,'5'),(2,$1,'4')",[groupId]);
+    await runner.query("INSERT INTO product_prices(product_id,price_list_id,amount_minor) SELECT 1,id,319900 FROM price_lists WHERE code='EG-RETAIL-EGP'");
+    const fixtureDb = {
+      query: (sql:string,params?:unknown[])=>runner.query(sql,params),
+      transaction: async (...args: unknown[]) => {
+        const work = args[args.length-1] as (m: QueryRunner['manager']) => Promise<unknown>;
+        await runner.query('SAVEPOINT listing_operation');
+        try { const result = await work(runner.manager); await runner.query('RELEASE SAVEPOINT listing_operation'); return result; }
+        catch (error) { await runner.query('ROLLBACK TO SAVEPOINT listing_operation'); await runner.query('RELEASE SAVEPOINT listing_operation'); throw error; }
+      },
+    } as unknown as DataSource;
+    service = new CommerceListingsService(fixtureDb);
+    media = new CommerceMediaService(fixtureDb);
+  },30000);
+  afterAll(async () => {
+    try { if (runner?.isTransactionActive) await runner.rollbackTransaction(); if (runner && !runner.isReleased) await runner.release(); }
+    finally { if (db?.isInitialized) await db.destroy(); }
+  },30000);
+  it('persists isolated draft, enforces readiness, slug uniqueness, safe projection and live eligibility', async () => {
+    const original = await runner.query('SELECT * FROM products ORDER BY id');
+    const base = { revision:0, slug:'Sample Derby', category:'football', featured:false, sortOrder:0,
+      content:{ en:{ ...emptyContent(),name:'Sample Derby',description:'Sample' }, ar:{ ...emptyContent(),name:'كرة',description:'وصف' } },
+      packedWeightG:null,packedLengthMm:null,packedWidthMm:null,packedHeightMm:null,variantIds:[1] };
+    expect((await service.get('product',1)).target).toMatchObject({kind:'group',id:groupId});
+    await expect(service.save('group',groupId,{...base,variantIds:[3]},1)).rejects.toThrow('does not belong');
+    const saved = await service.save('group',groupId,base,1);
+    expect(saved.listing?.state).toBe('draft');
+    expect(await service.publishedProjection('sample-derby','en')).toBeNull();
+    await expect(service.transition('group',groupId,{revision:1,state:'published'},1)).rejects.toThrow();
+    await expect(service.save('sku',3,{...base,variantIds:[3]},1)).rejects.toThrow('slug');
+    await expect(service.save('group',groupId,base,1)).rejects.toThrow('changed');
+    const png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
+    const file={originalname:'sample.png',mimetype:'image/png',size:png.length,buffer:png};
+    const listingId=saved.listing!.id;
+    const first=await media.upload(listingId,1,1,file);
+    expect((await service.get('group',groupId)).media[0]).toMatchObject({id:first.id,approved:false,isPrimary:true});
+    await expect(service.transition('group',groupId,{revision:2,state:'published'},1)).rejects.toThrow();
+    await expect(media.image(listingId+999,first.id)).rejects.toThrow('not found');
+    expect((await sharp(await media.image(listingId,first.id)).metadata()).format).toBe('webp');
+    const second=await media.upload(listingId,2,1,file);
+    await expect(media.gallery(listingId,{revision:2,items:[]},1)).rejects.toThrow('changed');
+    const gallery=await media.gallery(listingId,{revision:3,items:[
+      {id:second.id,isPrimary:true,altEn:'Second',altAr:'صورة'},
+      {id:first.id,isPrimary:false,altEn:'First',altAr:''}
+    ]},1);
+    expect((await service.get('group',groupId)).media.map(m=>m.id)).toEqual([second.id,first.id]);
+    const approved=await media.approve(listingId,second.id,{revision:gallery.revision,approved:true},1);
+    const removed=await media.remove(listingId,first.id,approved.revision,1);
+    await expect(media.image(listingId,first.id)).rejects.toThrow('not found');
+    const published = await service.transition('group',groupId,{revision:removed.revision,state:'published'},1);
+    await expect(media.remove(listingId,second.id,published.listing!.revision,1)).rejects.toThrow('draft');
+    await expect(new CreateCatalogMediaFiles1797552000007().down(runner)).rejects.toThrow('Catalog images exist');
+    expect(published.listing?.state).toBe('published');
+    expect(await service.publishedProjection('sample-derby','ar')).toMatchObject({name:'كرة',variants:[{productId:1,price:{amountMinor:319900,currency:'EGP'}}]});
+    await runner.query('UPDATE products SET is_active=FALSE WHERE id=1');
+    expect(await service.publishedProjection('sample-derby','en')).toBeNull();
+    await runner.query('UPDATE products SET is_active=TRUE WHERE id=1');
+    await service.transition('group',groupId,{revision:published.listing!.revision,state:'archived'},1);
+    expect(await service.publishedProjection('sample-derby','en')).toBeNull();
+    expect(await runner.query('SELECT * FROM products ORDER BY id')).toEqual(original);
+    await expect(new CreateCommerceStoreListings1797552000006().down(runner)).rejects.toThrow('Store listings exist');
+  });
+});

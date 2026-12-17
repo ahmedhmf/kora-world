@@ -10,14 +10,20 @@ import { CreateProductDto, ProductCategory } from '../../core/models/product.mod
 
 import { FileUploadComponent } from '../../shared/components/file-upload.component';
 import { DropdownOptionsService } from '../../core/services/dropdown-options.service';
+import { AuthService } from '../../core/services/auth.service';
+import { CommercePricingComponent } from './commerce-pricing.component';
+import { canManageCommercePricing } from '../../core/models/commerce-pricing.model';
 
 @Component({
   selector: 'app-product-form',
   standalone: true,
-  imports: [FormsModule, RouterLink, FileUploadComponent],
+  imports: [FormsModule, RouterLink, FileUploadComponent, CommercePricingComponent],
   templateUrl: './product-form.component.html',
 })
 export class ProductFormComponent implements OnInit {
+  readonly authService = inject(AuthService);
+  readonly canManageCommercePricing = canManageCommercePricing;
+  readonly pricingProduct = signal<{ id: number; isActive: boolean } | null>(null);
   readonly store = inject(ProductsStore);
   readonly suppliersStore = inject(SuppliersStore);
   private readonly api = inject(ApiService);
@@ -253,6 +259,7 @@ export class ProductFormComponent implements OnInit {
     });
 
     this.route.params.subscribe((params) => {
+      this.pricingProduct.set(null);
       if (params['id']) {
         this.isEdit.set(true);
         this.editId.set(+params['id']);
@@ -271,7 +278,8 @@ export class ProductFormComponent implements OnInit {
             this.bondings.set(filterVals('bonding'));
             this.pricepoints.set(filterVals('pricepoint'));
 
-            if (product) {
+            if (product && this.editId() === product.id) {
+              this.pricingProduct.set({ id: product.id, isActive: product.isActive });
               this.form = {
                 supplierId: product.supplierId,
                 articleNumber: product.articleNumber,

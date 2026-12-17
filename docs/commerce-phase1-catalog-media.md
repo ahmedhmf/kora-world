@@ -1,0 +1,14 @@
+# Phase 1.4 — Catalog media
+
+Catalog images are separate from ERP attachments. The API accepts staff JPEG/PNG/WebP multipart uploads only, validates extension and declared MIME against actual decoded format, rejects invalid/truncated/animated/oversized images, strips metadata by re-encoding with Sharp, and stores a high-quality WebP at up to 2400 pixels per side. Input limits: 8 MiB, 64–6000 px per side, 20 megapixels; output max 4 MiB; 12 images per listing. Original uploads are intentionally not retained: keep original marketing masters separately. No automatic copy or exposure of historical ERP files.
+
+Storage uses a dedicated PostgreSQL binary table (catalog_media_files), with generated UUIDs, dimensions, upload and approval actors/timestamps, and FK cascade. This is atomic with listing metadata; no filesystem paths or extra paid service. Existing DB backup/restore should include the new table, but backup growth must be monitored and restoration tested. At most 48 MiB of encoded data per listing (plus overhead). Step 1.4 migration is additive and refuses a destructive rollback while images exist. Old metadata-only rows cannot qualify as approved media; no path to serve them.
+
+Routes under /catalog-media/:listingId are authenticated and admin/employee only; approval requires admin. Image reads are allowlisted by listing ID + UUID, fixed WebP MIME, nosniff, private/no-store. No anonymous media or storefront API yet. Employees can upload/remove and manage gallery order, primary and localized alt text. All changes require a draft listing plus current revision. Publishing is blocked without a real approved primary image. Existing approved images remain inaccessible anonymously until Phase 7. A published listing must return to draft before edits or removal.
+
+UI: Save draft first, then upload images individually, reorder, set primary, edit EN/AR alt text, save gallery, approve/revoke (admin), remove, and view approved images in the storefront preview. First upload is selected as primary but not approved. Remove the old primary only after returning to draft; select the replacement manually.
+
+Deployment note: proxy request limit must permit 8 MiB multipart image upload (e.g. 10m for catalog upload route). Repo nginx examples updated; the actual VPS host proxy is separately managed and must be checked before approved deployment. No production config changed. Legacy general attachment route remains unchanged and is a security review item before public storefront launch.
+
+## Verification
+The three commerce integration specs passed against a disposable PostgreSQL 16.16 cluster. Re-run using `bash scripts/rehearse-commerce-postgres.sh` on Linux x64 with API dependencies installed. The script validates the pinned test-only PostgreSQL archive checksum, creates a new UTF-8 test database on loopback and stops/removes it on exit. No production database is contacted.

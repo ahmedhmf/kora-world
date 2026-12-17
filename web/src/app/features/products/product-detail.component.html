@@ -44,6 +44,12 @@
         </div>
       } @else if (product(); as p) {
         
+        @if (canManageCommercePricing(authService.currentUser()?.role)) {
+          <nav aria-label="Product tabs" class="flex gap-5 border-b border-zinc-800 mb-6 text-sm">
+            <span class="border-b-2 border-white text-white font-semibold pb-3">Product Details</span>
+            <a [routerLink]="['/products/store-listing','product',p.id]" class="text-zinc-400 hover:text-white pb-3">Store Listing</a>
+          </nav>
+        }
         <!-- Details Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
 
@@ -79,7 +85,7 @@
                   }
                 }
                 <div>
-                  <span class="block text-zinc-500 font-medium mb-1">Unit Price</span>
+                  <span class="block text-zinc-500 font-medium mb-1">Supplier Unit Price</span>
                   <span class="text-white font-semibold text-base">
                     {{ p.unitPrice | number:'1.2-2' }} {{ p.currency || 'USD' }}
                   </span>
@@ -92,15 +98,15 @@
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">1 PC Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy 1 PC Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">Bulk Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy Bulk Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                 }
@@ -118,6 +124,11 @@
                 </div>
               </div>
             </div>
+
+            @if (canManageCommercePricing(authService.currentUser()?.role)) {
+              <app-product-group-membership [productId]="p.id"></app-product-group-membership>
+              <app-commerce-pricing [productId]="p.id" [active]="p.isActive"></app-commerce-pricing>
+            }
 
             <!-- Description -->
             <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
