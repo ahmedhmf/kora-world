@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { ProductsService } from '../src/products/products.service';
 import { ProductCategory } from '../src/products/entities/product.entity';
+import { CommerceOrdersService } from '../src/commerce-orders/commerce-orders.service';
 import { CommerceReservationsService } from '../src/warehouse/commerce-reservations.service';
 import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { AppModule } from './../src/app.module';
@@ -196,6 +197,45 @@ describe('AppController (e2e)', () => {
     expect((await commerce.transition(paid.reference,'fulfill',actor.id)).status).toBe('fulfilled');
     expect((await warehouse.productAvailability(sku))).toMatchObject({totals:{physical:80,available:60},allocation:{revision:2,online:40},reservation:{held:0,onlineAvailable:40}});
     expect(await db.query('SELECT quantity_change FROM warehouse_movements WHERE reference=$1',['WEB-'+paid.reference])).toEqual([{quantity_change:-20}]);
+
+    // Step 2.4: order and reservation share a transaction; prices are immutable snapshots.
+    const orders=app.get(CommerceOrdersService);
+    const [list]=await db.query("SELECT id FROM price_lists WHERE code='EG-RETAIL-EGP'");
+    await db.query('INSERT INTO product_prices(product_id,price_list_id,amount_minor,created_by_id,updated_by_id) VALUES($1,$3,319900,$4,$4),($2,$3,149900,$4,$4)',[sku,other,list.id,actor.id]);
+    const input={requestKey:randomUUID(),customerName:'Fixture customer',customerPhone:'+201000000000',customerEmail:'fixture@example.invalid',
+      shippingAddress:'Test address',shippingCity:'Cairo',shippingGovernorate:'Cairo',shippingMinor:5000,
+      items:[{productId:sku,quantity:2,expectedUnitPriceMinor:319900},{productId:other,quantity:1,expectedUnitPriceMinor:149900}]};
+    const stale={...input,requestKey:randomUUID(),items:[{...input.items[0],expectedUnitPriceMinor:1}]};
+    await expect(orders.create(stale,actor.id)).rejects.toThrow('Retail price changed');
+    expect(await db.query('SELECT reference FROM commerce_stock_reservations WHERE reference=$1',['order:'+stale.requestKey])).toEqual([]);
+    const [order,retry]=await Promise.all([orders.create(input,actor.id),orders.create(input,actor.id)]);
+    expect(order.id).toBe(retry.id);
+    expect(order).toMatchObject({status:'awaiting_payment',paymentStatus:'pending',subtotalMinor:789700,shippingMinor:5000,totalMinor:794700});
+    expect(order.lines).toEqual(expect.arrayContaining([expect.objectContaining({productId:sku,unitPriceMinor:319900,quantity:2})]));
+    await expect(orders.create({...input,shippingMinor:0},actor.id)).rejects.toThrow('different details');
+    await expect(commerce.transition(order.reservationReference,'confirm',actor.id)).rejects.toThrow('owning order');
+    await expect(orders.transition(order.id,'fulfill',{},actor.id)).rejects.toThrow('confirmed paid');
+    await expect(orders.transition(order.id,'confirm',{reference:tag+'-PAY',amountMinor:1},actor.id)).rejects.toThrow('equal the order total');
+    await db.query('UPDATE product_prices SET amount_minor=350000 WHERE product_id=$1 AND price_list_id=$2',[sku,list.id]);
+    expect((await orders.get(order.id)).lines.find((l:{productId:number})=>l.productId===sku).unitPriceMinor).toBe(319900);
+    const payment={reference:tag+'-PAY',amountMinor:order.totalMinor};
+    expect((await orders.transition(order.id,'confirm',payment,actor.id)).status).toBe('confirmed');
+    expect((await orders.transition(order.id,'confirm',payment,actor.id)).status).toBe('confirmed');
+    await expect(orders.transition(order.id,'cancel',{reason:'test'},actor.id)).rejects.toThrow('refund');
+    expect((await orders.transition(order.id,'fulfill',{},actor.id)).status).toBe('fulfilled');
+    expect((await orders.transition(order.id,'fulfill',{},actor.id)).history.map((h:{action:string})=>h.action)).toEqual(['created','payment_recorded','fulfilled']);
+    expect(await db.query('SELECT quantity_change FROM warehouse_movements WHERE reference=$1 ORDER BY product_id',['WEB-'+order.reservationReference])).toEqual([{quantity_change:-2},{quantity_change:-1}]);
+    const second=await orders.create({...input,requestKey:randomUUID(),items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]},actor.id);
+    await expect(orders.transition(second.id,'confirm',{reference:payment.reference,amountMinor:second.totalMinor},actor.id)).rejects.toThrow('already recorded');
+    expect((await commerce.get(second.reservationReference)).status).toBe('held');
+    await orders.transition(second.id,'confirm',{reference:tag+'-PAY2',amountMinor:second.totalMinor},actor.id);
+    expect((await orders.transition(second.id,'refund-cancel',{reference:tag+'-REFUND',amountMinor:second.totalMinor,reason:'Refund verified'},actor.id))).toMatchObject({status:'cancelled',paymentStatus:'refunded'});
+    const third=await orders.create({...input,requestKey:randomUUID(),items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]},actor.id);
+    await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[third.reservationReference]);
+    expect((await orders.get(third.id)).status).toBe('expired');
+    expect((await orders.list('expired')).orders).toEqual(expect.arrayContaining([expect.objectContaining({id:third.id})]));
+    await expect(orders.transition(third.id,'confirm',{reference:tag+'-LATE',amountMinor:third.totalMinor},actor.id)).rejects.toThrow('expired');
+    expect((await orders.transition(third.id,'cancel',{reason:'Expired'},actor.id)).status).toBe('cancelled');
   },30000);
 
   afterEach(async () => {
