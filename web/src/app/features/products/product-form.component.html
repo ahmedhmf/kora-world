@@ -1,9 +1,9 @@
-<div class="p-8 max-w-2xl">
+<div class="kw-page max-w-4xl">
 
       <!-- Header -->
       <div class="mb-8">
         <a routerLink="/products" class="text-zinc-500 hover:text-zinc-300 text-sm mb-4 inline-block">← Back to Products</a>
-        <h1 class="text-2xl font-bold text-white">{{ isEdit() ? 'Edit Product' : 'New Product' }}</h1>
+        <h1 class="kw-page-title">{{ isEdit() ? 'Edit Product' : 'New Product' }}</h1>
       </div>
 
       <!-- Error -->
@@ -24,6 +24,16 @@
             Please review the prefilled details and specify the production <span class="text-white font-semibold">Article Number</span> and <span class="text-white font-semibold">Unit Price</span>.
           </div>
         </div>
+      }
+
+      @if (canManageCommercePricing(authService.currentUser()?.role)) {
+        @if (pricingProduct(); as product) {
+          <div class="mb-6">
+            <app-commerce-pricing [productId]="product.id" [active]="product.isActive" [editable]="true"></app-commerce-pricing>
+          </div>
+        } @else if (!isEdit()) {
+          <p class="text-sm text-zinc-400 mb-6">Commerce pricing: create the product first, then open Edit Product to configure retail and B2B prices.</p>
+        }
       }
 
       <form (ngSubmit)="submit()" class="space-y-5">
@@ -239,7 +249,7 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Unit Price *</label>
+            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Supplier Unit Price *</label>
             <input
               [(ngModel)]="form.unitPrice" name="unitPrice" type="number" min="0" step="0.01" required
               class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500 placeholder-zinc-600"
@@ -248,7 +258,7 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Currency</label>
+            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Supplier Currency</label>
             <select
               [(ngModel)]="form.currency" name="currency"
               class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500"
@@ -270,7 +280,7 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-zinc-400 mb-1.5">1 PC Price</label>
+            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Legacy 1 PC Price (EGP)</label>
             <input
               [(ngModel)]="form.onePcPrice" name="onePcPrice" type="number" min="0" step="0.01"
               class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500 placeholder-zinc-600"
@@ -279,7 +289,7 @@
           </div>
 
           <div>
-            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Bulk Price</label>
+            <label class="block text-sm font-medium text-zinc-400 mb-1.5">Legacy Bulk Price (EGP)</label>
             <input
               [(ngModel)]="form.bulkPrice" name="bulkPrice" type="number" min="0" step="0.01"
               class="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-4 py-2.5 text-white text-sm focus:outline-none focus:border-zinc-500 placeholder-zinc-600"

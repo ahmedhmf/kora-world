@@ -48,3 +48,22 @@ jobs:
         run: npm ci --legacy-peer-deps
       - name: Build Angular production app
         run: npx ng build --configuration production
+      - name: Run complete Angular regression suite
+        run: npx ng test --watch=false
+
+  commerce-pricing-postgres:
+    name: Commerce catalog PostgreSQL rehearsal
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - name: Rehearse commerce migrations in disposable PostgreSQL
+        run: bash ../scripts/rehearse-commerce-postgres.sh

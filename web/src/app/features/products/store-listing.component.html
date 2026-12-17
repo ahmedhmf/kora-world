@@ -1,0 +1,170 @@
+<div class="kw-page space-y-5">
+  <nav class="flex flex-wrap gap-3 items-center text-sm text-zinc-400">
+    <a routerLink="/products" class="hover:text-white">← Product Catalog</a><span>/</span>
+    @if (kind === 'group') { <a routerLink="/products/groups" [queryParams]="{groupId:targetId}" class="hover:text-white">Product Group</a> }
+    @else { <a [routerLink]="['/products',targetId]" class="hover:text-white">Product Details</a> }
+    <span>/</span><span class="text-white font-semibold">Store Listing</span>
+  </nav>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div><h1 class="kw-page-title">Store Listing</h1>
+      @if (view(); as v) { <p class="text-zinc-400 mt-1">{{v.target.label}} · {{v.target.kind === 'group' ? 'Shared product group page' : 'Standalone product page'}} · Egypt / EGP</p> }
+    </div>
+    <div class="flex items-center gap-2"><span class="rounded-full px-3 py-1 text-xs font-semibold capitalize border border-zinc-700 text-zinc-200" [class.text-emerald-300]="state() === 'published'">{{state()}}</span>
+      <button type="button" class="px-3 py-2 rounded-lg border border-zinc-700 text-sm text-white disabled:opacity-40" [disabled]="loading() || busy()" (click)="refresh()">Refresh</button></div>
+  </div>
+  @if (error()) { <p role="alert" class="bg-red-950/30 border border-red-800 rounded-lg p-3 text-red-300 text-sm">{{error()}}</p> }
+  @if (message()) { <p role="status" class="bg-emerald-950/30 border border-emerald-800 rounded-lg p-3 text-emerald-300 text-sm">{{message()}}</p> }
+  @if (loading()) { <p role="status" class="text-zinc-400 text-sm">Loading listing…</p> }
+  @if (view(); as v) {
+    @if (kind === 'product' && v.target.kind === 'group') {
+      <p class="text-xs text-zinc-400">This SKU uses the shared group listing. <a [routerLink]="['/products/store-listing','sku',targetId]" class="underline text-zinc-200">Manage a previously created standalone listing</a>.</p>
+    }
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,3fr)_minmax(280px,2fr)] gap-5">
+      <main class="min-w-0 space-y-5">
+        <fieldset [disabled]="!editable()" class="space-y-5 disabled:opacity-75">
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap justify-between items-center gap-3"><h2 class="text-white font-bold text-lg">Product content</h2>
+              <div class="flex bg-zinc-950 rounded-lg border border-zinc-700 p-1 gap-1">
+                @for (l of ['en','ar']; track l) {
+                  <button type="button" [disabled]="false" [attr.aria-pressed]="locale() === l" [class.bg-zinc-700]="locale() === l" class="rounded-md text-sm text-white px-3 py-1.5" (click)="locale.set($any(l))">{{l === 'en' ? 'English' : 'العربية'}}</button>
+                }
+              </div></div>
+            @for (f of textFields; track f.key) {
+              <label class="block text-sm text-zinc-300 space-y-1">
+                <span>{{f.label}}</span>
+                @if (f.multiline) { <textarea [attr.dir]="locale() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="locale()" [value]="draft().content[locale()][f.key]" [maxLength]="f.max" [rows]="f.key === 'description' ? 5 : 2" (input)="updateText(f.key,$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white"></textarea> }
+                @else { <input [attr.dir]="locale() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="locale()" [maxLength]="f.max" [value]="draft().content[locale()][f.key]" (input)="updateText(f.key,$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white"> }
+              </label>
+            }
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <h2 class="text-white font-bold text-lg">Store settings</h2>
+            <label class="block text-sm text-zinc-300 space-y-1"><span>URL slug</span>
+              <input maxlength="120" placeholder="e.g. derby-football" [value]="draft().slug ?? ''" (input)="update('slug',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+              <span class="text-xs text-zinc-500">Future path: /shop/{{draft().slug || 'product-slug'}}</span>
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <label class="text-sm text-zinc-300 space-y-1"><span>Public category</span><select [value]="draft().category ?? ''" (change)="update('category',$any($event.target).value || null)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
+                <option value="">Select category</option><option value="football">Football</option><option value="handball">Handball</option><option value="lifestyle">Lifestyle</option></select></label>
+              <label class="text-sm text-zinc-300 space-y-1"><span>Sort order</span><input type="number" min="0" step="1" [value]="draft().sortOrder" (input)="numeric('sortOrder',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white"></label>
+            </div>
+            <label class="flex gap-2 items-center text-sm text-zinc-300"><input type="checkbox" [checked]="draft().featured" (change)="update('featured',$any($event.target).checked)"> Feature in store</label>
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="text-white font-bold text-lg">Online variants</h2>
+            <p class="text-sm text-zinc-400">Select the SKUs available on this page. Only the tax-inclusive retail price is shown to customers.</p>
+            @if (v.staleVariantIds.length) { <p class="text-sm text-amber-300">Previously selected SKUs have moved out of this group. Save to remove the stale selections.</p> }
+            @for (sku of v.variants; track sku.productId) {
+              <label class="flex flex-wrap items-center gap-3 rounded-lg border border-zinc-800 p-3 text-sm text-white">
+                <input type="checkbox" [checked]="draft().variantIds.includes(sku.productId)" (change)="select(sku.productId,$any($event.target).checked)">
+                <span class="flex-1 min-w-0"><span class="font-semibold break-words">{{sku.articleNumber}}</span><span class="block text-xs text-zinc-400">{{sku.sizeLabel || 'No size'}}{{sku.colorLabel ? ' · ' + sku.colorLabel : ''}}{{sku.isActive ? '' : ' · Inactive'}}</span></span>
+                <span [class.text-amber-300]="!sku.isActive || sku.amountMinor === null" class="font-medium">{{formatPrice(sku.amountMinor)}}</span>
+              </label>
+            } @empty { <p class="text-zinc-400 text-sm">No eligible target SKUs are attached to this listing.</p> }
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+            <h2 class="text-white font-bold text-lg">Package measurements <span class="font-normal text-sm text-zinc-400">(optional)</span></h2>
+            <p class="text-xs text-zinc-400">Listing-level packaging estimate. Does not change individual product weights or inventory.</p>
+            <div class="grid grid-cols-2 gap-3">
+              @for (f of dimensions; track f.key) { <label class="text-sm text-zinc-300 space-y-1"><span>{{f.label}}</span><input type="number" min="1" step="1" [value]="draft()[f.key] ?? ''" (input)="numeric(f.key,$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white"></label> }
+            </div>
+          </section>
+        </fieldset>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <span class="text-xs text-zinc-400">{{dirty() ? 'Unsaved listing changes' : galleryDirty() ? 'Save or discard gallery changes first' : 'No unsaved changes'}}</span>
+          <button type="button" (click)="save()" [disabled]="!editable()" class="bg-white text-zinc-900 px-5 py-2.5 rounded-lg font-semibold text-sm disabled:opacity-40">{{busy() ? 'Saving…' : 'Save draft'}}</button>
+        </div>
+      </main>
+      <aside class="min-w-0 space-y-5">
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-3">
+          <h2 class="text-white font-bold text-lg">Publication readiness</h2>
+          @if (dirty()) { <p class="text-xs text-amber-300">Save to refresh readiness.</p> }
+          @if (v.issues.length) { <ul class="space-y-2 text-sm text-amber-200">@for (issue of v.issues; track issue) { <li class="flex gap-2"><span aria-hidden="true">•</span>{{issue}}</li> }</ul> }
+          @else { <p class="text-sm text-emerald-300">All publication requirements met.</p> }
+          <p class="text-xs text-zinc-400">Published means prepared in KORA World; it does not expose a live storefront.</p>
+          @if (admin()) {
+            <div class="flex flex-wrap gap-2">
+              @if (state() === 'draft') { <button type="button" (click)="transition('published')" [disabled]="!v.listing || !!v.issues.length || dirty() || galleryDirty() || busy()" class="px-3 py-2 text-sm font-semibold bg-emerald-700 text-white rounded-lg disabled:opacity-40">Publish</button> }
+              @else { <button type="button" (click)="transition('draft')" [disabled]="busy()" class="px-3 py-2 text-sm border border-zinc-600 text-white rounded-lg">Return to draft</button> }
+              @if (state() !== 'archived') { <button type="button" (click)="transition('archived')" [disabled]="!v.listing || dirty() || galleryDirty() || busy()" class="px-3 py-2 text-sm border border-zinc-700 text-zinc-300 rounded-lg disabled:opacity-40">Archive</button> }
+            </div>
+          } @else { <p class="text-xs text-zinc-400">An administrator manages publication status.</p> }
+        </section>
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap justify-between items-center gap-2">
+            <h2 class="text-white font-bold text-lg">Catalog gallery</h2>
+            <span class="text-xs text-zinc-400">{{gallery().length}} / 12 images</span>
+          </div>
+          @if (!v.listing) { <p class="text-sm text-zinc-400">Save a listing draft before uploading images.</p> }
+          @else {
+            @if (dirty()) { <p class="text-xs text-amber-300">Save the listing content before editing the gallery.</p> }
+            @if (state() !== 'draft') { <p class="text-xs text-zinc-400">Return to draft to edit images.</p> }
+            <label class="block border border-dashed border-zinc-700 rounded-xl p-3 text-center text-sm text-zinc-300">
+              <span class="block font-semibold text-white mb-2">Upload catalog image</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="!mediaEditable() || galleryDirty() || gallery().length >= 12" (change)="uploadImage($event)" class="block w-full text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
+              <span class="block text-xs text-zinc-500 mt-2">JPEG, PNG or WebP · up to 8 MB</span>
+            </label>
+            @for (asset of gallery(); track asset.id; let i = $index) {
+              <article class="rounded-xl border border-zinc-800 overflow-hidden">
+                <div class="relative aspect-[4/3] bg-zinc-950">
+                  @if (asset.hasFile) { <img [src]="imageUrl(asset.id)" [alt]="asset.altEn || 'Catalog image'" loading="lazy" class="w-full h-full object-contain"> }
+                  @else { <div class="flex h-full items-center justify-center text-zinc-500 text-sm">No image file — remove and re-upload</div> }
+                  <div class="absolute top-2 left-2 flex gap-1">
+                    @if (asset.isPrimary) { <span class="rounded bg-white text-black px-2 py-1 text-xs font-semibold">Primary</span> }
+                    <span class="rounded px-2 py-1 text-xs font-semibold bg-zinc-800" [class.text-emerald-300]="asset.approved" [class.text-amber-300]="!asset.approved">{{asset.approved ? 'Approved' : 'Pending'}}</span>
+                  </div>
+                </div>
+                <div class="p-3 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-xs text-zinc-400">Image {{i+1}} @if(asset.width && asset.height) { · {{asset.width}} × {{asset.height}} }</span>
+                    <div class="flex gap-1">
+                      <button type="button" aria-label="Move image up" title="Move image up" [disabled]="!mediaEditable() || i===0" (click)="moveImage(i,-1)" class="px-2 py-1 rounded border border-zinc-700 text-white disabled:opacity-30">↑</button>
+                      <button type="button" aria-label="Move image down" title="Move image down" [disabled]="!mediaEditable() || i===gallery().length-1" (click)="moveImage(i,1)" class="px-2 py-1 rounded border border-zinc-700 text-white disabled:opacity-30">↓</button>
+                    </div>
+                  </div>
+                  <label class="block text-xs text-zinc-400">English alt text<input maxlength="200" [value]="asset.altEn" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altEn',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
+                  <label class="block text-xs text-zinc-400">Arabic alt text<input maxlength="200" dir="rtl" lang="ar" [value]="asset.altAr" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altAr',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
+                  <div class="flex flex-wrap gap-2">
+                    @if (!asset.isPrimary) { <button type="button" [disabled]="!mediaEditable() || !asset.hasFile" (click)="setPrimary(asset.id)" class="border border-zinc-700 rounded-md px-2 py-1.5 text-xs text-white disabled:opacity-40">Set primary</button> }
+                    @if (admin()) { <button type="button" [disabled]="!mediaEditable() || galleryDirty() || !asset.hasFile" (click)="approveImage(asset,!asset.approved)" class="border border-emerald-800 text-emerald-300 rounded-md px-2 py-1.5 text-xs disabled:opacity-40">{{asset.approved ? 'Revoke approval' : 'Approve'}}</button> }
+                    <button type="button" [disabled]="!mediaEditable() || galleryDirty()" (click)="removeImage(asset)" class="border border-red-900 rounded-md px-2 py-1.5 text-xs text-red-300 disabled:opacity-40">Remove</button>
+                  </div>
+                </div>
+              </article>
+            } @empty { <p class="text-sm text-zinc-400">No catalog images yet.</p> }
+            @if (galleryDirty()) { <div class="flex gap-2">
+              <button type="button" [disabled]="busy()" (click)="saveGallery()" class="bg-white text-black rounded-lg px-3 py-2 text-sm font-semibold">Save gallery</button>
+              <button type="button" [disabled]="busy()" (click)="cancelGallery()" class="border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white">Discard changes</button>
+            </div> }
+            <p class="text-xs text-zinc-400">Only administrator-approved images appear in the store preview. Existing ERP attachments are not used.</p>
+          }
+        </section>
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-white font-bold text-lg">Store preview</h2>
+            <div class="flex gap-1 border border-zinc-700 rounded-lg p-1">
+              @for (l of ['en','ar']; track l) { <button type="button" [attr.aria-pressed]="previewLocale() === l" [class.bg-zinc-700]="previewLocale() === l" class="text-xs text-white rounded px-2 py-1" (click)="previewLocale.set($any(l))">{{l === 'en' ? 'EN' : 'AR'}}</button> }
+            </div>
+          </div>
+          @if (preview(); as p) {
+            <div [attr.dir]="previewLocale() === 'ar' ? 'rtl' : 'ltr'" [attr.lang]="previewLocale()" class="rounded-lg bg-zinc-950 border border-zinc-800 p-4 space-y-3 text-white">
+              @for (asset of p.media; track asset.id) {
+                @if (asset.primary) { <img [src]="imageUrl(asset.id)" [alt]="asset.alt || p.name" class="w-full aspect-square object-contain bg-zinc-900 rounded-lg"> }
+              }
+              @if (p.media.length > 1) {
+                <div class="grid grid-cols-4 gap-2">
+                  @for(asset of p.media;track asset.id) { @if(!asset.primary) { <img [src]="imageUrl(asset.id)" [alt]="asset.alt || p.name" class="aspect-square object-contain bg-zinc-900 rounded w-full"> } }
+                </div>
+              }
+              <h3 class="text-xl font-bold break-words">{{p.name || (previewLocale() === 'ar' ? 'بدون اسم' : 'Untitled product')}}</h3>
+              <p class="text-sm text-zinc-300 whitespace-pre-wrap break-words">{{p.shortDescription}}</p>
+              <p class="text-sm text-zinc-400 whitespace-pre-wrap break-words">{{p.description}}</p>
+              @for (sku of p.variants; track sku.productId) { <div class="flex justify-between gap-2 border-t border-zinc-800 pt-2 text-sm"><span>{{sku.size || '—'}} {{sku.color || ''}}</span><strong>{{formatPrice(sku.price.amountMinor)}}</strong></div> }
+              @empty { <p class="text-xs text-zinc-500">No priced, active selected variants.</p> }
+            </div>
+          } @else { <p class="text-sm text-zinc-400">Save a draft to generate the customer-facing preview.</p> }
+          @if (dirty()) { <p class="text-xs text-zinc-500">Preview shows the last saved draft.</p> }
+        </section>
+      </aside>
+    </div>
+  }
+</div>

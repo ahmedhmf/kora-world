@@ -1,11 +1,11 @@
-<div class="p-8 max-w-5xl">
+<div class="kw-page max-w-6xl">
 
       <!-- Navigation & Actions -->
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-8">
         <div>
           <a routerLink="/products" class="text-zinc-500 hover:text-zinc-300 text-sm mb-2 inline-block">← Back to Products</a>
           @if (product(); as p) {
-            <h1 class="text-3xl font-bold text-white flex items-center gap-3 flex-wrap">
+            <h1 class="kw-page-title flex items-center gap-3 flex-wrap">
               {{ p.name }}
               <span class="text-xs font-mono bg-zinc-800 text-zinc-400 border border-zinc-700 px-2.5 py-1 rounded">
                 {{ p.articleNumber }}
@@ -44,6 +44,12 @@
         </div>
       } @else if (product(); as p) {
         
+        @if (canManageCommercePricing(authService.currentUser()?.role)) {
+          <nav aria-label="Product tabs" class="flex gap-5 border-b border-zinc-800 mb-6 text-sm">
+            <span class="border-b-2 border-white text-white font-semibold pb-3">Product Details</span>
+            <a [routerLink]="['/products/store-listing','product',p.id]" class="text-zinc-400 hover:text-white pb-3">Store Listing</a>
+          </nav>
+        }
         <!-- Details Grid -->
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
 
@@ -51,7 +57,7 @@
           <div class="md:col-span-2 space-y-6">
 
             <!-- Summary Card -->
-            <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+            <div class="kw-panel">
               <h2 class="text-lg font-bold text-white mb-4">Product Details</h2>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
                 <div>
@@ -79,7 +85,7 @@
                   }
                 }
                 <div>
-                  <span class="block text-zinc-500 font-medium mb-1">Unit Price</span>
+                  <span class="block text-zinc-500 font-medium mb-1">Supplier Unit Price</span>
                   <span class="text-white font-semibold text-base">
                     {{ p.unitPrice | number:'1.2-2' }} {{ p.currency || 'USD' }}
                   </span>
@@ -92,15 +98,15 @@
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">1 PC Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy 1 PC Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.onePcPrice ? (p.onePcPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                   <div>
-                    <span class="block text-zinc-500 font-medium mb-1">Bulk Price</span>
+                    <span class="block text-zinc-500 font-medium mb-1">Legacy Bulk Price</span>
                     <span class="text-white font-semibold text-base">
-                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' ' + (p.currency || 'USD') : '—' }}
+                      {{ p.bulkPrice ? (p.bulkPrice | number:'1.2-2') + ' EGP' : '—' }}
                     </span>
                   </div>
                 }
@@ -119,8 +125,13 @@
               </div>
             </div>
 
+            @if (canManageCommercePricing(authService.currentUser()?.role)) {
+              <app-product-group-membership [productId]="p.id"></app-product-group-membership>
+              <app-commerce-pricing [productId]="p.id" [active]="p.isActive"></app-commerce-pricing>
+            }
+
             <!-- Description -->
-            <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+            <div class="kw-panel">
               <h2 class="text-lg font-bold text-white mb-3">Description</h2>
               <div class="text-sm leading-relaxed text-zinc-300 bg-zinc-950/40 p-4 rounded-lg border border-zinc-800/50 min-h-[80px]">
                 {{ p.description || 'No description recorded for this product.' }}
@@ -130,7 +141,7 @@
             <!-- Construction Details & Physical Specs (Optional, only for Balls) -->
             @if (p.category === 'football' || p.category === 'handball') {
               <!-- Technical Specifications -->
-              <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+              <div class="kw-panel">
                 <h2 class="text-lg font-bold text-white mb-4">Technical Specifications</h2>
                 @if (getOrderedTechSpecs(p).length > 0) {
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -150,7 +161,7 @@
 
               <!-- Dimensions & Physical Specs Card -->
               @if (getPhysicalSpecs(p).length > 0) {
-                <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+                <div class="kw-panel">
                   <h2 class="text-lg font-bold text-white mb-4">Dimensions & Physical Specs</h2>
                   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     @for (item of getPhysicalSpecs(p); track item.label) {
@@ -215,7 +226,7 @@
             </div>
 
             <!-- Tech Pack Card -->
-            <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-6">
+            <div class="kw-panel">
               <h2 class="text-lg font-bold text-white mb-4">Digital Tech Pack</h2>
               @if (p.techPackPath) {
                 <div class="bg-zinc-950/50 border border-zinc-800 rounded-lg p-4 text-center">

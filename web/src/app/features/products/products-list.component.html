@@ -1,192 +1,120 @@
-<div class="p-8">
+<div class="kw-page">
+  <app-workspace-header eyebrow="PRODUCT DEVELOPMENT" title="Product Catalog" description="Manage product specifications, supplier pricing and production details.">
+    @if (authService.currentUser()?.role === 'admin' || authService.currentUser()?.role === 'employee') {
+      <a workspace-actions routerLink="/products/groups" class="kw-button kw-button-secondary">Product Groups</a>
+    }
+    @if (authService.currentUser()?.role !== 'supplier') {
+      <a workspace-actions routerLink="/products/new" class="kw-button kw-button-primary"><lucide-icon name="plus" class="h-4 w-4"></lucide-icon> Add Product</a>
+    }
+  </app-workspace-header>
 
-      <!-- Header -->
-      <div class="flex items-center justify-between mb-8">
-        <div>
-          <h1 class="text-2xl font-bold text-white">Product Catalog</h1>
-          <p class="text-zinc-400 text-sm mt-1">{{ store.totalProducts() }} products across all suppliers</p>
-        </div>
-        @if (authService.currentUser()?.role !== 'supplier') {
-          <a
-            routerLink="/products/new"
-            class="px-4 py-2 bg-white text-zinc-900 text-sm font-semibold rounded-lg hover:bg-zinc-100 transition-colors"
-          >
-            + Add Product
-          </a>
-        }
-      </div>
+  <div class="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="kw-panel"><p class="text-xs text-zinc-400">Products in view</p><p class="mt-2 text-2xl font-bold text-white">{{ store.filteredProducts().length }}</p></div>
+    <div class="kw-panel"><p class="text-xs text-zinc-400">Active products</p><p class="mt-2 text-2xl font-bold text-white">{{ activeProducts() }}</p></div>
+    <div class="kw-panel"><p class="text-xs text-zinc-400">Categories</p><p class="mt-2 text-2xl font-bold text-white">{{ categoriesCount() }}</p></div>
+    <div class="kw-panel"><p class="text-xs text-zinc-400">Suppliers in view</p><p class="mt-2 text-2xl font-bold text-white">{{ suppliersCount() }}</p></div>
+  </div>
 
-      <!-- Filters -->
-      <div class="flex flex-wrap items-center gap-3 mb-6">
-        @if (authService.currentUser()?.role !== 'supplier') {
-          <select
-            [(ngModel)]="selectedSupplier"
-            (ngModelChange)="applyFilter()"
-            class="bg-zinc-900 border border-zinc-700 text-zinc-300 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-zinc-500"
-          >
-            <option [ngValue]="null">All Suppliers</option>
-            @for (s of suppliersStore.suppliers(); track s.id) {
-              <option [ngValue]="s.id">{{ s.name }}</option>
-            }
+  <app-workspace-filter-bar>
+    <div class="flex min-w-0 flex-1 flex-wrap items-end gap-3">
+      <label class="min-w-[220px] flex-1"><span class="kw-label">Search products</span>
+        <input class="kw-input" type="search" placeholder="Name, article, collection or supplier" [ngModel]="searchQuery()" (ngModelChange)="searchQuery.set($event)" aria-label="Search products" />
+      </label>
+      @if (authService.currentUser()?.role !== 'supplier') {
+        <label class="min-w-[150px]"><span class="kw-label">Supplier</span>
+          <select class="kw-input" [(ngModel)]="selectedSupplier" (ngModelChange)="applyFilter()">
+            <option [ngValue]="null">All suppliers</option>
+            @for (s of suppliersStore.suppliers(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
           </select>
-        }
-
-        <select
-          [(ngModel)]="selectedCategory"
-          (ngModelChange)="applyFilter()"
-          class="bg-zinc-900 border border-zinc-700 text-zinc-300 text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-zinc-500"
-        >
-          <option [ngValue]="null">All Categories</option>
-          <option value="football">Football</option>
-          <option value="handball">Handball</option>
-          <option value="lifestyle">Lifestyle</option>
+        </label>
+      }
+      <label class="min-w-[145px]"><span class="kw-label">Category</span>
+        <select class="kw-input" [(ngModel)]="selectedCategory" (ngModelChange)="applyFilter()">
+          <option [ngValue]="null">All categories</option><option value="football">Football</option><option value="handball">Handball</option><option value="lifestyle">Lifestyle</option>
         </select>
-
-        <!-- Live Currency Converter Toggle -->
-        <div class="flex items-center space-x-2 sm:ml-auto">
-          <span class="text-zinc-400 text-xs font-medium">Display Currency:</span>
-          <select
-            [(ngModel)]="targetCurrency"
-            class="bg-zinc-900 border border-zinc-700 text-zinc-300 text-sm font-semibold rounded-lg px-3 py-2 focus:outline-none focus:border-zinc-500"
-          >
-            <option value="ORIGINAL">Original Currency</option>
-            <option value="EGP">EGP (Egyptian Pound)</option>
-            <option value="USD">USD (US Dollar)</option>
-            <option value="EUR">EUR (Euro)</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Loading -->
-      @if (store.loading()) {
-        <div class="flex items-center justify-center py-20">
-          <div class="w-6 h-6 border-2 border-zinc-600 border-t-white rounded-full animate-spin"></div>
-        </div>
-      }
-
-      <!-- Error -->
-      @if (store.error()) {
-        <div class="bg-red-900/30 border border-red-800 text-red-300 px-4 py-3 rounded-lg mb-6 text-sm">
-          {{ store.error() }}
-        </div>
-      }
-
-      <!-- Empty state -->
-      @if (!store.loading() && store.products().length === 0) {
-        <div class="text-center py-20">
-          <lucide-icon name="dribbble" class="w-8 h-8 text-zinc-400 mb-2"></lucide-icon>
-          <p class="text-zinc-400 text-sm">No products yet.</p>
-          @if (authService.currentUser()?.role !== 'supplier') {
-            <a routerLink="/products/new" class="text-white text-sm underline mt-2 inline-block">Add your first product</a>
-          }
-        </div>
-      }
-
-      <!-- Table -->
-      @if (!store.loading() && store.filteredProducts().length > 0) {
-        <div class="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="border-b border-zinc-800">
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium">Article #</th>
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium">Name</th>
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium">Category</th>
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium">Supplier</th>
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Unit Price</th>
-                @if (authService.currentUser()?.role !== 'supplier') {
-                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Landing Price</th>
-                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">1 PC Price</th>
-                  <th class="text-left px-6 py-4 text-zinc-400 font-medium text-right">Bulk Price</th>
-                }
-                <th class="text-left px-6 py-4 text-zinc-400 font-medium">MOQ</th>
-                <th class="px-6 py-4"></th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (product of store.filteredProducts(); track product.id) {
-                <tr class="border-b border-zinc-800/50 hover:bg-zinc-800/30 transition-colors">
-                  <td class="px-6 py-4 text-zinc-400 font-mono text-xs">{{ product.articleNumber }}</td>
-                  <td class="px-6 py-4 font-medium text-white">
-                    <div class="flex items-center space-x-3">
-                      <!-- Thumbnail -->
-                      @if (product.imagePath) {
-                        <img [src]="getPublicUrl(product.imagePath)" class="h-10 w-10 object-cover rounded-full border border-zinc-700 flex-shrink-0" alt="Product" />
-                      } @else {
-                        <div class="h-10 w-10 rounded-full bg-zinc-800 border border-zinc-700 flex items-center justify-center text-lg flex-shrink-0 select-none">
-                          {{ getCategoryPlaceholder(product.category) }}
-                        </div>
-                      }
-                      
-                      <!-- Name & details -->
-                      <div>
-                        <div>
-                          <a [routerLink]="['/products', product.id]" class="text-white hover:underline">{{ product.name }}</a>
-                        </div>
-
-                        @if (product.techPackPath) {
-                          <div
-                            (click)="downloadTechPack(product.techPackPath, product.techPackName || '')"
-                            class="mt-2 flex items-center space-x-1.5 text-xs text-zinc-400 hover:text-white cursor-pointer select-none"
-                          >
-                            <svg class="h-3.5 w-3.5 text-zinc-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-                            </svg>
-                            <span class="underline truncate max-w-[180px]">{{ product.techPackName || 'Download Tech Pack' }}</span>
-                          </div>
-                        }
-                      </div>
-                    </div>
-                  </td>
-                  <td class="px-6 py-4">
-                    <span class="px-2 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1"
-                      [class]="categoryClass(product.category)">
-                      <span>{{ product.category ?? '—' }}</span>
-                      @if (product.size) {
-                        <span class="opacity-80 font-normal">({{ product.size }})</span>
-                      }
-                    </span>
-                  </td>
-                  <td class="px-6 py-4 text-zinc-400">{{ product.supplier?.name ?? '—' }}</td>
-                  <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                    {{ getFormattedPrice(product.unitPrice, product.currency) }}
-                  </td>
-                  @if (authService.currentUser()?.role !== 'supplier') {
-                    <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                      {{ getFormattedPrice(product.landingPrice, product.currency) }}
-                    </td>
-                    <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                      {{ getFormattedPrice(product.onePcPrice, product.currency) }}
-                    </td>
-                    <td class="px-6 py-4 text-white font-medium font-mono text-right">
-                      {{ getFormattedPrice(product.bulkPrice, product.currency) }}
-                    </td>
-                  }
-                  <td class="px-6 py-4 text-zinc-400">{{ product.moq ?? '—' }}</td>
-                  <td class="px-6 py-4 text-right">
-                    <a
-                      [routerLink]="['/products', product.id]"
-                      class="text-zinc-400 hover:text-white text-xs underline mr-4"
-                    >View</a>
-                    @if (authService.currentUser()?.role !== 'supplier') {
-                      <a
-                        [routerLink]="['/products', 'new']"
-                        [queryParams]="{ copyFrom: product.id }"
-                        class="text-zinc-400 hover:text-white text-xs underline mr-4"
-                      >Copy</a>
-                      <a
-                        [routerLink]="['/products', product.id, 'edit']"
-                        class="text-zinc-400 hover:text-white text-xs underline mr-4"
-                      >Edit</a>
-                      <button
-                        (click)="delete(product.id)"
-                        class="text-red-400 hover:text-red-300 text-xs"
-                      >Delete</button>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
+      </label>
+      <label class="min-w-[155px]"><span class="kw-label">Display currency</span>
+        <select class="kw-input" [(ngModel)]="targetCurrency">
+          <option value="ORIGINAL">Original currency</option><option value="EGP">EGP</option><option value="USD">USD</option><option value="EUR">EUR</option>
+        </select>
+      </label>
+      <button type="button" class="kw-button kw-button-secondary" (click)="clearFilters()">Clear filters</button>
     </div>
+  </app-workspace-filter-bar>
+
+  @if (store.error()) {
+    <div role="alert" class="mb-5 rounded-xl border border-red-800 bg-red-950/40 p-4 text-sm text-red-200">{{ store.error() }}</div>
+  }
+  @if (store.loading()) {
+    <div role="status" aria-live="polite" class="kw-panel space-y-3">
+      <p class="text-sm text-zinc-400">Loading products…</p>
+      @for (item of [1,2,3,4]; track item) { <div class="kw-skeleton h-12"></div> }
+    </div>
+  } @else if (visibleProducts().length === 0) {
+    <app-workspace-empty-state [title]="store.products().length ? 'No matching products' : 'No products yet'"
+      [description]="store.products().length ? 'Try another search or clear the filters.' : 'Add your first product to begin building the catalog.'">
+      @if (store.products().length) {
+        <button type="button" class="kw-button kw-button-secondary" (click)="clearFilters()">Clear filters</button>
+      } @else if (authService.currentUser()?.role !== 'supplier') {
+        <a routerLink="/products/new" class="kw-button kw-button-primary">Add product</a>
+      }
+    </app-workspace-empty-state>
+  } @else {
+    <div class="mb-3 flex items-center justify-between gap-3">
+      <p class="text-xs text-zinc-400">Showing {{ visibleProducts().length }} of {{ store.filteredProducts().length }} products</p>
+      <p class="text-xs text-zinc-500">Prices converted for display only</p>
+    </div>
+    <div class="kw-table-wrap">
+      <table class="kw-table">
+        <thead><tr>
+          <th scope="col">Product</th><th scope="col">Category / Size</th><th scope="col">Supplier</th>
+          <th scope="col" class="text-right">Supplier unit price</th>
+          @if (authService.currentUser()?.role !== 'supplier') {
+            <th scope="col" class="text-right">Landing</th><th scope="col" class="text-right">Legacy 1 PC price</th><th scope="col" class="text-right">Legacy bulk price</th>
+          }
+          <th scope="col" class="text-right">MOQ</th><th scope="col">Status</th><th scope="col" class="text-right">Actions</th>
+        </tr></thead>
+        <tbody>
+          @for (product of visibleProducts(); track product.id) {
+            <tr class="hover:bg-zinc-900/60">
+              <td>
+                <div class="flex min-w-[180px] items-center gap-3">
+                  @if (product.imagePath) {
+                    <img [src]="getPublicUrl(product.imagePath)" [alt]="product.name" loading="lazy" class="h-11 w-11 shrink-0 rounded-lg border border-zinc-700 object-cover" />
+                  } @else {
+                    <div class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-zinc-700 bg-zinc-800 text-lg">{{ getCategoryPlaceholder(product.category) }}</div>
+                  }
+                  <div class="min-w-0">
+                    <a [routerLink]="['/products', product.id]" class="font-semibold text-white hover:underline">{{ product.name }}</a>
+                    <p class="mt-0.5 font-mono text-xs text-zinc-500">{{ product.articleNumber }}</p>
+                    @if (product.techPackPath) {
+                      <button type="button" (click)="downloadTechPack(product.techPackPath, product.techPackName || '')" class="mt-1 text-xs text-zinc-400 underline hover:text-white">Download tech pack</button>
+                    }
+                  </div>
+                </div>
+              </td>
+              <td><span class="rounded-md px-2 py-1 text-xs capitalize" [class]="categoryClass(product.category)">{{ product.category || '—' }}{{ product.size ? ' · ' + product.size : '' }}</span></td>
+              <td>{{ product.supplier?.name || '—' }}</td>
+              <td class="whitespace-nowrap text-right font-mono">{{ getFormattedPrice(product.unitPrice, product.currency) }}</td>
+              @if (authService.currentUser()?.role !== 'supplier') {
+                <td class="whitespace-nowrap text-right font-mono">{{ getFormattedPrice(product.landingPrice, product.currency) }}</td>
+                <td class="whitespace-nowrap text-right font-mono">{{ getFormattedPrice(product.onePcPrice, 'EGP') }}</td>
+                <td class="whitespace-nowrap text-right font-mono">{{ getFormattedPrice(product.bulkPrice, 'EGP') }}</td>
+              }
+              <td class="text-right">{{ product.moq ?? '—' }}</td>
+              <td><app-workspace-status [label]="product.isActive ? 'Active' : 'Inactive'" [tone]="product.isActive ? 'success' : 'neutral'" /></td>
+              <td class="whitespace-nowrap text-right">
+                <a [routerLink]="['/products', product.id]" class="mr-3 text-xs text-zinc-200 underline hover:text-white">View</a>
+                @if (authService.currentUser()?.role !== 'supplier') {
+                  <a [routerLink]="['/products', 'new']" [queryParams]="{ copyFrom: product.id }" class="mr-3 text-xs text-zinc-400 underline hover:text-white">Copy</a>
+                  <a [routerLink]="['/products', product.id, 'edit']" class="mr-3 text-xs text-zinc-400 underline hover:text-white">Edit</a>
+                  <button type="button" (click)="delete(product.id)" class="text-xs text-red-400 hover:text-red-300">Delete</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
