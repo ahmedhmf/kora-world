@@ -22,6 +22,7 @@ export class SupplierDetailComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly SupplierStatus = SupplierStatus;
+  readonly tab = signal<'overview' | 'contacts' | 'products' | 'orders'>('overview');
 
   ngOnInit(): void {
     this.route.paramMap.subscribe(params => {
@@ -31,6 +32,7 @@ export class SupplierDetailComponent implements OnInit {
         this.loading.set(false);
         return;
       }
+      this.tab.set('overview');
       this.loading.set(true);
       this.error.set('');
       forkJoin({
