@@ -243,6 +243,14 @@ export const routes: Routes = [
           import('./features/contacts/contact-form.component').then((m) => m.ContactFormComponent),
       },
       {
+        path: 'online-orders',
+        canActivate: [() => {
+          const role=inject(AuthService).currentUser()?.role;
+          return role==='admin'||role==='employee'||inject(Router).createUrlTree(['/dashboard']);
+        }],
+        loadComponent:()=>import('./features/online-orders/online-orders.component').then(m=>m.OnlineOrdersComponent),
+      },
+      {
         path: 'b2c-requests',
         loadComponent: () =>
           import('./features/b2c-requests/b2c-requests-list.component').then((m) => m.B2cRequestsListComponent),
