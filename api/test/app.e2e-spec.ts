@@ -222,8 +222,12 @@ describe('AppController (e2e)', () => {
     expect((await orders.transition(order.id,'confirm',payment,actor.id)).status).toBe('confirmed');
     expect((await orders.transition(order.id,'confirm',payment,actor.id)).status).toBe('confirmed');
     await expect(orders.transition(order.id,'cancel',{reason:'test'},actor.id)).rejects.toThrow('refund');
-    expect((await orders.transition(order.id,'fulfill',{},actor.id)).status).toBe('fulfilled');
-    expect((await orders.transition(order.id,'fulfill',{},actor.id)).history.map((h:{action:string})=>h.action)).toEqual(['created','payment_recorded','fulfilled']);
+    await expect(orders.transition(order.id,'fulfill',{},actor.id)).rejects.toThrow('packing and dispatch');
+    await expect(orders.transition(order.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-1'},actor.id)).rejects.toThrow('Pack');
+    expect((await orders.transition(order.id,'pack',{},actor.id)).shipmentStatus).toBe('packed');
+    const tracking={courier:'Fixture',trackingNumber:tag+'-1'};
+    expect((await orders.transition(order.id,'dispatch',tracking,actor.id)).status).toBe('fulfilled');
+    expect((await orders.transition(order.id,'dispatch',tracking,actor.id)).history.map((h:{action:string})=>h.action)).toEqual(['created','payment_recorded','packed','dispatched']);
     expect(await db.query('SELECT quantity_change FROM warehouse_movements WHERE reference=$1 ORDER BY product_id',['WEB-'+order.reservationReference])).toEqual([{quantity_change:-2},{quantity_change:-1}]);
     const second=await orders.create({...orderInput,requestKey:randomUUID(),items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]},actor.id);
     await expect(orders.transition(second.id,'confirm',{reference:payment.reference,amountMinor:second.totalMinor},actor.id)).rejects.toThrow('already recorded');
@@ -236,6 +240,38 @@ describe('AppController (e2e)', () => {
     expect((await orders.list('expired')).orders).toEqual(expect.arrayContaining([expect.objectContaining({id:third.id})]));
     await expect(orders.transition(third.id,'confirm',{reference:tag+'-LATE',amountMinor:third.totalMinor},actor.id)).rejects.toThrow('expired');
     expect((await orders.transition(third.id,'cancel',{reason:'Expired'},actor.id)).status).toBe('cancelled');
+    // Step 2.5: no invented rates, free threshold, COD and inspected returns.
+    const region='Test '+tag;
+    await expect(orders.shippingQuote(region,'350000')).rejects.toThrow('No active shipping rate');
+    await orders.saveShippingRate({governorate:region,rateMinor:7000,freeFromMinor:300000,active:true,revision:0},actor.id);
+    expect(await orders.shippingQuote(region,'299999')).toMatchObject({shippingMinor:7000,revision:1});
+    expect(await orders.shippingQuote(region,'300000')).toMatchObject({shippingMinor:0});
+    await expect(orders.saveShippingRate({governorate:region,rateMinor:8000,freeFromMinor:null,active:true,revision:0},actor.id)).rejects.toThrow('changed');
+    const codInput={...orderInput,requestKey:randomUUID(),shippingGovernorate:region,shippingMode:'zone' as const,paymentMethod:'cod' as const,shippingMinor:0,items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]};
+    await expect(orders.create({...codInput,shippingMinor:1},actor.id)).rejects.toThrow('Shipping quote changed');
+    expect(await db.query('SELECT reference FROM commerce_stock_reservations WHERE reference=$1',['order:'+codInput.requestKey])).toEqual([]);
+    const cod=await orders.create(codInput,actor.id);
+    expect(cod).toMatchObject({status:'confirmed',paymentMethod:'cod',paymentStatus:'pending',shippingMinor:0});
+    expect((await commerce.get(cod.reservationReference)).status).toBe('confirmed');
+    await expect(orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).rejects.toThrow('after delivery');
+    await orders.transition(cod.id,'pack',{},actor.id);
+    await orders.transition(cod.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-2'},actor.id);
+    expect((await orders.transition(cod.id,'deliver',{},actor.id)).shipmentStatus).toBe('delivered');
+    expect((await orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).paymentStatus).toBe('paid');
+    const failed=await orders.create({...codInput,requestKey:randomUUID()},actor.id);
+    await orders.transition(failed.id,'pack',{},actor.id);
+    await orders.transition(failed.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-3'},actor.id);
+    const stockBefore=(await warehouse.productAvailability(sku)).totals.physical;
+    await orders.transition(failed.id,'fail',{reason:'Recipient unavailable'},actor.id);
+    expect((await warehouse.productAvailability(sku)).totals.physical).toBe(stockBefore);
+    const ret={reason:'All units physically received, inspected',restock:true};
+    expect((await orders.transition(failed.id,'return',ret,actor.id)).shipmentStatus).toBe('returned');
+    await orders.transition(failed.id,'return',ret,actor.id);
+    expect((await warehouse.productAvailability(sku)).totals.physical).toBe(stockBefore+1);
+    expect(await db.query('SELECT quantity_change FROM warehouse_movements WHERE reference=$1',['WEB-RETURN-'+failed.id])).toEqual([{quantity_change:1}]);
+    await orders.transition(cod.id,'return',{reason:'Received damaged',restock:false},actor.id);
+    expect((await orders.transition(cod.id,'refund-return',{reference:tag+'-COD-REFUND',amountMinor:cod.totalMinor},actor.id)).paymentStatus).toBe('refunded');
+    expect((await warehouse.productAvailability(sku)).totals.physical).toBe(stockBefore+1);
   },30000);
 
   afterEach(async () => {

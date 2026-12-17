@@ -31,6 +31,20 @@ describe('Online Orders screen',()=>{
     expect(c.selected()?.status).toBe('confirmed');
     fixture.destroy();
   });
+  it('requires courier tracking and explicit return inspection outcome',()=>{
+    const fixture=TestBed.createComponent(OnlineOrdersComponent);fixture.detectChanges();
+    const c=fixture.componentInstance;c.selected.set({...order,status:'confirmed',paymentMethod:'cod',shipmentStatus:'packed',shippingWorkflow:true});
+    c.begin('dispatch');c.acknowledged=true;c.submitAction();
+    expect(api.transitionOnlineOrder).not.toHaveBeenCalled();
+    c.courier='Fixture';c.trackingNumber='ABC';c.submitAction();
+    expect(api.transitionOnlineOrder).toHaveBeenLastCalledWith(1,'dispatch',{courier:'Fixture',trackingNumber:'ABC'});
+    c.selected.set({...order,status:'fulfilled',paymentMethod:'cod',shipmentStatus:'failed'});
+    c.begin('return');c.acknowledged=true;c.actionReason='Inspected';c.submitAction();
+    expect(api.transitionOnlineOrder).toHaveBeenCalledTimes(1);
+    c.restockChoice='yes';c.submitAction();
+    expect(api.transitionOnlineOrder).toHaveBeenLastCalledWith(1,'return',{reason:'Inspected',restock:true});
+    fixture.destroy();
+  });
   it('does not expose payment actions to employees',()=>{
     user.set({role:'employee'});
     const fixture=TestBed.createComponent(OnlineOrdersComponent);fixture.detectChanges();
