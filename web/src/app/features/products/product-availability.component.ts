@@ -150,7 +150,7 @@ export class ProductAvailabilityComponent implements OnChanges, OnDestroy {
     this.saveError.set('');
     this.saveRequest=this.api.setChannelAllocation(v.productId,{...this.draft(),expectedRevision:v.allocation.revision}).subscribe({
       next: updated=>{this.view.set(updated);this.reset();this.saving.set(false);this.saved.set(true);},
-      error: err=>{this.saving.set(false);this.saveError.set(err.status===409 ? 'Allocation changed in another session. Refresh and review before saving.' : err.status===400 ? 'Stock or allocation is no longer valid. Refresh and review available quantities.' : 'Could not save allocation. Refresh before retrying.');},
+      error: err=>{this.saving.set(false);this.saveError.set(err.status===409 ? 'Allocation changed in another session, or online holds changed. Refresh and review before saving.' : err.status===400 ? 'Stock or allocation is no longer valid. Refresh and review available quantities.' : 'Could not save allocation. Refresh before retrying.');},
     });
   }
 
