@@ -1,10 +1,10 @@
-<div class="p-8 max-w-2xl">
+<div class="kw-page max-w-4xl">
   <!-- Header -->
   <div class="mb-8">
     <a routerLink="/suppliers" class="text-zinc-500 hover:text-zinc-300 text-sm mb-4 inline-block"
       >← Back to Suppliers</a
     >
-    <h1 class="text-2xl font-bold text-white">{{ isEdit() ? 'Edit Supplier' : 'New Supplier' }}</h1>
+    <h1 class="kw-page-title">{{ isEdit() ? 'Edit Supplier' : 'New Supplier' }}</h1>
   </div>
 
   <!-- Error -->
@@ -20,9 +20,9 @@
     (ngSubmit)="supplierForm.valid && contacts.length > 0 && submit()"
     class="space-y-5"
   >
-    <div class="grid grid-cols-2 gap-5">
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
       <!-- Name (Required) -->
-      <div class="col-span-2">
+      <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-zinc-400 mb-1.5">Supplier Name *</label>
         <input
           [(ngModel)]="form.name"
@@ -319,7 +319,7 @@
       </div>
 
       <!-- Payment Terms (Optional) -->
-      <div class="col-span-2">
+      <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-zinc-400 mb-1.5">Payment Terms</label>
         <input
           [(ngModel)]="form.paymentTerms"
@@ -330,7 +330,7 @@
       </div>
 
       <!-- Notes (Optional) -->
-      <div class="col-span-2">
+      <div class="sm:col-span-2">
         <label class="block text-sm font-medium text-zinc-400 mb-1.5">Notes</label>
         <textarea
           [(ngModel)]="form.notes"
