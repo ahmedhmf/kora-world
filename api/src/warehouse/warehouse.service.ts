@@ -97,6 +97,36 @@ export class WarehouseService {
     return this.db.transaction('REPEATABLE READ', async m => this.availabilitySnapshot(m, productId));
   }
 
+  // Bulk storefront availability, with the same location-clamped formula used by reservation creation.
+  // Caller supplies the consistent catalog snapshot. Never return the underlying internal balances.
+  async onlineStockFlags(m:EntityManager,productIds:number[]):Promise<Map<number,boolean>>{
+    if(!productIds.length)return new Map();
+    const rows:{id:number;in_stock:boolean}[]=await m.query(`
+      WITH requested AS (SELECT DISTINCT unnest($1::int[]) AS id),
+      held AS (
+        SELECT l.product_id, SUM(l.quantity) AS quantity
+        FROM commerce_stock_reservation_lines l JOIN commerce_stock_reservations r USING(reference)
+        JOIN requested req ON req.id=l.product_id
+        WHERE r.status='confirmed' OR (r.status='held' AND r.expires_at>statement_timestamp())
+        GROUP BY l.product_id
+      ), free AS (
+        SELECT s.product_id,SUM(GREATEST(s.quantity-warehouse_reserved_peak(s.location_id,s.product_id,NULL,statement_timestamp(),'infinity'::timestamptz,NULL)
+          -commerce_reserved_quantity(s.location_id,s.product_id),0)) AS quantity
+        FROM warehouse_stock s JOIN requested req ON req.id=s.product_id
+        JOIN warehouse_locations l ON l.id=s.location_id AND l.is_active
+        JOIN warehouse_sites w ON w.id=l.warehouse_id AND w.is_active
+        GROUP BY s.product_id
+      )
+      SELECT p.id,(p.is_active AND COALESCE(plan.online,0)>COALESCE(held.quantity,0)
+        AND COALESCE(free.quantity,0)>COALESCE(plan.b2b,0)::bigint+COALESCE(plan.retail,0)+COALESCE(plan.buffer,0)) AS in_stock
+      FROM requested req JOIN products p ON p.id=req.id
+      LEFT JOIN LATERAL (SELECT online,b2b,retail,buffer FROM commerce_channel_allocation_revisions
+        WHERE product_id=p.id ORDER BY revision DESC LIMIT 1) plan ON TRUE
+      LEFT JOIN held ON held.product_id=p.id LEFT JOIN free ON free.product_id=p.id
+    `,[productIds]);
+    return new Map(rows.map(r=>[r.id,r.in_stock]));
+  }
+
   private async availabilitySnapshot(m: EntityManager, productId: number) {
       const [product] = await m.query('SELECT id, is_active AS "isActive", NOW() AS "asOf" FROM products WHERE id=$1', [productId]);
       if (!product) throw new NotFoundException('Product not found');

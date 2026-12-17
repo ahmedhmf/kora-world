@@ -128,16 +128,17 @@ export class CommerceListingsService {
     });
   }
 
-  // Future public API can call this internal method. No anonymous route in Phase 1.
-  // Read a fresh consistent snapshot and fail closed if a published listing loses readiness.
-  async publishedProjection(slug: string, locale: Locale) {
-    if (locale !== 'en' && locale !== 'ar') throw new BadRequestException('Invalid locale');
-    return this.db.transaction('REPEATABLE READ', async m => {
-      const [row] = await m.query("SELECT group_id, product_id FROM store_listings WHERE market_code='EG' AND slug=$1 AND state='published'", [slug]);
-      if (!row) return null;
-      const view = await this.read(m, await this.target(m, row.group_id === null ? 'sku' : 'group', row.group_id ?? row.product_id));
-      return view.listing?.state === 'published' && !view.issues.length ? project(view.listing, view.variants, view.media, locale) : null;
-    });
+  // Public storefront shares the same readiness policy as the staff publication workflow.
+  // Caller owns the repeatable-read snapshot, including availability and media.
+  async publishedProjectionInTransaction(m:EntityManager,slug:string,locale:Locale) {
+    if(locale!=='en'&&locale!=='ar')throw new BadRequestException('Invalid locale');
+    const [row]=await m.query("SELECT id,group_id,product_id FROM store_listings WHERE market_code='EG' AND slug=$1 AND state='published'",[slug]);
+    if(!row)return null;
+    const view=await this.read(m,await this.target(m,row.group_id===null?'sku':'group',row.group_id??row.product_id));
+    return view.listing?.id===row.id&&view.listing.state==='published'&&!view.issues.length?project(view.listing,view.variants,view.media,locale):null;
+  }
+  async publishedProjection(slug:string,locale:Locale) {
+    return this.db.transaction('REPEATABLE READ',m=>this.publishedProjectionInTransaction(m,slug,locale));
   }
 }
 

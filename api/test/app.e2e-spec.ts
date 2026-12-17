@@ -10,6 +10,10 @@ import { CommerceOrdersService } from '../src/commerce-orders/commerce-orders.se
 import { CommerceReservationsService } from '../src/warehouse/commerce-reservations.service';
 import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { AppModule } from './../src/app.module';
+import { CommerceListingsService } from '../src/commerce-listings/commerce-listings.service';
+import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
+import { CommerceGroupsService } from '../src/commerce-groups/commerce-groups.service';
+import sharp from 'sharp';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -310,6 +314,98 @@ describe('AppController (e2e)', () => {
       const second=event(gateway,gateway.totalMinor,gateway.id+30000000);expect(await orders.paymentWebhook(second.body,second.signature)).toEqual({outcome:'review_order'});
       await expect(orders.transition(gateway.id,'pack',{},actor.id)).rejects.toThrow('manual reconciliation');
     } finally {process.env=environment;}
+  },30000);
+
+  (rehearsal ? it : it.skip)('serves only ready published storefront listings, selected variants, approved media and current sellable stock',async()=>{
+    const db=app.get(DataSource),listings=app.get(CommerceListingsService),media=app.get(CommerceMediaService),groups=app.get(CommerceGroupsService);
+    const warehouse=app.get(WarehouseService),reservations=app.get(CommerceReservationsService);
+    const [target]=await db.query('SELECT current_database() AS database');
+    if(target.database!=='kora_test')throw new Error('Unsafe storefront fixture database');
+    const old=process.env.COMMERCE_STOREFRONT_ENABLED,tag=randomUUID().slice(0,8),path='/storefront/v1/products';
+    try{
+      delete process.env.COMMERCE_STOREFRONT_ENABLED;
+      await request(app.getHttpServer()).get(path).expect(404);
+      process.env.COMMERCE_STOREFRONT_ENABLED='true';
+      const [actor]=await db.query('INSERT INTO users(email,password,name,role) VALUES($1,$2,$3,$4) RETURNING id',[tag+'@storefront.example.invalid','fixture','Storefront fixture','admin']);
+      const [supplier]=await db.query('INSERT INTO suppliers(name) VALUES($1) RETURNING id',['Private supplier '+tag]);
+      const createSku=async(code:string)=>(await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price,size) VALUES($1,$2,$3,10,$4) RETURNING id',[supplier.id,code+'-'+tag,'Internal '+code,'5']))[0].id;
+      const sku=await createSku('PUBLIC1'),other=await createSku('PUBLIC2'),unselected=await createSku('PRIVATE'),draft=await createSku('DRAFT'),second=await createSku('SECOND');
+      const family=await groups.create({name:'Storefront '+tag});
+      for(const [id,size,color] of [[sku,'5','White'],[other,'4','Blue'],[unselected,'3','Red']] as const)
+        await groups.setVariant(family.id,id,{expectedGroupId:null,sizeLabel:size,colorLabel:color});
+      const [priceList]=await db.query("SELECT id FROM price_lists WHERE code='EG-RETAIL-EGP'");
+      for(const [id,amount] of [[sku,319900],[other,299900],[unselected,99900],[draft,129900],[second,109900]])
+        await db.query('INSERT INTO product_prices(product_id,price_list_id,amount_minor,created_by_id,updated_by_id) VALUES($1,$2,$3,$4,$4)',[id,priceList.id,amount,actor.id]);
+      const [site]=await db.query('INSERT INTO warehouse_sites(code,name) VALUES($1,$2) RETURNING id',['STF-'+tag,'Private warehouse '+tag]);
+      const [location]=await db.query("INSERT INTO warehouse_locations(warehouse_id,code,name) VALUES($1,'A','Private location') RETURNING id",[site.id]);
+      await db.query('INSERT INTO warehouse_stock(location_id,product_id,quantity) VALUES($1,$2,10),($1,$3,20)',[location.id,sku,other]);
+      await warehouse.setChannelAllocation(sku,{expectedRevision:0,online:3,b2b:2,retail:1,buffer:1},actor.id);
+      const png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
+      const upload={originalname:'fixture.png',mimetype:'image/png',size:png.length,buffer:png};
+      const makeListing=async(kind:'group'|'sku',id:number,ids:number[],suffix:string,publish:boolean,featured:boolean)=>{
+        const slug='storefront-'+tag+'-'+suffix;
+        const content={en:{name:'Public English '+suffix,description:'Public description',shortDescription:'Short',seoTitle:'SEO',seoDescription:'Description'},
+          ar:{name:'اسم عربي '+suffix,description:'وصف المنتج',shortDescription:'وصف',seoTitle:'عنوان',seoDescription:'وصف'}};
+        const saved=await listings.save(kind,id,{revision:0,slug,content,category:'lifestyle',featured,sortOrder:0,packedWeightG:null,packedLengthMm:null,packedWidthMm:null,packedHeightMm:null,variantIds:ids},actor.id);
+        const listing=saved.listing!;
+        const primary=await media.upload(listing.id,listing.revision,actor.id,upload);
+        const approved=await media.approve(listing.id,primary.id,{revision:primary.revision,approved:true},actor.id);
+        const extra=await media.upload(listing.id,approved.revision,actor.id,upload);
+        if(publish)await listings.transition(kind,id,{revision:extra.revision,state:'published'},actor.id);
+        return {slug,listingId:listing.id,image:primary.id,unapproved:extra.id};
+      };
+      const a=await makeListing('group',family.id,[sku,other],'family',true,true);
+      const b=await makeListing('sku',second,[second],'second',true,false);
+      const hidden=await makeListing('sku',draft,[draft],'draft',false,false);
+      const detail=await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200).expect('Cache-Control','no-store');
+      expect(detail.body).toMatchObject({slug:a.slug,market:'EG',locale:'en',name:'Public English family',variants:[
+        {productId:sku,size:'5',color:'White',price:{amountMinor:319900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'in_stock'},
+        {productId:other,size:'4',color:'Blue',price:{amountMinor:299900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'out_of_stock'}
+      ],media:[{id:a.image,primary:true,path:path+'/'+a.slug+'/media/'+a.image}]});
+      expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale'].sort());
+      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','price','availability'].sort());
+      expect(detail.body.variants).toHaveLength(2);expect(detail.body.media).toHaveLength(1);
+      expect(JSON.stringify(detail.body)).not.toContain('Private');
+      const ar=await request(app.getHttpServer()).get(path+'/'+a.slug+'?locale=ar').expect(200);
+      expect(ar.body.name).toBe('اسم عربي family');
+      const page=await request(app.getHttpServer()).get(path+'?category=lifestyle&limit=1').expect(200);
+      expect(page.body.items[0]).toMatchObject({slug:a.slug,price:{minAmountMinor:299900,maxAmountMinor:319900},availability:'in_stock'});
+      expect(page.body.nextCursor).toBeTruthy();
+      const next=await request(app.getHttpServer()).get(path).query({category:'lifestyle',limit:'1',cursor:page.body.nextCursor}).expect(200);
+      expect(next.body.items[0].slug).toBe(b.slug);expect(next.body.nextCursor).toBeNull();
+      const feature=await request(app.getHttpServer()).get(path+'?category=lifestyle&featured=true').expect(200);
+      expect(feature.body.items.map((x:{slug:string})=>x.slug)).toEqual([a.slug]);
+      await request(app.getHttpServer()).get(path+'?locale=fr').expect(400);
+      await request(app.getHttpServer()).get(path+'?limit=999').expect(400);
+      await request(app.getHttpServer()).get(path+'?cursor=invalid').expect(400);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image).expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.unapproved).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+b.image).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+hidden.slug).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+hidden.slug+'/media/'+hidden.image).expect(404);
+      await request(app.getHttpServer()).get('/catalog-media/'+a.listingId+'/'+a.image+'/image').expect(401);
+      const reservation=tag+'-public';
+      await reservations.reserve({reference:reservation,items:[{productId:sku,quantity:3}]},actor.id);
+      const held=await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200);
+      expect(held.body.variants[0].availability).toBe('out_of_stock');
+      await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[reservation]);
+      expect((await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200)).body.variants[0].availability).toBe('in_stock');
+      // B2B allocations and unallocated physical stock cannot make a SKU available online.
+      expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
+      // A stale publication is hidden in all endpoints, even if its status still says published.
+      await db.query('DELETE FROM product_prices WHERE product_id=$1 AND price_list_id=$2',[other,priceList.id]);
+      await request(app.getHttpServer()).get(path+'/'+a.slug).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image).expect(404);
+      const stale=await request(app.getHttpServer()).get(path+'?category=lifestyle').expect(200);
+      expect(stale.body.items.map((x:{slug:string})=>x.slug)).toEqual([b.slug]);
+      const current=await listings.get('sku',second);
+      await listings.transition('sku',second,{revision:current.listing!.revision,state:'archived'},actor.id);
+      await request(app.getHttpServer()).get(path+'/'+b.slug).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+b.slug+'/media/'+b.image).expect(404);
+      await request(app.getHttpServer()).post(path).send({}).expect(404);
+    }finally{
+      if(old===undefined)delete process.env.COMMERCE_STOREFRONT_ENABLED;else process.env.COMMERCE_STOREFRONT_ENABLED=old;
+    }
   },30000);
 
   afterEach(async () => {

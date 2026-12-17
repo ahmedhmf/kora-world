@@ -3,6 +3,9 @@ import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
+import type { Request } from 'express';
+import type { CorsOptionsCallback } from '@nestjs/common/interfaces/external/cors-options.interface';
+import { storefrontCorsOptions } from './storefront/storefront-cors';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
@@ -32,7 +35,12 @@ async function bootstrap() {
         'http://localhost:3000',
       ];
 
-  app.enableCors({
+  // Public storefront requests have a separate, credential-free CORS policy.
+  // Never add storefront origins to the authenticated ERP allowlist simply to read the catalog.
+  app.enableCors((req:Request,done:CorsOptionsCallback)=>{
+    const publicOptions=storefrontCorsOptions(req.path,req.headers.origin,process.env);
+    if(publicOptions)return done(null,publicOptions);
+    return done(null,{
     origin: (
       origin: string | undefined,
       callback: (err: Error | null, allow?: boolean) => void,
@@ -58,6 +66,7 @@ async function bootstrap() {
       }
     },
     credentials: true,
+    });
   });
 
   await app.listen(process.env.PORT ?? 3000);
