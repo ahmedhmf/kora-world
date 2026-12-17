@@ -38,6 +38,15 @@ import { ChannelAllocationQuantities, ProductAvailability } from '../../core/mod
           <p role="alert" class="rounded-lg p-3 bg-amber-950/30 border border-amber-800 text-amber-200 text-sm">Event reservations exceed physical stock by {{v.totals.eventShortfall | number}} units in affected locations. Review the warehouse before selling.</p>
         }
         <div class="rounded-lg border border-zinc-700 p-3 sm:p-4 space-y-3">
+          <h3 class="text-sm font-semibold text-white">Online Stock Reservations</h3>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div class="rounded-lg bg-zinc-800 p-3"><p class="text-xs text-zinc-400">Available for new online holds</p><p class="text-xl font-semibold text-emerald-300 tabular-nums">{{v.reservation.onlineAvailable | number}}</p></div>
+            <div class="rounded-lg bg-zinc-800 p-3"><p class="text-xs text-zinc-400">Temporary holds</p><p class="text-xl font-semibold text-white tabular-nums">{{v.reservation.temporary | number}}</p></div>
+            <div class="rounded-lg bg-zinc-800 p-3"><p class="text-xs text-zinc-400">Confirmed, awaiting fulfillment</p><p class="text-xl font-semibold text-white tabular-nums">{{v.reservation.confirmed | number}}</p></div>
+          </div>
+          <p class="text-xs text-zinc-400">Temporary holds expire after 15 minutes. Confirmed units stay held until fulfilled or cancelled. Refresh for the latest quantities.</p>
+        </div>
+        <div class="rounded-lg border border-zinc-700 p-3 sm:p-4 space-y-3">
           <div class="flex flex-wrap justify-between gap-2">
             <div>
               <h3 class="text-sm font-semibold text-white">Sales Channel Allocation</h3>
@@ -61,7 +70,7 @@ import { ChannelAllocationQuantities, ProductAvailability } from '../../core/mod
             }
           </div>
           @if (!validDraft()) {
-            <p role="alert" class="text-sm text-amber-300">Enter whole, non-negative quantities with a total no greater than {{v.totals.available | number}} available units.</p>
+            <p role="alert" class="text-sm text-amber-300">Enter whole, non-negative quantities with a total no greater than {{v.totals.available | number}} available units. Online allocation must cover {{v.reservation.held | number}} held units.</p>
           } @else {
             <p class="text-sm text-zinc-300">Unallocated after saving: <strong class="text-white">{{v.totals.available - draftTotal() | number}}</strong> units</p>
           }
@@ -71,7 +80,7 @@ import { ChannelAllocationQuantities, ProductAvailability } from '../../core/mod
             <button type="button" (click)="reset()" [disabled]="!dirty() || saving()" class="px-3 py-2 rounded-lg border border-zinc-700 text-sm text-white disabled:opacity-40">Reset</button>
             <button type="button" (click)="save()" [disabled]="!dirty() || !validDraft() || saving()" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold disabled:opacity-40">{{saving() ? 'Saving…' : 'Save allocation'}}</button>
           </div>
-          <p class="text-xs text-zinc-400">Internal plan only. Stock movements and customer orders do not yet consume allocations automatically.</p>
+          <p class="text-xs text-zinc-400">Online fulfillment consumes online allocation. B2B, retail and buffer remain internal planning quantities.</p>
         </div>
         <div class="space-y-2">
           <h3 class="text-sm font-semibold text-white">By warehouse</h3>
@@ -95,7 +104,7 @@ import { ChannelAllocationQuantities, ProductAvailability } from '../../core/mod
             <p class="text-sm text-zinc-400">No warehouse stock recorded.</p>
           }
         </div>
-        <p class="text-xs text-zinc-400">Future event commitments are protected per location. Dispatched stock is already excluded from physical stock. Checkout reservations are not yet configured.</p>
+        <p class="text-xs text-zinc-400">Future event commitments are protected per location. Dispatched stock is already excluded from physical stock. Online holds protect physical stock but payment integration is not yet enabled.</p>
         <p class="text-xs text-zinc-500">Updated {{v.asOf | date:'medium'}}</p>
       }
     </section>
@@ -122,7 +131,7 @@ export class ProductAvailabilityComponent implements OnChanges, OnDestroy {
   readonly draftTotal = computed(()=>this.channels.reduce((sum,c)=>sum+this.draft()[c.key],0));
   readonly dirty = computed(()=>this.channels.some(c=>this.draft()[c.key]!==this.view()?.allocation[c.key]));
   readonly validDraft = computed(()=>this.channels.every(c=>Number.isInteger(this.draft()[c.key]) && this.draft()[c.key]>=0 && this.draft()[c.key]<=2147483647) &&
-    this.draftTotal()<=(this.view()?.totals.available??0));
+    this.draftTotal()<=(this.view()?.totals.available??0) && this.draft().online >= (this.view()?.reservation.held??0));
 
   change(key:keyof ChannelAllocationQuantities,event:Event):void {
     this.draft.update(d=>({...d,[key]:(event.target as HTMLInputElement).valueAsNumber}));
