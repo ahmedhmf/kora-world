@@ -5,3 +5,24 @@ export interface WarehouseMovement { id: string; locationId: number; productId: 
 export type WarehouseAction = 'receipts' | 'issues' | 'returns' | 'adjustments' | 'transfers';
 export interface WarehouseStockInput { locationId: number; productId: number; quantity: number; reference?: string; notes?: string; }
 export interface WarehouseTransferInput { fromLocationId: number; toLocationId: number; productId: number; quantity: number; notes?: string; }
+
+export interface StockAvailabilityQuantities {
+  physical: number;
+  excluded: number;
+  eventProtected: number;
+  available: number;
+  eventShortfall: number;
+}
+export interface WarehouseAvailability extends StockAvailabilityQuantities {
+  warehouseId: number;
+  warehouseCode: string;
+  warehouseName: string;
+  isActive: boolean;
+}
+export interface ProductAvailability {
+  productId: number;
+  isActive: boolean;
+  asOf: string;
+  totals: StockAvailabilityQuantities;
+  warehouses: WarehouseAvailability[];
+}

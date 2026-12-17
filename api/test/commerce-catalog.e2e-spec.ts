@@ -15,6 +15,8 @@ import { CommerceListingsController } from '../src/commerce-listings/commerce-li
 import { CommerceListingsService } from '../src/commerce-listings/commerce-listings.service';
 import { CommerceMediaController } from '../src/commerce-media/commerce-media.controller';
 import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
+import { WarehouseController } from '../src/warehouse/warehouse.controller';
+import { WarehouseService } from '../src/warehouse/warehouse.service';
 import { sanitizeImage } from '../src/commerce-media/catalog-image';
 
 describe('Commerce catalog HTTP contracts',()=>{
@@ -23,9 +25,10 @@ describe('Commerce catalog HTTP contracts',()=>{
   let webp:Buffer;
   const secret='isolated-commerce-http-test-key';
   const id='11111111-1111-4111-8111-111111111111';
-  const actors=['admin','employee','supplier','accountant'];
+  const actors=['admin','employee','supplier','accountant','accountant'];
   // Actual AuthGuard and RolesGuard run; user lookup and unrelated persistence are mocked.
   const jwt=(sub:number)=>'Bearer '+signJwt({sub,role:'admin',name:'Fixture',email:'fixture@example.invalid'} as Parameters<typeof signJwt>[0],secret,60);
+  const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]})};
   const pricing={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:319900})};
   const b2b={list:jest.fn().mockResolvedValue([]),set:jest.fn().mockResolvedValue({amountMinor:210000})};
   const groups={list:jest.fn().mockResolvedValue([])};
@@ -41,16 +44,17 @@ describe('Commerce catalog HTTP contracts',()=>{
     png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
     webp=(await sanitizeImage({originalname:'fixture.png',mimetype:'image/png',size:png.length,buffer:png})).data;
     const module=await Test.createTestingModule({
-      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController],
+      controllers:[CommercePricingController,B2bPricingController,CommerceGroupsController,CommerceListingsController,CommerceMediaController,WarehouseController],
       providers:[
         {provide:ConfigService,useValue:{get:(key:string)=>key==='JWT_SECRET'?secret:undefined}},
         {provide:DataSource,useValue:{getRepository:()=>({findOne:async(args:{where:{id:number}})=>{
           const sub=args.where.id;const role=actors[sub-1];
-          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true}}:null;
+          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true,warehouseView:sub!==5}}:null;
         }})}},
         {provide:CommercePricingService,useValue:pricing},{provide:B2bPricingService,useValue:b2b},
         {provide:CommerceGroupsService,useValue:groups},{provide:CommerceListingsService,useValue:listings},
         {provide:CommerceMediaService,useValue:media},
+        {provide:WarehouseService,useValue:warehouse},
       ],
     }).compile();
     app=module.createNestApplication();
@@ -63,6 +67,19 @@ describe('Commerce catalog HTTP contracts',()=>{
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(3)).expect(403);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(4)).expect(403);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(2)).expect(200);
+  });
+  it('enforces existing warehouse-view permission for SKU availability',async()=>{
+    const path='/warehouses/products/1/availability';
+    await request(app.getHttpServer()).get(path).expect(401);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(3)).expect(403);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(4)).expect(200);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(5)).expect(403);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(2)).expect(200);
+  });
+  it('returns the requested SKU availability to staff',async()=>{
+    await request(app.getHttpServer()).get('/warehouses/products/7/availability').set('Authorization',jwt(1)).expect(200);
+    expect(warehouse.productAvailability).toHaveBeenCalledWith(7);
+    await request(app.getHttpServer()).get('/warehouses/products/not-a-number/availability').set('Authorization',jwt(1)).expect(400);
   });
   it('passes staff identity and exact price units to both pricing services',async()=>{
     await request(app.getHttpServer()).put('/products/1/retail-prices/2').set('Authorization',jwt(2)).send({amountMinor:319900}).expect(200);

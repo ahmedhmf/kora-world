@@ -114,6 +114,7 @@
             </div>
 
             @if (canManageCommercePricing(authService.currentUser()?.role)) {
+              <app-product-availability [productId]="p.id"></app-product-availability>
               <app-product-group-membership [productId]="p.id" [active]="p.isActive"></app-product-group-membership>
               <app-commerce-pricing [productId]="p.id" [active]="p.isActive"></app-commerce-pricing>
             }
