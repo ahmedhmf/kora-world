@@ -25,7 +25,7 @@ describe('Commerce catalog HTTP contracts',()=>{
   let webp:Buffer;
   const secret='isolated-commerce-http-test-key';
   const id='11111111-1111-4111-8111-111111111111';
-  const actors=['admin','employee','supplier','accountant'];
+  const actors=['admin','employee','supplier','accountant','accountant'];
   // Actual AuthGuard and RolesGuard run; user lookup and unrelated persistence are mocked.
   const jwt=(sub:number)=>'Bearer '+signJwt({sub,role:'admin',name:'Fixture',email:'fixture@example.invalid'} as Parameters<typeof signJwt>[0],secret,60);
   const warehouse={productAvailability:jest.fn().mockResolvedValue({productId:1,totals:{available:10},warehouses:[]})};
@@ -49,7 +49,7 @@ describe('Commerce catalog HTTP contracts',()=>{
         {provide:ConfigService,useValue:{get:(key:string)=>key==='JWT_SECRET'?secret:undefined}},
         {provide:DataSource,useValue:{getRepository:()=>({findOne:async(args:{where:{id:number}})=>{
           const sub=args.where.id;const role=actors[sub-1];
-          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true}}:null;
+          return role?{id:sub,role,name:'Fixture',email:'fixture@example.invalid',permissions:{products:true,warehouseView:sub!==5}}:null;
         }})}},
         {provide:CommercePricingService,useValue:pricing},{provide:B2bPricingService,useValue:b2b},
         {provide:CommerceGroupsService,useValue:groups},{provide:CommerceListingsService,useValue:listings},
@@ -62,10 +62,18 @@ describe('Commerce catalog HTTP contracts',()=>{
     await app.init();
   });
   afterAll(async()=>{await app?.close();});
-  it.each(['/warehouses/products/1/availability','/products/1/retail-prices','/products/1/b2b-prices','/product-groups','/store-listings/sku/1','/catalog-media/1/'+id+'/image'])('requires authentication and denies supplier/accountant access: %s',async(path)=>{
+  it.each(['/products/1/retail-prices','/products/1/b2b-prices','/product-groups','/store-listings/sku/1','/catalog-media/1/'+id+'/image'])('requires authentication and denies supplier/accountant access: %s',async(path)=>{
     await request(app.getHttpServer()).get(path).expect(401);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(3)).expect(403);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(4)).expect(403);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(2)).expect(200);
+  });
+  it('enforces existing warehouse-view permission for SKU availability',async()=>{
+    const path='/warehouses/products/1/availability';
+    await request(app.getHttpServer()).get(path).expect(401);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(3)).expect(403);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(4)).expect(200);
+    await request(app.getHttpServer()).get(path).set('Authorization',jwt(5)).expect(403);
     await request(app.getHttpServer()).get(path).set('Authorization',jwt(2)).expect(200);
   });
   it('returns the requested SKU availability to staff',async()=>{
