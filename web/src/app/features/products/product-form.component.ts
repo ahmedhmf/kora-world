@@ -5,7 +5,8 @@ import { forkJoin } from 'rxjs';
 import { ProductsStore } from '../../store/products.store';
 import { SuppliersStore } from '../../store/suppliers.store';
 import { ApiService } from '../../core/services/api.service';
-import { CreateProductDto, ProductCategory } from '../../core/models/product.model';
+import { ProductGroupMembership } from '../../core/models/commerce-groups.model';
+import { Product, CreateProductDto, ProductCategory } from '../../core/models/product.model';
 
 
 import { FileUploadComponent } from '../../shared/components/file-upload.component';
@@ -38,6 +39,16 @@ export class ProductFormComponent implements OnInit {
   readonly coverMaterials = signal<string[]>([]);
   readonly bondings = signal<string[]>([]);
   readonly pricepoints = signal<string[]>([]);
+
+  readonly variantMode = signal(false);
+  readonly variantSource = signal<Product | null>(null);
+  readonly variantMembership = signal<ProductGroupMembership | null>(null);
+  readonly variantLoading = signal(false);
+  readonly variantSaving = signal(false);
+  readonly variantError = signal('');
+  variantGroupName = '';
+  sourceColor = '';
+  variantColor = '';
 
   readonly isEdit = signal(false);
   private editId = signal<number | null>(null);
@@ -260,6 +271,11 @@ export class ProductFormComponent implements OnInit {
 
     this.route.params.subscribe((params) => {
       this.pricingProduct.set(null);
+      this.variantSource.set(null);
+      this.variantMembership.set(null);
+      this.variantError.set('');
+      this.variantMode.set(!params['id'] && this.route.snapshot.queryParamMap.has('variantOf'));
+      this.variantLoading.set(this.variantMode());
       if (params['id']) {
         this.isEdit.set(true);
         this.editId.set(+params['id']);
@@ -407,7 +423,9 @@ export class ProductFormComponent implements OnInit {
 
             const fromSampleId = this.route.snapshot.queryParamMap.get('fromSampleId');
             const copyFromId = this.route.snapshot.queryParamMap.get('copyFrom');
-            if (fromSampleId) {
+            if (this.variantMode()) {
+              this.loadVariantSource();
+            } else if (fromSampleId) {
               this.api.getSample(+fromSampleId).subscribe((sample) => {
                 this.fromSampleName.set(sample.name);
                 this.form = {
@@ -467,13 +485,74 @@ export class ProductFormComponent implements OnInit {
               this.cdr.detectChanges();
             }
           },
-          error: (err) => console.error('ProductForm: error loading suppliers:', err)
+          error: (err) => {
+            if (this.variantMode()) { this.variantLoading.set(false); this.variantError.set('Could not load suppliers or product options. Please reload.'); }
+            else console.error('ProductForm: error loading suppliers:', err);
+          }
         });
       }
     });
   }
 
+  private loadVariantSource(): void {
+    const sourceId = Number(this.route.snapshot.queryParamMap.get('variantOf'));
+    if (!Number.isSafeInteger(sourceId) || sourceId < 1 || !canManageCommercePricing(this.authService.currentUser()?.role)) {
+      this.variantLoading.set(false);
+      this.variantError.set('Invalid source product or insufficient permissions.');
+      return;
+    }
+    forkJoin({ product: this.api.getProduct(sourceId), membership: this.api.getProductGroupMembership(sourceId) }).subscribe({
+      next: ({product, membership}) => {
+        if (!product.isActive || !product.category) {
+          this.variantError.set('Select an active source product with a category.');
+          this.variantLoading.set(false);
+          return;
+        }
+        // Prefill common identity and procurement fields, not SKU-specific images,
+        // barcodes, construction, or any selling prices. The new SKU starts clean.
+        this.form = {
+          ...this.form,
+          supplierId: product.supplierId,
+          name: membership?.groupName || product.name,
+          category: product.category,
+          description: product.description || '',
+          currency: product.currency || '',
+          collection: product.collection || '',
+          year: product.year || new Date().getFullYear(),
+          pricepoint: product.pricepoint || '',
+          size: product.size || '',
+        };
+        this.variantGroupName = membership?.groupName || product.name;
+        this.sourceColor = '';
+        this.variantColor = '';
+        this.variantMembership.set(membership);
+        this.variantSource.set(product);
+        this.variantLoading.set(false);
+        this.updateArticleNumberPreview();
+        this.onSizeChange();
+        this.cdr.detectChanges();
+      },
+      error: () => { this.variantError.set('Could not load the source SKU and its product family. Please reload.'); this.variantLoading.set(false); },
+    });
+  }
+
   submit(): void {
+    if (this.variantSaving()) return;
+    if (this.variantMode()) {
+      if (!this.variantSource() || this.variantLoading()) return;
+      if (!this.form.size.trim() && !this.variantColor.trim()) {
+        this.variantError.set('Enter at least a size or color for the new variant.');
+        return;
+      }
+      if (!this.variantMembership() && !this.variantGroupName.trim()) {
+        this.variantError.set('Enter a name for the new product family.');
+        return;
+      }
+      if (!(Number(this.form.unitPrice) > 0)) {
+        this.variantError.set('Enter the supplier unit price for this variant.');
+        return;
+      }
+    }
     if (!this.form.name || !this.form.supplierId) return;
     if (!this.isEdit() && (!this.form.collection || !this.form.year || !this.form.category)) return;
 
@@ -522,6 +601,34 @@ export class ProductFormComponent implements OnInit {
       dto.construction = this.serializeConstruction() as any;
     } else {
       dto.construction = null as any;
+    }
+
+    if (this.variantMode()) {
+      const source = this.variantSource()!;
+      const membership = this.variantMembership();
+      delete dto.onePcPrice;
+      delete dto.bulkPrice;
+      this.variantSaving.set(true);
+      this.variantError.set('');
+      this.api.createProductVariant(source.id, {
+        expectedGroupId: membership?.groupId ?? null,
+        ...(membership ? {} : { groupName: this.variantGroupName.trim(), sourceColorLabel: this.sourceColor.trim() }),
+        sizeLabel: this.form.size.trim(),
+        colorLabel: this.variantColor.trim(),
+        product: dto,
+      }).subscribe({
+        next: product => {
+          this.variantSaving.set(false);
+          // Open the new SKU's pricing editor only after atomic creation succeeds.
+          this.router.navigate(['/products', product.id, 'edit']);
+        },
+        error: err => {
+          this.variantSaving.set(false);
+          const message = err?.error?.message;
+          this.variantError.set(Array.isArray(message) ? message.join(' ') : typeof message === 'string' ? message : 'Could not create variant. Please check the details and retry.');
+        },
+      });
+      return;
     }
 
     if (this.isEdit() && this.editId()) {
