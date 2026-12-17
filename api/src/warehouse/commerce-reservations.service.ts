@@ -49,7 +49,7 @@ export class CommerceReservationsService {
   }
   // Online order creation owns the transaction and its reservation. Standalone stock endpoints
   // cannot take ownership of or mutate an order's reservation.
-  async reserveInTransaction(m:EntityManager,dto:Input,userId:number,orderOwned=false) {
+  async reserveInTransaction(m:EntityManager,dto:Input,userId:number|null,orderOwned=false) {
       const reference=this.reference(dto?.reference),items=this.items(dto);
       await this.lockReference(m,reference);
       const [old]=await m.query('SELECT requested,order_owned FROM commerce_stock_reservations WHERE reference=$1',[reference]);
@@ -101,7 +101,7 @@ export class CommerceReservationsService {
   async transition(ref:string,action:Action,userId:number) {
     return this.db.transaction('READ COMMITTED',m=>this.transitionInTransaction(m,ref,action,userId));
   }
-  async transitionInTransaction(m:EntityManager,ref:string,action:Action,userId:number,orderOwned=false) {
+  async transitionInTransaction(m:EntityManager,ref:string,action:Action,userId:number|null,orderOwned=false) {
       const reference=this.reference(ref);
       await this.lockReference(m,reference);
       const [row]=await m.query('SELECT * FROM commerce_stock_reservations WHERE reference=$1 FOR UPDATE',[reference]);
