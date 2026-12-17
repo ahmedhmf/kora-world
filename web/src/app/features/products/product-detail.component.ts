@@ -7,13 +7,14 @@ import { ProductsStore } from '../../store/products.store';
 import { DialogService } from '../../core/services/dialog.service';
 import { AuthService } from '../../core/services/auth.service';
 import { CommercePricingComponent } from './commerce-pricing.component';
+import { ProductAvailabilityComponent } from './product-availability.component';
 import { ProductGroupMembershipComponent } from './product-group-membership.component';
 import { canManageCommercePricing } from '../../core/models/commerce-pricing.model';
 
 @Component({
   selector: 'app-product-detail',
   standalone: true,
-  imports: [RouterLink, DatePipe, DecimalPipe, CommercePricingComponent, ProductGroupMembershipComponent],
+  imports: [RouterLink, DatePipe, DecimalPipe, CommercePricingComponent, ProductGroupMembershipComponent, ProductAvailabilityComponent],
   templateUrl: './product-detail.component.html',
 })
 export class ProductDetailComponent implements OnInit {
