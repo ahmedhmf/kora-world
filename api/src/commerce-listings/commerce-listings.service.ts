@@ -121,9 +121,9 @@ export class CommerceListingsService {
         if (listing.state !== 'draft') throw new BadRequestException('Restore the listing to draft before publishing');
         if (current.issues.length) throw new BadRequestException(current.issues);
       }
-      await m.query(`UPDATE store_listings SET state=$1, revision=revision+1, updated_at=NOW(), updated_by_id=$2,
-        published_at=CASE WHEN $1='published' THEN NOW() ELSE NULL END,
-        published_by_id=CASE WHEN $1='published' THEN $2 ELSE NULL END WHERE id=$3`, [input.state,userId,listing.id]);
+      await m.query(`UPDATE store_listings SET state=$1::varchar, revision=revision+1, updated_at=NOW(), updated_by_id=$2::integer,
+        published_at=CASE WHEN $1::varchar='published' THEN NOW() ELSE NULL END,
+        published_by_id=CASE WHEN $1::varchar='published' THEN $2::integer ELSE NULL END WHERE id=$3`, [input.state,userId,listing.id]);
       return this.read(m, target);
     });
   }
@@ -140,3 +140,4 @@ export class CommerceListingsService {
     });
   }
 }
+

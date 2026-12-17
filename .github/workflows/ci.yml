@@ -54,30 +54,9 @@ jobs:
   commerce-pricing-postgres:
     name: Commerce catalog PostgreSQL rehearsal
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: kora_test
-          POSTGRES_USER: kora_test_user
-          POSTGRES_PASSWORD: local_ci_only_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U kora_test_user -d kora_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: api
-    env:
-      COMMERCE_PRICING_INTEGRATION_TEST: '1'
-      DATABASE_HOST: 127.0.0.1
-      DATABASE_PORT: '5432'
-      DATABASE_NAME: kora_test
-      DATABASE_USER: kora_test_user
-      DATABASE_PASSWORD: local_ci_only_password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,4 +66,4 @@ jobs:
           cache-dependency-path: api/package-lock.json
       - run: npm ci
       - name: Rehearse commerce migrations in disposable PostgreSQL
-        run: npm test -- --runInBand commerce-pricing.integration.spec.ts commerce-groups.integration.spec.ts commerce-listings.integration.spec.ts
+        run: bash ../scripts/rehearse-commerce-postgres.sh

@@ -9,3 +9,6 @@ Routes under /catalog-media/:listingId are authenticated and admin/employee only
 UI: Save draft first, then upload images individually, reorder, set primary, edit EN/AR alt text, save gallery, approve/revoke (admin), remove, and view approved images in the storefront preview. First upload is selected as primary but not approved. Remove the old primary only after returning to draft; select the replacement manually.
 
 Deployment note: proxy request limit must permit 8 MiB multipart image upload (e.g. 10m for catalog upload route). Repo nginx examples updated; the actual VPS host proxy is separately managed and must be checked before approved deployment. No production config changed. Legacy general attachment route remains unchanged and is a security review item before public storefront launch.
+
+## Verification
+The three commerce integration specs passed against a disposable PostgreSQL 16.16 cluster. Re-run using `bash scripts/rehearse-commerce-postgres.sh` on Linux x64 with API dependencies installed. The script validates the pinned test-only PostgreSQL archive checksum, creates a new UTF-8 test database on loopback and stops/removes it on exit. No production database is contacted.

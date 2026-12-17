@@ -43,7 +43,8 @@ export class CommerceMediaService {
     if (listing.state !== 'draft') throw new ConflictException('Return the listing to draft before editing images');
   }
   private async bump(m:EntityManager,listingId:number,userId:number) {
-    const [row] = await m.query('UPDATE store_listings SET revision=revision+1,updated_at=NOW(),updated_by_id=$2 WHERE id=$1 RETURNING revision',[listingId,userId]);
+    await m.query('UPDATE store_listings SET revision=revision+1,updated_at=NOW(),updated_by_id=$2 WHERE id=$1',[listingId,userId]);
+    const [row] = await m.query('SELECT revision FROM store_listings WHERE id=$1',[listingId]);
     return {revision:row.revision as number};
   }
   private async owned(m:EntityManager,listingId:number,mediaId:string) {
@@ -91,7 +92,7 @@ export class CommerceMediaService {
       const rows=await m.query('SELECT media_id FROM catalog_media_files WHERE media_id=$1',[mediaId]);
       if (!rows.length) throw new BadRequestException('This metadata-only image must be removed and uploaded again');
       await m.query('UPDATE catalog_media SET approved=$2 WHERE id=$1',[mediaId,x.approved]);
-      await m.query('UPDATE catalog_media_files SET approved_by_id=CASE WHEN $2 THEN $3 ELSE NULL END,approved_at=CASE WHEN $2 THEN NOW() ELSE NULL END WHERE media_id=$1',
+      await m.query('UPDATE catalog_media_files SET approved_by_id=CASE WHEN $2::boolean THEN $3::integer ELSE NULL END,approved_at=CASE WHEN $2 THEN NOW() ELSE NULL END WHERE media_id=$1',
         [mediaId,x.approved,userId]);
       return this.bump(m,listingId,userId);
     });
