@@ -2,7 +2,7 @@ export type OnlineOrderStatus='awaiting_payment'|'confirmed'|'fulfilled'|'cancel
 export type OnlinePaymentStatus='pending'|'paid'|'refunded';
 export interface OrderSummary {
   id:number;orderNumber:string;customerName:string;currency:'EGP';totalMinor:number;paymentStatus:OnlinePaymentStatus;status:OnlineOrderStatus;
-  createdAt:string;expiresAt:string;paymentMethod?:'prepaid'|'cod';shipmentStatus?:string|null;
+  createdAt:string;expiresAt:string;guestOrder?:boolean;paymentMethod?:'prepaid'|'cod';shipmentStatus?:string|null;
 }
 export interface OnlineOrder extends OrderSummary {
   customerPhone:string;customerEmail:string|null;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingCountry:'EG';

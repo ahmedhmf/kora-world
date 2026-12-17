@@ -12,7 +12,7 @@ type Action='confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deli
 const statusSql="CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END";
 const listSql=`SELECT o.id, 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
   o.customer_name AS "customerName", o.currency, o.total_minor AS "totalMinor", o.payment_status AS "paymentStatus",o.payment_method AS "paymentMethod",(SELECT status FROM commerce_shipments WHERE order_id=o.id) AS "shipmentStatus",
-  ${statusSql} AS status, o.created_at AS "createdAt", r.expires_at AS "expiresAt"
+  ${statusSql} AS status, EXISTS(SELECT 1 FROM commerce_guest_checkouts g WHERE g.order_id=o.id) AS "guestOrder", o.created_at AS "createdAt", r.expires_at AS "expiresAt"
   FROM commerce_orders o JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference`;
 function integer(v:unknown,field:string,min=1,max=MAX):number {
   if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max)throw new BadRequestException('Invalid '+field);
@@ -157,13 +157,13 @@ export class CommerceOrdersService {
       return m.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
     });
   }
-  private async quote(m:EntityManager,governorate:string,subtotal:number,lock=false){
+  async quoteInTransaction(m:EntityManager,governorate:string,subtotal:number,lock=false){
     const [rate]=await m.query('SELECT id,governorate,rate_minor,free_from_minor,revision FROM commerce_shipping_rates WHERE governorate_key=$1 AND active'+(lock?' FOR SHARE':''),[governorate.toLowerCase().replace(/\s+/g,' ')]);
     if(!rate)throw new BadRequestException('No active shipping rate for this governorate');
     return {rateId:rate.id,governorate:rate.governorate,revision:rate.revision,shippingMinor:rate.free_from_minor!==null&&subtotal>=rate.free_from_minor?0:rate.rate_minor};
   }
   shippingQuote(governorate:string,subtotal:string){
-    return this.db.transaction(m=>this.quote(m,str(governorate,'governorate',100),integer(Number(subtotal),'subtotal')));
+    return this.db.transaction(m=>this.quoteInTransaction(m,str(governorate,'governorate',100),integer(Number(subtotal),'subtotal')));
   }
   async list(status?:string,before?:string){
     if(status&&!STATES.includes(status as typeof STATES[number]))throw new BadRequestException('Invalid order status');
@@ -202,11 +202,14 @@ export class CommerceOrdersService {
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
-    const input=parse(dto),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
-    return this.db.transaction('READ COMMITTED',async m=>{
+    return this.db.transaction('READ COMMITTED',m=>this.createInTransaction(m,dto,userId));
+  }
+  // The guest workflow owns this transaction and validates the public catalog after the core locks.
+  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>){
+      const input=parse(dto),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-order:'||$1,0))",[input.requestKey]);
       const [old]=await m.query('SELECT id,request_hash FROM commerce_orders WHERE request_key=$1',[input.requestKey]);
-      if(old){if(old.request_hash!==hash)throw new ConflictException('Order request key already used for different details');return this.read(m,old.id);}
+      if(old){if(guestValidate)throw new ConflictException('Checkout request already exists');if(old.request_hash!==hash)throw new ConflictException('Order request key already used for different details');return this.read(m,old.id);}
       const reference='order:'+input.requestKey;
       await this.reservations.reserveInTransaction(m,{reference,items:input.items.map(i=>({productId:i.productId,quantity:i.quantity}))},userId,true);
       // Reservation locked every product before we read its authoritative retail price.
@@ -226,20 +229,20 @@ export class CommerceOrdersService {
         if(!Number.isSafeInteger(subtotal)||subtotal>MAX||subtotal+input.shippingMinor>MAX)throw new BadRequestException('Order total is too large');
         priced.push({item,article:p.article_number,name:p.name,size:p.size,color:p.color,amount:p.amount_minor,total});
       }
-      const rate=input.shippingMode==='zone'?await this.quote(m,input.shippingGovernorate,subtotal,true):null;
+      const rate=input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal,true):null;
       if(rate&&rate.shippingMinor!==input.shippingMinor)throw new ConflictException('Shipping quote changed; refresh');
-      const cod=input.paymentMethod==='cod';
-      if(cod)await this.reservations.transitionInTransaction(m,reference,'confirm',userId,true);
+      if(guestValidate)await guestValidate(m);
+      const cod=input.paymentMethod==='cod',confirmCod=cod;
+      if(confirmCod)await this.reservations.transitionInTransaction(m,reference,'confirm',userId,true);
       const [order]=await m.query(`INSERT INTO commerce_orders(request_key,request_hash,reservation_reference,customer_name,customer_phone,customer_email,
         shipping_address,shipping_city,shipping_governorate,subtotal_minor,shipping_minor,total_minor,created_by_id,payment_method,state,shipping_mode,shipping_rate_id,shipping_rate_revision)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[input.requestKey,hash,reference,input.customerName,input.customerPhone,input.customerEmail,
-        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal+input.shippingMinor,userId,cod?'cod':'prepaid',cod?'confirmed':'awaiting_payment',input.shippingMode??'manual',rate?.rateId??null,rate?.revision??null]);
+        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal+input.shippingMinor,userId,cod?'cod':'prepaid',confirmCod?'confirmed':'awaiting_payment',input.shippingMode??'manual',rate?.rateId??null,rate?.revision??null]);
       for(const p of priced)await m.query(`INSERT INTO commerce_order_lines(order_id,product_id,article_number,product_name,size_label,color_label,quantity,unit_price_minor,line_total_minor,price_list_code)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EG-RETAIL-EGP')`,[order.id,p.item.productId,p.article,p.name,p.size,p.color,p.item.quantity,p.amount,p.total]);
       await this.history(m,order.id,'created',userId);
-      if(cod)await this.history(m,order.id,'cod_confirmed',userId);
+      if(confirmCod)await this.history(m,order.id,'cod_confirmed',userId);
       return this.read(m,order.id);
-    });
   }
   async transition(id:number,action:Action,body:unknown,userId:number){
     integer(id,'order ID');
