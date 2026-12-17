@@ -57,6 +57,7 @@ describe('ERP product variants on Product Details', () => {
     expect(el.querySelector('a[href="/products/8/edit"]')).not.toBeNull();
     expect(el.querySelector('a[href="/products/7/edit"]')).not.toBeNull();
     expect(el.querySelector('a[href="/products/groups?groupId=2"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/products/new?variantOf=7"]')).not.toBeNull();
     http.expectNone('http://localhost:3000/store-listings/product/7');
   });
 
@@ -65,6 +66,7 @@ describe('ERP product variants on Product Details', () => {
     http.expectOne(base + '/for-product/7').flush(null);
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Standalone product');
+    expect(fixture.nativeElement.querySelector('a[href="/products/new?variantOf=7"]')).not.toBeNull();
     http.expectNone(base + '/2');
   });
 
@@ -79,6 +81,16 @@ describe('ERP product variants on Product Details', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Standalone product');
     expect(fixture.nativeElement.textContent).not.toContain('DERBY-4-R');
+  });
+
+  it('does not allow adding a variant from an inactive product', () => {
+    fixture = TestBed.createComponent(ProductGroupMembershipComponent);
+    fixture.componentRef.setInput('productId', 7);
+    fixture.componentRef.setInput('active', false);
+    fixture.detectChanges();
+    http.expectOne(base + '/for-product/7').flush(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('a[href="/products/new?variantOf=7"]')).toBeNull();
   });
 
   it('preserves the staff-only visibility of product groups', () => {
