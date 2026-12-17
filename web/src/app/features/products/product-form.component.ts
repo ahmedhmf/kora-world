@@ -25,6 +25,8 @@ export class ProductFormComponent implements OnInit {
   readonly authService = inject(AuthService);
   readonly canManageCommercePricing = canManageCommercePricing;
   readonly pricingProduct = signal<{ id: number; isActive: boolean } | null>(null);
+  readonly pricingSourceId = signal<number | null>(null);
+  private constructionBase: Record<string, any> = {};
   readonly store = inject(ProductsStore);
   readonly suppliersStore = inject(SuppliersStore);
   private readonly api = inject(ApiService);
@@ -144,10 +146,12 @@ export class ProductFormComponent implements OnInit {
 
   onSizeChange(): void {
     if (this.form.category === 'football' && this.form.size) {
-      this.ballConstruction.pressure = '0.6–1.1 bar (8.7–15.9 psi)';
-      this.ballConstruction.rebound = '120–165 cm (dropped from 200 cm height)';
-      this.ballConstruction.waterAbsorption = '≤ 10% weight increase';
-      this.ballConstruction.shapeSizeRetention = 'Circumference change ≤ 1.5% after 2,000 cycles; Roundness max dev ≤ 1.5%';
+      if (!this.variantMode()) {
+        this.ballConstruction.pressure = '0.6–1.1 bar (8.7–15.9 psi)';
+        this.ballConstruction.rebound = '120–165 cm (dropped from 200 cm height)';
+        this.ballConstruction.waterAbsorption = '≤ 10% weight increase';
+        this.ballConstruction.shapeSizeRetention = 'Circumference change ≤ 1.5% after 2,000 cycles; Roundness max dev ≤ 1.5%';
+      }
 
       if (this.form.size === '3') {
         this.ballConstruction.circumference = '58–60 cm';
@@ -160,10 +164,12 @@ export class ProductFormComponent implements OnInit {
         this.ballConstruction.weight = '410–450 g';
       }
     } else if (this.form.category === 'handball' && this.form.size) {
-      this.ballConstruction.pressure = '0.3–0.9 bar';
-      this.ballConstruction.rebound = '135–145 cm (dropped from 200 cm height)';
-      this.ballConstruction.waterAbsorption = 'No significant moisture absorption (surface must remain grippy)';
-      this.ballConstruction.shapeSizeRetention = 'Retains round shape under play conditions';
+      if (!this.variantMode()) {
+        this.ballConstruction.pressure = '0.3–0.9 bar';
+        this.ballConstruction.rebound = '135–145 cm (dropped from 200 cm height)';
+        this.ballConstruction.waterAbsorption = 'No significant moisture absorption (surface must remain grippy)';
+        this.ballConstruction.shapeSizeRetention = 'Retains round shape under play conditions';
+      }
 
       if (this.form.size === '0') {
         this.ballConstruction.circumference = '47–49 cm';
@@ -183,6 +189,9 @@ export class ProductFormComponent implements OnInit {
 
   loadConstruction(construction?: Record<string, any>): void {
     if (!construction) return;
+    // Keep unexposed historical specification fields as well as editable fields.
+    construction = structuredClone(construction);
+    this.constructionBase = structuredClone(construction);
     this.ballConstruction = {
       backing: String(construction['Backing'] || ''),
       bladder: String(construction['Bladder'] || ''),
@@ -236,7 +245,12 @@ export class ProductFormComponent implements OnInit {
   }
 
   serializeConstruction(): Record<string, any> | null {
-    const obj: Record<string, any> = {};
+    const obj: Record<string, any> = structuredClone(this.constructionBase);
+    // Editable keys must be rebuilt so deliberately cleared values stay cleared.
+    for (const key of ['Backing', 'Bladder', 'Cover Material', 'Cutting Die / Panels',
+      'Number of Colors', 'Bonding', 'Debossing', 'Finishes', 'Carcass',
+      'Circumference', 'Weight', 'Pressure', 'Rebound', 'Water absorption',
+      'Water Absorption', 'Shape/size retention', 'Shape/Size Retention']) delete obj[key];
     if (this.ballConstruction.backing) obj['Backing'] = this.ballConstruction.backing;
     if (this.ballConstruction.bladder) obj['Bladder'] = this.ballConstruction.bladder;
     if (this.ballConstruction.coverMaterial) obj['Cover Material'] = this.ballConstruction.coverMaterial;
@@ -253,12 +267,13 @@ export class ProductFormComponent implements OnInit {
     if (this.ballConstruction.waterAbsorption) obj['Water absorption'] = this.ballConstruction.waterAbsorption;
     if (this.ballConstruction.shapeSizeRetention) obj['Shape/size retention'] = this.ballConstruction.shapeSizeRetention;
     
-    if (this.packagingSpecs.barcodeEan || this.packagingSpecs.barcodeEanFile?.path) {
-      obj['PackagingSpecs'] = {
-        barcodeEan: this.packagingSpecs.barcodeEan,
-        barcodeEanFile: this.packagingSpecs.barcodeEanFile
-      };
-    }
+    const packaging = { ...(obj['PackagingSpecs'] || {}) };
+    delete packaging.barcodeEan;
+    delete packaging.barcodeEanFile;
+    if (this.packagingSpecs.barcodeEan) packaging.barcodeEan = this.packagingSpecs.barcodeEan;
+    if (this.packagingSpecs.barcodeEanFile?.path) packaging.barcodeEanFile = this.packagingSpecs.barcodeEanFile;
+    if (Object.keys(packaging).length) obj['PackagingSpecs'] = packaging;
+    else delete obj['PackagingSpecs'];
     return Object.keys(obj).length > 0 ? obj : null;
   }
 
@@ -271,6 +286,8 @@ export class ProductFormComponent implements OnInit {
 
     this.route.params.subscribe((params) => {
       this.pricingProduct.set(null);
+      this.pricingSourceId.set(null);
+      this.constructionBase = {};
       this.variantSource.set(null);
       this.variantMembership.set(null);
       this.variantError.set('');
@@ -279,6 +296,10 @@ export class ProductFormComponent implements OnInit {
       if (params['id']) {
         this.isEdit.set(true);
         this.editId.set(+params['id']);
+        const priceSource = Number(this.route.snapshot.queryParamMap.get('copyPricesFrom'));
+        if (Number.isSafeInteger(priceSource) && priceSource > 0 && priceSource !== this.editId()) {
+          this.pricingSourceId.set(priceSource);
+        }
         forkJoin({
           suppliers: this.api.getSuppliers(),
           product: this.api.getProduct(+params['id']),
@@ -508,28 +529,47 @@ export class ProductFormComponent implements OnInit {
           this.variantLoading.set(false);
           return;
         }
-        // Prefill common identity and procurement fields, not SKU-specific images,
-        // barcodes, construction, or any selling prices. The new SKU starts clean.
+        // Copy the selected SKU's editable information, not its identity or inventory.
+        // Clone image references so removing them from this draft never changes the source.
         this.form = {
           ...this.form,
           supplierId: product.supplierId,
-          name: membership?.groupName || product.name,
+          name: product.name,
           category: product.category,
           description: product.description || '',
+          unitPrice: Number(product.unitPrice),
+          landingPrice: product.landingPrice == null ? undefined : Number(product.landingPrice),
           currency: product.currency || '',
+          moq: product.moq,
+          weightKg: product.weightKg == null ? undefined : Number(product.weightKg),
+          techPackPath: product.techPackPath || '',
+          techPackName: product.techPackName || '',
+          imagePath: product.imagePath || '',
+          imageName: product.imageName || '',
+          images: product.images?.length
+            ? structuredClone(product.images)
+            : product.imagePath ? [{ path: product.imagePath, name: product.imageName || 'Product Photo' }] : [],
+          graphicLogoPath: product.graphicLogoPath || '',
+          graphicLogoName: product.graphicLogoName || '',
+          graphicPatternPath: product.graphicPatternPath || '',
+          graphicPatternName: product.graphicPatternName || '',
           collection: product.collection || '',
           year: product.year || new Date().getFullYear(),
           pricepoint: product.pricepoint || '',
           size: product.size || '',
         };
+        this.syncMainImage();
+        this.loadConstruction(product.construction);
+        // Barcode identifies an individual SKU, so require a new barcode if applicable.
+        this.packagingSpecs.barcodeEan = '';
+        this.packagingSpecs.barcodeEanFile = { path: '', name: '' };
         this.variantGroupName = membership?.groupName || product.name;
         this.sourceColor = '';
-        this.variantColor = '';
+        this.variantColor = membership?.colorLabel || '';
         this.variantMembership.set(membership);
         this.variantSource.set(product);
         this.variantLoading.set(false);
         this.updateArticleNumberPreview();
-        this.onSizeChange();
         this.cdr.detectChanges();
       },
       error: () => { this.variantError.set('Could not load the source SKU and its product family. Please reload.'); this.variantLoading.set(false); },
@@ -620,7 +660,7 @@ export class ProductFormComponent implements OnInit {
         next: product => {
           this.variantSaving.set(false);
           // Open the new SKU's pricing editor only after atomic creation succeeds.
-          this.router.navigate(['/products', product.id, 'edit']);
+          this.router.navigate(['/products', product.id, 'edit'], { queryParams: { copyPricesFrom: source.id } });
         },
         error: err => {
           this.variantSaving.set(false);
