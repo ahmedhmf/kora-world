@@ -67,6 +67,7 @@ export const appConfig: ApplicationConfig = {
         ClipboardList,
         Building2,
         Smartphone,
+        ShoppingCart,
         Landmark,
         BarChart3,
         BookOpen,
