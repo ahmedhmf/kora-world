@@ -54,6 +54,7 @@ export class ProductsService {
       .where('product.collection = :collection', { collection })
       .andWhere('product.year = :year', { year })
       .andWhere('product.category = :category', { category })
+      .andWhere('product.articleCounter IS NOT NULL')
       .orderBy('product.articleCounter', 'DESC')
       .getOne();
 
