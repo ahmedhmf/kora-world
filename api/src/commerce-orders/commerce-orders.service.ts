@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { CommerceReservationsService } from '../warehouse/commerce-reservations.service';
+import { PaymentProvider, PaymobPaymentProvider } from './payment-provider';
 
 const MAX=2147483647;
 const STATES=['awaiting_payment','confirmed','fulfilled','cancelled','expired'] as const;
@@ -42,8 +43,101 @@ function parse(dto:CreateInput){
 @Injectable()
 export class CommerceOrdersService {
   constructor(private readonly db:DataSource,private readonly reservations:CommerceReservationsService) {}
-  private async history(m:EntityManager,id:number,action:string,userId:number){
+  private readonly provider:PaymentProvider=new PaymobPaymentProvider();
+  private async history(m:EntityManager,id:number,action:string,userId:number|null){
     await m.query('INSERT INTO commerce_order_history(order_id,action,actor_id) VALUES($1,$2,$3)',[id,action,userId]);
+  }
+  private async recordPayment(m:EntityManager,o:{id:number;total_minor:number;payment_method:string},kind:'capture'|'refund',reference:string,userId:number){
+    const provider=kind==='capture'&&o.payment_method==='cod'?'cod':'manual';
+    await m.query(`INSERT INTO commerce_payment_transactions(order_id,kind,provider,external_reference,amount_minor,currency,source,actor_id)
+      VALUES($1,$2,$3,$4,$5,'EGP','staff',$6)`,[o.id,kind,provider,reference,o.total_minor,userId]);
+  }
+  async settleCod(id:number,body:unknown,userId:number){
+    integer(id,'order ID');
+    const b=(body??{}) as {reference?:unknown;grossMinor?:unknown;feeMinor?:unknown;netMinor?:unknown};
+    const reference=str(b.reference,'courier settlement reference',160);
+    const gross=integer(b.grossMinor,'gross collected amount'),fee=integer(b.feeMinor,'courier fee',0),net=integer(b.netMinor,'net received amount',0);
+    if(gross-fee!==net)throw new BadRequestException('Gross less fee must equal net received');
+    return this.db.transaction('READ COMMITTED',async m=>{
+      const [o]=await m.query('SELECT * FROM commerce_orders WHERE id=$1 FOR UPDATE',[id]);
+      if(!o)throw new NotFoundException('Online order not found');
+      const [existing]=await m.query('SELECT * FROM commerce_cod_settlements WHERE order_id=$1',[id]);
+      if(existing){
+        if(existing.settlement_reference!==reference||existing.gross_minor!==gross||existing.fee_minor!==fee||existing.net_minor!==net)throw new ConflictException('COD settlement already recorded with different details');
+        return this.read(m,id);
+      }
+      const [capture]=await m.query("SELECT amount_minor FROM commerce_payment_transactions WHERE order_id=$1 AND kind='capture' AND provider='cod'",[id]);
+      const [shipment]=await m.query('SELECT courier FROM commerce_shipments WHERE order_id=$1',[id]);
+      if(o.payment_method!=='cod'||!capture||!shipment?.courier)throw new ConflictException('Record verified COD collection before settlement');
+      if(gross!==capture.amount_minor||gross!==o.total_minor)throw new ConflictException('Settlement gross must equal the collected order total');
+      await m.query(`INSERT INTO commerce_cod_settlements(order_id,courier,settlement_reference,gross_minor,fee_minor,net_minor,actor_id)
+        VALUES($1,$2,$3,$4,$5,$6,$7)`,[id,shipment.courier,reference,gross,fee,net,userId]);
+      return this.read(m,id);
+    });
+  }
+  // Sandbox only. A durable attempt is created before the network call so an ambiguous response cannot create a second checkout.
+  async startCheckout(id:number,userId:number){
+    integer(id,'order ID');
+    this.provider.assertReady();
+    const input=await this.db.transaction('READ COMMITTED',async m=>{
+      const [o]=await m.query('SELECT * FROM commerce_orders WHERE id=$1 FOR UPDATE',[id]);
+      if(!o)throw new NotFoundException('Online order not found');
+      const [r]=await m.query("SELECT floor(extract(epoch from expires_at-clock_timestamp()))::int AS seconds,status FROM commerce_stock_reservations WHERE reference=$1",[o.reservation_reference]);
+      if(o.payment_method!=='prepaid'||o.state!=='awaiting_payment'||o.payment_status!=='pending'||r?.status!=='held'||r.seconds<60)throw new ConflictException('Order is not eligible for checkout');
+      if(!o.customer_email)throw new BadRequestException('Customer email is required for Paymob checkout');
+      const [existing]=await m.query('SELECT order_id FROM commerce_payment_attempts WHERE order_id=$1',[id]);
+      if(existing)throw new ConflictException('Checkout already requested; review the existing attempt before taking further payment');
+      await m.query("INSERT INTO commerce_payment_attempts(order_id,provider,status,amount_minor,actor_id) VALUES($1,'paymob','creating',$2,$3)",[id,o.total_minor,userId]);
+      return {orderId:id,amountMinor:o.total_minor,expiresIn:r.seconds-30,customerName:o.customer_name,customerEmail:o.customer_email,customerPhone:o.customer_phone,address:o.shipping_address,city:o.shipping_city,governorate:o.shipping_governorate};
+    });
+    try {
+      const session=await this.provider.createCheckout(input);
+      await this.db.query("UPDATE commerce_payment_attempts SET provider_order_id=$2,status='checkout_ready' WHERE order_id=$1",[id,session.providerOrderId]);
+      // Do not store or expose the client secret in order details or logs.
+      return {checkoutUrl:session.checkoutUrl};
+    } catch {
+      await this.db.query("UPDATE commerce_payment_attempts SET status='review' WHERE order_id=$1 AND status='creating'",[id]);
+      throw new ServiceUnavailableException('Checkout creation uncertain; review provider dashboard before retrying payment');
+    }
+  }
+  async paymentWebhook(body:unknown,signature:unknown){
+    const ev=this.provider.verify(body,signature);
+    return this.db.transaction('READ COMMITTED',async m=>{
+      // Only a signed provider order identifier can correlate a callback. Never trust merchant_order_id or a browser redirect.
+      const [attempt]=await m.query('SELECT order_id FROM commerce_payment_attempts WHERE provider_order_id=$1',[ev.providerOrderId]);
+      if(!attempt)throw new NotFoundException('Unknown provider order; retry after checkout creation');
+      const [o]=await m.query('SELECT * FROM commerce_orders WHERE id=$1 FOR UPDATE',[attempt.order_id]);
+      const [a]=await m.query('SELECT * FROM commerce_payment_attempts WHERE order_id=$1 FOR UPDATE',[o.id]);
+      const [previous]=await m.query('SELECT outcome FROM commerce_payment_events WHERE signature_hash=$1',[ev.signatureHash]);
+      if(previous)return {outcome:previous.outcome};
+      let outcome:string=ev.outcome;
+      const [capture]=await m.query("SELECT provider,external_reference FROM commerce_payment_transactions WHERE order_id=$1 AND kind='capture'",[o.id]);
+      if(ev.amountMinor!==a.amount_minor||ev.amountMinor!==o.total_minor||ev.currency!=='EGP')outcome='review_amount';
+      else if(ev.outcome==='captured'){
+        if(capture?.provider==='paymob'&&capture.external_reference===ev.reference)outcome='captured';
+        else if(a.status==='review'||capture||o.payment_method!=='prepaid'||o.state!=='awaiting_payment'||o.payment_status!=='pending')outcome='review_order';
+        else {
+          const [r]=await m.query("SELECT status,expires_at>clock_timestamp() AS live FROM commerce_stock_reservations WHERE reference=$1",[o.reservation_reference]);
+          if(r?.status!=='held'||!r.live)outcome='review_expired';
+          else {
+            // Attribution is the initiating staff member on the stock reservation; payment history itself is system-authored.
+            await m.query('SAVEPOINT payment_reservation');
+            try {await this.reservations.transitionInTransaction(m,o.reservation_reference,'confirm',a.actor_id,true);await m.query('RELEASE SAVEPOINT payment_reservation');}
+            catch(e){if(e instanceof ConflictException){await m.query('ROLLBACK TO SAVEPOINT payment_reservation');await m.query('RELEASE SAVEPOINT payment_reservation');outcome='review_reservation';}else throw e;}
+            if(outcome==='captured'){
+              await m.query("INSERT INTO commerce_payment_transactions(order_id,kind,provider,external_reference,amount_minor,currency,source) VALUES($1,'capture','paymob',$2,$3,'EGP','webhook')",[o.id,ev.reference,ev.amountMinor]);
+              await m.query("UPDATE commerce_orders SET state='confirmed',payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[o.id,ev.reference]);
+              await this.history(m,o.id,'payment_recorded',null);
+            }
+          }
+        }
+      }
+      await m.query(`INSERT INTO commerce_payment_events(order_id,provider,provider_order_id,transaction_reference,signature_hash,amount_minor,currency,outcome)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,[o.id,ev.provider,ev.providerOrderId,ev.reference,ev.signatureHash,ev.amountMinor,ev.currency,outcome]);
+      const status=a.status==='review'?'review':outcome==='captured'?'captured':outcome==='declined'?(a.status==='captured'?'captured':'declined'):'review';
+      await m.query('UPDATE commerce_payment_attempts SET status=$2 WHERE order_id=$1',[o.id,status]);
+      return {outcome};
+    });
   }
   async shippingRates(){
     return this.db.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
@@ -96,7 +190,15 @@ export class CommerceOrdersService {
       JOIN warehouse_sites w ON w.id=loc.warehouse_id WHERE l.reference=$1 ORDER BY l.product_id,l.location_id`,[detail.reservationReference]);
     const [shipment]=await m.query(`SELECT status,courier,tracking_number AS "trackingNumber",failure_reason AS "failureReason",return_note AS "returnNote",
       restocked,packed_at AS "packedAt",dispatched_at AS "dispatchedAt",delivered_at AS "deliveredAt",returned_at AS "returnedAt" FROM commerce_shipments WHERE order_id=$1`,[id]);
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null};
+    const payments=await m.query(`SELECT t.id,t.kind,t.provider,t.external_reference AS "reference",t.amount_minor AS "amountMinor",t.currency,t.source,
+      t.recorded_at AS "recordedAt",u.name AS actor FROM commerce_payment_transactions t LEFT JOIN users u ON u.id=t.actor_id WHERE t.order_id=$1 ORDER BY t.id`,[id]);
+    const [codSettlement]=await m.query(`SELECT s.courier,s.settlement_reference AS "reference",s.gross_minor AS "grossMinor",s.fee_minor AS "feeMinor",s.net_minor AS "netMinor",
+      s.recorded_at AS "recordedAt",u.name AS actor FROM commerce_cod_settlements s LEFT JOIN users u ON u.id=s.actor_id WHERE s.order_id=$1`,[id]);
+    const [paymentAttempt]=await m.query('SELECT provider,status,provider_order_id AS "providerOrderId",created_at AS "createdAt" FROM commerce_payment_attempts WHERE order_id=$1',[id]);
+    const paymentEvents=await m.query('SELECT transaction_reference AS "reference",amount_minor AS "amountMinor",currency,outcome,received_at AS "receivedAt" FROM commerce_payment_events WHERE order_id=$1 ORDER BY id',[id]);
+    let testCheckoutAvailable=false;
+    try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
@@ -150,6 +252,10 @@ export class CommerceOrdersService {
       if(!o)throw new NotFoundException('Online order not found');
       const [shipment]=await m.query('SELECT * FROM commerce_shipments WHERE order_id=$1 FOR UPDATE',[id]);
       if(ref&&amount!==o.total_minor)throw new ConflictException('Verified amount must equal the order total');
+      if(action==='pack'||action==='dispatch'){
+        const [attempt]=await m.query("SELECT status FROM commerce_payment_attempts WHERE order_id=$1",[id]);
+        if(attempt?.status==='review')throw new ConflictException('Gateway payment requires manual reconciliation before shipping');
+      }
       if(action==='pack'){
         if(shipment?.status==='packed')return this.read(m,id);
         if(shipment||o.state!=='confirmed')throw new ConflictException('Only a confirmed order can be packed');
@@ -194,18 +300,23 @@ export class CommerceOrdersService {
         if(o.payment_status==='refunded'&&o.refund_reference===ref&&shipment?.status==='returned')return this.read(m,id);
         if(shipment?.status!=='returned'||o.payment_status!=='paid')throw new ConflictException('Only paid returned shipments can have a refund recorded');
         await m.query("UPDATE commerce_orders SET payment_status='refunded',refund_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
+        await this.recordPayment(m,o,'refund',ref!,userId);
         await this.history(m,id,'return_refund_recorded',userId);
       }else if(action==='confirm'){
         if(o.payment_status==='paid'&&o.payment_reference===ref)return this.read(m,id);
         if(o.payment_method==='cod'){
           if(shipment?.status!=='delivered'||o.payment_status!=='pending')throw new ConflictException('COD payment can only be recorded after delivery');
           await m.query("UPDATE commerce_orders SET payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
-          await this.history(m,id,'payment_recorded',userId);
+          await this.recordPayment(m,o,'capture',ref!,userId);
+        await this.history(m,id,'payment_recorded',userId);
           return this.read(m,id);
         }
         if(o.state!=='awaiting_payment'||o.payment_status!=='pending')throw new ConflictException('Order cannot be confirmed');
+        const [attempt]=await m.query('SELECT order_id FROM commerce_payment_attempts WHERE order_id=$1',[id]);
+        if(attempt)throw new ConflictException('Gateway checkout exists; reconcile it before manual payment');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'confirm',userId,true);
         await m.query("UPDATE commerce_orders SET state='confirmed',payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
+        await this.recordPayment(m,o,'capture',ref!,userId);
         await this.history(m,id,'payment_recorded',userId);
       }else if(action==='fulfill'){
         if(o.state==='fulfilled')return this.read(m,id);
@@ -225,6 +336,7 @@ export class CommerceOrdersService {
         await m.query("UPDATE commerce_orders SET state='cancelled',payment_status=$2,refund_reference=$3,cancel_reason=$4,updated_at=clock_timestamp() WHERE id=$1",
           [id,action==='refund-cancel'?'refunded':'pending',ref,reason]);
         if(shipment?.status==='packed')await m.query("UPDATE commerce_shipments SET status='cancelled',updated_at=clock_timestamp() WHERE order_id=$1",[id]);
+        if(action==='refund-cancel')await this.recordPayment(m,o,'refund',ref!,userId);
         await this.history(m,id,action==='refund-cancel'?'refund_recorded':'cancelled',userId);
       }
       await m.query('UPDATE commerce_orders SET updated_at=clock_timestamp() WHERE id=$1',[id]);
