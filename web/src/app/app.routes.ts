@@ -6,6 +6,11 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from './core/services/auth.service';
 
+const commerceGuard = () => {
+  const role = inject(AuthService).currentUser()?.role;
+  return role === 'admin' || role === 'employee' || inject(Router).createUrlTree(['/dashboard']);
+};
+
 export const routes: Routes = [
   {
     path: 'login',
@@ -242,6 +247,18 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/contacts/contact-form.component').then((m) => m.ContactFormComponent),
       },
+      ...(['listings','inventory','settings','overview'] as const).map(page => ({
+        path: page === 'overview' ? 'ecommerce' : 'ecommerce/'+page,
+        canActivate: [commerceGuard],
+        data: { page },
+        loadComponent: () => import('./features/ecommerce/commerce-workspace.component').then(m=>m.CommerceWorkspaceComponent),
+      })),
+      ...(['shipping','payments'] as const).map(queue => ({
+        path: 'ecommerce/'+queue,
+        canActivate: [commerceGuard],
+        data: { queue },
+        loadComponent: () => import('./features/online-orders/online-orders.component').then(m=>m.OnlineOrdersComponent),
+      })),
       {
         path: 'online-orders',
         canActivate: [() => {

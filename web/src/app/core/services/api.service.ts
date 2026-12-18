@@ -1,3 +1,4 @@
+import { CommerceOverview, CommerceListingRow, CommerceInventoryRow, CommercePage } from '../models/commerce-workspace.model';
 import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingRate } from '../models/online-order.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -73,10 +74,18 @@ export class ApiService {
   getShippingRates(){return this.http.get<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`);}
   saveShippingRate(dto:Omit<ShippingRate,'id'>){return this.http.post<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`,dto);}
   getShippingQuote(governorate:string,subtotalMinor:number){return this.http.get<{shippingMinor:number;rateId:number;revision:number;governorate:string}>(`${this.base}/online-orders/shipping/quote`,{params:{governorate,subtotalMinor:String(subtotalMinor)}});}
-  getOnlineOrders(status='',before?:number) {
+  getCommerceOverview(){return this.http.get<CommerceOverview>(`${this.base}/commerce-workspace/overview`);}
+  getCommerceListings(search='',filter='',offset=0){
+    return this.http.get<CommercePage<CommerceListingRow>>(`${this.base}/commerce-workspace/listings`,{params:{search,filter,offset:String(offset)}});
+  }
+  getCommerceInventory(search='',filter='',offset=0){
+    return this.http.get<CommercePage<CommerceInventoryRow>>(`${this.base}/commerce-workspace/inventory`,{params:{search,filter,offset:String(offset)}});
+  }
+  getOnlineOrders(status='',before?:number,queue?:'shipping'|'payments') {
     const params:Record<string,string>={};
     if(status)params['status']=status;
     if(before!==undefined)params['before']=String(before);
+    if(queue)params['queue']=queue;
     return this.http.get<{orders:OrderSummary[];nextBefore:number|null}>(`${this.base}/online-orders`,{params});
   }
   getOnlineOrder(id:number){return this.http.get<OnlineOrder>(`${this.base}/online-orders/${id}`);}

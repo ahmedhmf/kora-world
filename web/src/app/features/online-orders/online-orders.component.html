@@ -1,8 +1,8 @@
 <main class="space-y-5 text-zinc-100">
   <header class="flex flex-wrap items-start justify-between gap-3">
-    <div><h1 class="text-2xl font-bold">Online Orders</h1><p class="text-sm text-zinc-400 mt-1">Egypt · EGP · Internal order management</p></div>
-    <div class="flex flex-wrap gap-2">@if(isAdmin()){<button type="button" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm" (click)="toggleRates()">Shipping rates</button>}<button type="button" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm" (click)="load()" [disabled]="loading()">Refresh</button>
-      <button type="button" class="rounded-lg bg-red-600 hover:bg-red-500 px-4 py-2 text-sm font-semibold" (click)="start()" [disabled]="busy()||creating()">New order</button></div>
+    <div><a routerLink="/ecommerce" class="text-sm text-zinc-400 hover:text-white">E-Commerce / Overview</a><h1 class="text-2xl font-bold mt-2">{{title}}</h1><p class="text-sm text-zinc-400 mt-1">{{queue==='shipping'?'Pack, dispatch, track delivery and process full returns.':queue==='payments'?'Review verified payments, refunds and courier settlements.':'Egypt · EGP · Internal order management'}}</p></div>
+    <div class="flex flex-wrap gap-2">@if(isAdmin()&&queue!=='payments'){<button type="button" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm" (click)="toggleRates()">Shipping rates</button>}<button type="button" class="rounded-lg border border-zinc-700 px-4 py-2 text-sm" (click)="load()" [disabled]="loading()">Refresh</button>
+      @if(!queue){<button type="button" class="rounded-lg bg-red-600 hover:bg-red-500 px-4 py-2 text-sm font-semibold" (click)="start()" [disabled]="busy()||creating()">New order</button>}</div>
   </header>
   @if (showRates() && isAdmin()) {
     <section class="rounded-xl border border-zinc-700 bg-zinc-900 p-4 sm:p-5 space-y-3">

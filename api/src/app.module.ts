@@ -71,6 +71,7 @@ import { WeeklySalesReport } from './delivery-notes/weekly-sales-report.entity';
 import { DeliveryNotesModule } from './delivery-notes/delivery-notes.module';
 import { WarehouseModule } from './warehouse/warehouse.module';
 import { StorefrontModule } from './storefront/storefront.module';
+import { CommerceWorkspaceModule } from './commerce-workspace/commerce-workspace.module';
 import { CommerceOrdersModule } from './commerce-orders/commerce-orders.module';
 import { DropdownOption } from './dropdown-options/entities/dropdown-option.entity';
 import { DropdownOptionsModule } from './dropdown-options/dropdown-options.module';
@@ -158,6 +159,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     DeliveryNotesModule,
     WarehouseModule,
     CommerceOrdersModule,
+    CommerceWorkspaceModule,
     StorefrontModule,
     ThrottlerModule.forRoot([
       {

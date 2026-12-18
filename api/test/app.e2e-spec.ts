@@ -14,6 +14,7 @@ import { CommerceListingsService } from '../src/commerce-listings/commerce-listi
 import { CommerceMediaService } from '../src/commerce-media/commerce-media.service';
 import { CommerceGroupsService } from '../src/commerce-groups/commerce-groups.service';
 import sharp from 'sharp';
+import { CommerceWorkspaceService } from '../src/commerce-workspace/commerce-workspace.service';
 import { GuestCheckoutService } from '../src/storefront/guest-checkout.service';
 import { TurnstileVerifier } from '../src/storefront/turnstile-verifier';
 
@@ -38,6 +39,30 @@ describe('AppController (e2e)', () => {
 
   const rehearsal = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1' &&
     process.env.DATABASE_NAME === 'kora_test' && ['localhost','127.0.0.1','::1'].includes(process.env.DATABASE_HOST ?? '');
+
+  (rehearsal ? it : it.skip)('provides read-only commerce workspace data with actual PostgreSQL and denies anonymous access', async () => {
+    const db=app.get(DataSource);
+    const [target]=await db.query('SELECT current_database() AS database');
+    if(target.database!=='kora_test')throw new Error('Unsafe workspace fixture database');
+    const workspace=app.get(CommerceWorkspaceService);
+    const tag='Workspace '+randomUUID().slice(0,8);
+    const [supplier]=await db.query('INSERT INTO suppliers(name) VALUES ($1) RETURNING id',[tag]);
+    const product=await app.get(ProductsService).create({supplierId:supplier.id,name:tag,category:ProductCategory.FOOTBALL,
+      collection:'WS',year:2026,unitPrice:10,currency:'USD',size:'5'});
+    const overview=await workspace.overview();
+    expect(overview.orders.recentOrders).toBeGreaterThanOrEqual(0);
+    expect(overview.inventory.available).toBeGreaterThanOrEqual(0);
+    expect(overview.money.capturedMinor).toBeGreaterThanOrEqual(0);
+    const listing=await workspace.listings({search:tag,filter:'missing',offset:0});
+    expect(listing.items).toEqual([expect.objectContaining({kind:'sku',id:product.id,state:'missing',ready:false})]);
+    const stock=await workspace.inventory({search:tag,filter:'all',offset:0});
+    expect(stock.items).toEqual([expect.objectContaining({id:product.id,available:0,held:0,allocated:0})]);
+    expect((await workspace.inventory({search:tag,filter:'',offset:0})).items).toEqual([]);
+    const orders=app.get(CommerceOrdersService);
+    expect(await orders.list(undefined,undefined,'shipping')).toHaveProperty('orders');
+    expect(await orders.list(undefined,undefined,'payments')).toHaveProperty('orders');
+    for(const path of ['overview','listings','inventory'])await request(app.getHttpServer()).get('/commerce-workspace/'+path).expect(401);
+  });
 
   (rehearsal ? it : it.skip)('creates complete ERP variants atomically and preserves independent prices', async () => {
     const db = app.get(DataSource);

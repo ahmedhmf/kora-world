@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { of } from 'rxjs';
 import { OnlineOrdersComponent } from './online-orders.component';
@@ -17,7 +18,7 @@ describe('Online Orders screen',()=>{
     user.set({role:'admin'});
     api={getOnlineOrders:vi.fn(()=>of({orders:[order],nextBefore:null})),getOnlineOrder:vi.fn(()=>of(order)),
       transitionOnlineOrder:vi.fn(()=>of({...order,status:'confirmed',paymentStatus:'paid'}))};
-    TestBed.configureTestingModule({imports:[OnlineOrdersComponent],providers:[{provide:ApiService,useValue:api},{provide:AuthService,useValue:{currentUser:user}}]});
+    TestBed.configureTestingModule({imports:[OnlineOrdersComponent],providers:[provideRouter([]),{provide:ApiService,useValue:api},{provide:AuthService,useValue:{currentUser:user}}]});
   });
   it('lists orders, shows selected detail, and requires exact payment amount',()=>{
     const fixture=TestBed.createComponent(OnlineOrdersComponent);fixture.detectChanges();

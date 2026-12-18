@@ -165,11 +165,15 @@ export class CommerceOrdersService {
   shippingQuote(governorate:string,subtotal:string){
     return this.db.transaction(m=>this.quoteInTransaction(m,str(governorate,'governorate',100),integer(Number(subtotal),'subtotal')));
   }
-  async list(status?:string,before?:string){
+  async list(status?:string,before?:string,queue?:string){
+    if(queue&&queue!=='shipping'&&queue!=='payments')throw new BadRequestException('Invalid order queue');
     if(status&&!STATES.includes(status as typeof STATES[number]))throw new BadRequestException('Invalid order status');
     const cursor=before===undefined?null:integer(Number(before),'page cursor');
     const rows=await this.db.query(listSql+` WHERE ($1::text IS NULL OR (${statusSql})=$1) AND ($2::int IS NULL OR o.id<$2)
-      ORDER BY o.id DESC LIMIT 51`,[status||null,cursor]);
+      AND ($3::text IS NULL OR ($3='shipping' AND (o.state IN ('confirmed','fulfilled') OR EXISTS(SELECT 1 FROM commerce_shipments s WHERE s.order_id=o.id)))
+        OR ($3='payments' AND (o.payment_status<>'pending' OR (${statusSql}) IN ('confirmed','fulfilled','awaiting_payment')
+          OR EXISTS(SELECT 1 FROM commerce_payment_attempts a WHERE a.order_id=o.id AND a.status='review'))))
+      ORDER BY o.id DESC LIMIT 51`,[status||null,cursor,queue||null]);
     return {orders:rows.slice(0,50),nextBefore:rows.length>50?rows[49].id:null};
   }
   private async read(m:EntityManager,id:number){
