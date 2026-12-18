@@ -167,6 +167,31 @@ describe('Commerce pricing product panel', () => {
     expect(fixture.componentInstance.retailRows()[0].draft).toBe('');
   });
 
+  it('prefills only missing target prices from the source as independent drafts', () => {
+    fixture = TestBed.createComponent(CommercePricingComponent);
+    fixture.componentRef.setInput('productId', 8);
+    fixture.componentRef.setInput('editable', true);
+    fixture.componentRef.setInput('draftSourceId', 7);
+    fixture.detectChanges();
+    http.expectOne(base + '/products/7/retail-prices').flush([{ ...retail, amountMinor: 319900 }]);
+    http.expectOne(base + '/products/7/b2b-prices').flush(b2b.map((p, i) => ({ ...p, amountMinor: 250000 - i * 10000 })));
+    http.expectOne(base + '/products/8/retail-prices').flush([{ ...retail, amountMinor: 299900 }]);
+    http.expectOne(base + '/products/8/b2b-prices').flush(b2b);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    expect(component.retailRows()[0].draft).toBe('2999.00');
+    expect(component.b2bRows().map(r => r.draft)).toEqual(['2500.00', '2400.00', '2300.00']);
+    expect(component.b2bRows().every(r => r.price.amountMinor === null)).toBe(true);
+    http.expectNone(req => req.method === 'PUT');
+    component.saveDrafts();
+    for (const [i, price] of b2b.entries()) {
+      const req = http.expectOne(base + '/products/8/b2b-prices/2/' + price.tier);
+      expect(req.request.body).toEqual({ amountMinor: 250000 - i * 10000 });
+      req.flush({ ...price, amountMinor: 250000 - i * 10000 });
+    }
+    http.expectNone(req => req.method === 'PUT');
+  });
+
   it('shows a retry on load failure and reloads both price sources', () => {
     mount();
     const retailReq = http.expectOne(base + '/products/7/retail-prices');

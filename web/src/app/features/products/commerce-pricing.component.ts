@@ -1,5 +1,5 @@
 import { Component, Input, OnChanges, OnDestroy, SimpleChanges, computed, inject, signal } from '@angular/core';
-import { forkJoin, Observable, Subscription } from 'rxjs';
+import { catchError, forkJoin, Observable, of, Subscription } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import {
@@ -25,6 +25,7 @@ export class CommercePricingComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) productId!: number;
   @Input() editable = false;
   @Input() active = true;
+  @Input() draftSourceId: number | null = null;
 
   private readonly api = inject(ApiService);
   private readonly auth = inject(AuthService);
@@ -33,12 +34,14 @@ export class CommercePricingComponent implements OnChanges, OnDestroy {
   readonly rows = signal<PriceRow[]>([]);
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
+  readonly sourceWarning = signal(false);
+  readonly inheritedDrafts = signal(false);
   readonly retailRows = computed(() => this.rows().filter(row => row.kind === 'retail'));
   readonly b2bRows = computed(() => this.rows().filter(row => row.kind !== 'retail'));
   readonly formatPrice = formatPriceMinor;
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (changes['productId']) this.load();
+    if (changes['productId'] || changes['draftSourceId']) this.load();
   }
 
   ngOnDestroy(): void {
@@ -50,18 +53,46 @@ export class CommercePricingComponent implements OnChanges, OnDestroy {
     this.requests = new Subscription();
     this.rows.set([]);
     this.loadError.set(null);
+    this.sourceWarning.set(false);
+    this.inheritedDrafts.set(false);
     this.loading.set(false);
     if (!this.allowed() || !Number.isSafeInteger(this.productId) || this.productId <= 0) return;
     this.loading.set(true);
+    const sourceId = this.draftSourceId;
+    const source$ = this.editable && this.active && sourceId !== null &&
+      Number.isSafeInteger(sourceId) && sourceId > 0 && sourceId !== this.productId
+      ? forkJoin({ retail: this.api.getRetailPrices(sourceId), b2b: this.api.getB2bPrices(sourceId) }).pipe(
+        catchError(() => { this.sourceWarning.set(true); return of(null); }),
+      )
+      : of(null);
     this.requests.add(forkJoin({
       retail: this.api.getRetailPrices(this.productId),
       b2b: this.api.getB2bPrices(this.productId),
+      source: source$,
     }).subscribe({
-      next: ({ retail, b2b }) => {
-        this.rows.set([
+      next: ({ retail, b2b, source }) => {
+        const rows = [
           ...retail.map(price => this.makeRow('retail', price)),
           ...b2b.map(price => this.makeRow(price.tier, price)),
-        ]);
+        ];
+        // Only seed empty target prices; never overwrite a configured variant price.
+        // Matching exact lists/tiers keeps tax treatment, currency and exponent consistent.
+        if (source) {
+          for (const row of rows) {
+            if (row.price.amountMinor !== null) continue;
+            const sourcePrice = row.kind === 'retail'
+              ? source.retail.find(p => p.priceListId === row.price.priceListId)
+              : source.b2b.find(p => p.priceListId === row.price.priceListId && p.tier === row.kind);
+            if (sourcePrice && sourcePrice.amountMinor !== null &&
+              sourcePrice.currency === row.price.currency &&
+              sourcePrice.minorUnitExponent === row.price.minorUnitExponent &&
+              sourcePrice.taxTreatment === row.price.taxTreatment) {
+              row.draft = formatPriceMinor(sourcePrice.amountMinor, row.price.minorUnitExponent);
+              this.inheritedDrafts.set(true);
+            }
+          }
+        }
+        this.rows.set(rows);
         this.loading.set(false);
       },
       error: () => {
@@ -123,6 +154,14 @@ export class CommercePricingComponent implements OnChanges, OnDestroy {
   edit(row: PriceRow, value: string): void {
     if (!this.allowed() || !this.editable || !this.active || row.saving) return;
     this.patch(row.key, { draft: value, error: null, saved: false });
+  }
+
+  hasSavableDrafts(): boolean {
+    return this.rows().some(row => this.canSave(row));
+  }
+
+  saveDrafts(): void {
+    for (const row of this.rows()) if (this.canSave(row)) this.save(row.key);
   }
 
   save(key: string): void {

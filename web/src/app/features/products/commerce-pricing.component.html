@@ -18,6 +18,16 @@
         <button type="button" class="px-3 py-1.5 rounded-lg border border-zinc-700 text-sm text-white hover:bg-zinc-800" (click)="load()">Retry</button>
       </div>
     } @else {
+      @if (sourceWarning()) {
+        <p role="status" class="text-sm text-amber-300">Could not load source prices. Enter prices manually or retry loading them.</p>
+        <button type="button" class="text-sm text-zinc-300 underline" (click)="load()">Reload source prices</button>
+      }
+      @if (inheritedDrafts()) {
+        <div class="rounded-lg border border-zinc-700 bg-zinc-950/50 p-3 space-y-2">
+          <p class="text-sm text-zinc-300">Source SKU prices have been filled in as drafts. Review or change them, then save them for this variant. Existing saved prices are not overwritten automatically.</p>
+          <button type="button" class="px-3 py-2 rounded-lg bg-white text-zinc-950 font-semibold text-xs disabled:bg-zinc-800 disabled:text-zinc-500" [disabled]="!hasSavableDrafts()" (click)="saveDrafts()">Save all changed prices</button>
+        </div>
+      }
       @for (group of [{ title: 'Retail', rows: retailRows() }, { title: 'B2B · Internal only', rows: b2bRows() }]; track group.title) {
         <div class="space-y-2">
           <h3 class="text-sm font-bold text-zinc-300">{{ group.title }}</h3>

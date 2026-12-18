@@ -31,7 +31,7 @@
       @if (canManageCommercePricing(authService.currentUser()?.role)) {
         @if (pricingProduct(); as product) {
           <div class="mb-6">
-            <app-commerce-pricing [productId]="product.id" [active]="product.isActive" [editable]="true"></app-commerce-pricing>
+            <app-commerce-pricing [productId]="product.id" [active]="product.isActive" [editable]="true" [draftSourceId]="pricingSourceId()"></app-commerce-pricing>
           </div>
         } @else if (!isEdit() && !variantMode()) {
           <p class="text-sm text-zinc-400 mb-6">Commerce pricing: create the product first, then open Edit Product to configure retail and B2B prices.</p>
@@ -72,7 +72,7 @@
                 </select>
               </label>
             }
-            <p class="text-xs text-zinc-400">Review the new SKU's costs, specifications and photos. Retail and B2B prices can be set immediately after creating it. It is not automatically published.</p>
+            <p class="text-xs text-zinc-400">Details, costs, specifications and photos have been copied from the source SKU. Change only what differs. A new article number is generated; barcode and inventory start empty. Source selling prices will be offered as editable drafts after creation. Review size-specific measurements and photos before saving.</p>
           </section>
         }
         <div class="grid grid-cols-2 gap-5">
@@ -578,7 +578,7 @@
             [disabled]="store.loading() || variantSaving() || variantLoading()"
             class="px-6 py-2.5 bg-white text-zinc-900 text-sm font-semibold rounded-lg hover:bg-zinc-100 transition-colors disabled:opacity-50"
           >
-            {{ (store.loading() || variantSaving()) ? 'Saving...' : variantMode() ? 'Create variant & set prices' : (isEdit() ? 'Update Product' : 'Create Product') }}
+            {{ (store.loading() || variantSaving()) ? 'Saving...' : variantMode() ? 'Create variant & review prices' : (isEdit() ? 'Update Product' : 'Create Product') }}
           </button>
           <a
             [routerLink]="variantSource() ? ['/products', variantSource()!.id] : ['/products']"
