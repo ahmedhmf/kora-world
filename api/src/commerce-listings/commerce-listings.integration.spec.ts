@@ -63,12 +63,14 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
   it('persists isolated draft, enforces readiness, slug uniqueness, safe projection and live eligibility', async () => {
     const original = await runner.query('SELECT * FROM products ORDER BY id');
     const base = { revision:0, slug:'Sample Derby', category:'football', featured:false, sortOrder:0,
-      content:{ en:{ ...emptyContent(),name:'Sample Derby',description:'Sample' }, ar:{ ...emptyContent(),name:'كرة',description:'وصف' } },
+      content:{ en:{ ...emptyContent(),name:'Sample Derby',description:'Sample' }, ar:{ ...emptyContent(),name:'كرة',description:'وصف' },publicSpecifications:{construction:{en:'Thermally bonded',ar:'ملحومة حرارياً'},foam:{en:'EVA',ar:''}} },
       packedWeightG:null,packedLengthMm:null,packedWidthMm:null,packedHeightMm:null,variantIds:[1,2] };
     expect((await service.get('product',1)).target).toMatchObject({kind:'group',id:groupId});
     await expect(service.save('group',groupId,{...base,variantIds:[3]},1)).rejects.toThrow('does not belong');
     const saved = await service.save('group',groupId,base,1);
     expect(saved.listing?.state).toBe('draft');
+    expect(saved.listing?.content.publicSpecifications).toEqual(base.content.publicSpecifications);
+    expect(saved.preview?.en.specifications).toEqual([{key:'construction',label:'Construction',value:'Thermally bonded'}]);
     expect(await service.publishedProjection('sample-derby','en')).toBeNull();
     await expect(service.transition('group',groupId,{revision:1,state:'published'},1)).rejects.toThrow();
     await expect(service.save('sku',3,{...base,variantIds:[3]},1)).rejects.toThrow('slug');
@@ -95,6 +97,7 @@ const enabled = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1';
     await expect(media.remove(listingId,second.id,published.listing!.revision,1)).rejects.toThrow('draft');
     await expect(new CreateCatalogMediaFiles1797552000007().down(runner)).rejects.toThrow('Catalog images exist');
     expect(published.listing?.state).toBe('published');
+    expect((await service.publishedProjection('sample-derby','ar'))?.specifications).toEqual([{key:'construction',label:'طريقة التصنيع',value:'ملحومة حرارياً'}]);
     expect(await service.publishedProjection('sample-derby','ar')).toMatchObject({name:'كرة',variants:[{productId:1,size:'5',color:'White',price:{amountMinor:319900,currency:'EGP'}},{productId:2,size:'4',color:'Red',price:{amountMinor:279900,currency:'EGP'}}]});
     await runner.query('UPDATE products SET is_active=FALSE WHERE id=1');
     expect(await service.publishedProjection('sample-derby','en')).toBeNull();

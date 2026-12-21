@@ -5,8 +5,27 @@ export type Locale = 'en' | 'ar';
 export interface LocalizedContent {
   name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string;
 }
+// Separate curated customer-facing fields; never copied from internal construction or supplier data.
+export const PUBLIC_SPEC_LABELS = {
+  construction: { en: 'Construction', ar: 'طريقة التصنيع' },
+  outerMaterial: { en: 'Outer material', ar: 'الخامة الخارجية' },
+  foam: { en: 'Foam / cushioning', ar: 'طبقة التوسيد' },
+  bladder: { en: 'Bladder', ar: 'المثانة الداخلية' },
+  panelCount: { en: 'Panel count', ar: 'عدد الألواح' },
+  ballWeight: { en: 'Ball weight (not packed weight)', ar: 'وزن الكرة' },
+  circumference: { en: 'Circumference', ar: 'محيط الكرة' },
+  recommendedPressure: { en: 'Recommended inflation pressure', ar: 'ضغط النفخ الموصى به' },
+  playingSurface: { en: 'Suitable playing surfaces', ar: 'أسطح اللعب المناسبة' },
+  intendedUse: { en: 'Recommended use', ar: 'الاستخدام الموصى به' },
+  resinCompatibility: { en: 'Resin compatibility', ar: 'التوافق مع الراتنج / الشمع' },
+  careInstructions: { en: 'Care instructions', ar: 'تعليمات العناية' },
+} as const;
+export type PublicSpecKey = keyof typeof PUBLIC_SPEC_LABELS;
+export type PublicSpecifications = Partial<Record<PublicSpecKey, Record<Locale, string>>>;
+export interface PublicSpecification { key: PublicSpecKey; label: string; value: string; }
+export type ListingContent = Record<Locale, LocalizedContent> & { publicSpecifications?: PublicSpecifications };
 export interface ListingInput {
-  revision: number; slug: string | null; content: Record<Locale, LocalizedContent>;
+  revision: number; slug: string | null; content: ListingContent;
   category: string | null; featured: boolean; sortOrder: number;
   packedWeightG: number | null; packedLengthMm: number | null; packedWidthMm: number | null; packedHeightMm: number | null;
   variantIds: number[];
@@ -24,6 +43,7 @@ export interface ListingRecord extends Omit<ListingInput, 'variantIds'> {
 export interface CatalogProjection {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string;
+  specifications?: PublicSpecification[];
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string; width?: number; height?: number }[];
 }
@@ -54,6 +74,33 @@ function lang(value: unknown): LocalizedContent {
     seoTitle: str(x.seoTitle, 150, 'SEO title'), seoDescription: str(x.seoDescription, 500, 'SEO description'),
   };
 }
+export function parsePublicSpecifications(value: unknown): PublicSpecifications {
+  const values = object(value, Object.keys(PUBLIC_SPEC_LABELS));
+  const result: PublicSpecifications = {};
+  for (const key of Object.keys(PUBLIC_SPEC_LABELS) as PublicSpecKey[]) {
+    if (!Object.hasOwn(values, key)) continue;
+    const pair = object(values[key], ['en','ar']);
+    const en = str(pair.en, 300, PUBLIC_SPEC_LABELS[key].en + ' (English)');
+    const ar = str(pair.ar, 300, PUBLIC_SPEC_LABELS[key].en + ' (Arabic)');
+    if (en || ar) result[key] = { en, ar };
+  }
+  return result;
+}
+// Old listings have no specification field; incomplete or malformed rows are
+// omitted on both locales, never made into new publication blockers.
+export function projectPublicSpecifications(value: unknown, locale: Locale): PublicSpecification[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const input = value as Record<string, unknown>;
+  return (Object.keys(PUBLIC_SPEC_LABELS) as PublicSpecKey[]).flatMap(key => {
+    if (!Object.hasOwn(input,key)) return [];
+    const pair = input[key];
+    try {
+      const row = object(pair, ['en','ar']);
+      const en = str(row.en,300,'English specification'), ar = str(row.ar,300,'Arabic specification');
+      return en && ar ? [{key,label:PUBLIC_SPEC_LABELS[key][locale],value:locale==='en'?en:ar}] : [];
+    } catch { return []; }
+  });
+}
 export function normalizeSlug(value: unknown): string | null {
   if (value === null) return null;
   const slug = str(value, 120, 'Slug').toLowerCase().replace(/\s+/gu, '-');
@@ -62,14 +109,14 @@ export function normalizeSlug(value: unknown): string | null {
 }
 export function parseListing(body: unknown): ListingInput {
   const x = object(body, ['revision','slug','content','category','featured','sortOrder','packedWeightG','packedLengthMm','packedWidthMm','packedHeightMm','variantIds']);
-  const content = object(x.content, ['en','ar']);
+  const content = object(x.content, ['en','ar','publicSpecifications']);
   if (x.category !== null && !['football','handball','lifestyle'].includes(x.category as string)) throw new BadRequestException('Invalid public category');
   if (typeof x.featured !== 'boolean') throw new BadRequestException('Featured must be boolean');
   if (!Array.isArray(x.variantIds) || x.variantIds.length > 1000) throw new BadRequestException('Invalid selected variants');
   const variantIds = x.variantIds.map(v => integer(v, 1, 'Variant ID'));
   if (new Set(variantIds).size !== variantIds.length) throw new BadRequestException('Duplicate selected variant');
   return {
-    revision: integer(x.revision, 0, 'Revision'), slug: normalizeSlug(x.slug), content: { en: lang(content.en), ar: lang(content.ar) },
+    revision: integer(x.revision, 0, 'Revision'), slug: normalizeSlug(x.slug), content: { en: lang(content.en), ar: lang(content.ar), ...(Object.hasOwn(content,'publicSpecifications') ? {publicSpecifications:parsePublicSpecifications(content.publicSpecifications)} : {}) },
     category: x.category as string | null, featured: x.featured, sortOrder: integer(x.sortOrder, 0, 'Sort order'),
     packedWeightG: optionalPositive(x.packedWeightG, 'Packed weight (g)'), packedLengthMm: optionalPositive(x.packedLengthMm, 'Packed length (mm)'),
     packedWidthMm: optionalPositive(x.packedWidthMm, 'Packed width (mm)'), packedHeightMm: optionalPositive(x.packedHeightMm, 'Packed height (mm)'),
@@ -100,9 +147,11 @@ export function readiness(listing: ListingRecord, variants: ListingVariant[], me
 // Explicit construction: never spread an ORM entity, content JSON or input row.
 export function project(listing: ListingRecord, variants: ListingVariant[], media: CatalogMedia[], locale: Locale): CatalogProjection {
   const c = listing.content[locale] ?? emptyContent();
+  const specifications = projectPublicSpecifications(listing.content.publicSpecifications,locale);
   return {
     slug: listing.slug, market: 'EG', category: listing.category, featured: listing.featured, sortOrder: listing.sortOrder,
     name: c.name, description: c.description, shortDescription: c.shortDescription, seoTitle: c.seoTitle, seoDescription: c.seoDescription,
+    ...(specifications.length ? {specifications} : {}),
     variants: variants.filter(eligible).map(v => ({ productId: v.productId, size: v.sizeLabel, color: v.colorLabel,
       price: { amountMinor: v.amountMinor!, currency: 'EGP', minorUnitExponent: 2, taxInclusive: true } })),
     media: media.filter(m => m.approved).sort((a,b) => a.position - b.position).map(m => ({ id: m.id, primary: m.isPrimary, alt: locale === 'ar' ? m.altAr : m.altEn, ...(m.width && m.height ? {width:m.width,height:m.height} : {}) })),

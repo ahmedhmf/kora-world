@@ -38,6 +38,31 @@
             }
           </section>
           <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-white font-bold text-lg">Public product specifications</h2>
+              <span class="text-xs text-zinc-400">{{specificationCount()}} / {{specificationFields.length}} bilingual fields</span>
+            </div>
+            <p class="text-sm text-zinc-400">Optional customer-facing facts. Enter only verified information that is safe to publish and accurate for all selected variants. Include units where relevant. Internal construction details are never imported automatically.</p>
+            <p class="text-xs text-zinc-400">Only fields completed in both languages appear in the saved preview and live store. Leave non-applicable fields empty.</p>
+            <div class="space-y-3">
+              @for (f of specificationFields; track f.key) {
+                <div class="rounded-lg border border-zinc-800 p-3 space-y-2">
+                  <div class="flex flex-wrap justify-between gap-2"><h3 class="text-sm font-semibold text-white">{{f.label}}</h3>
+                    @if (incompleteSpecification(f.key)) { <span class="text-xs text-amber-300">Translation missing — not public</span> }
+                  </div>
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <label class="block text-xs text-zinc-400 space-y-1">English
+                      <input maxlength="300" lang="en" [value]="draft().content.publicSpecifications?.[f.key]?.en ?? ''" (input)="updateSpecification(f.key,'en',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white">
+                    </label>
+                    <label class="block text-xs text-zinc-400 space-y-1"><span lang="ar">{{f.arabicLabel}}</span>
+                      <input maxlength="300" lang="ar" dir="rtl" [value]="draft().content.publicSpecifications?.[f.key]?.ar ?? ''" (input)="updateSpecification(f.key,'ar',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white">
+                    </label>
+                  </div>
+                </div>
+              }
+            </div>
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
             <h2 class="text-white font-bold text-lg">Store settings</h2>
             <label class="block text-sm text-zinc-300 space-y-1"><span>URL slug</span>
               <input maxlength="120" placeholder="e.g. derby-football" [value]="draft().slug ?? ''" (input)="update('slug',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
@@ -81,7 +106,7 @@
           @if (dirty()) { <p class="text-xs text-amber-300">Save to refresh readiness.</p> }
           @if (v.issues.length) { <ul class="space-y-2 text-sm text-amber-200">@for (issue of v.issues; track issue) { <li class="flex gap-2"><span aria-hidden="true">•</span>{{issue}}</li> }</ul> }
           @else { <p class="text-sm text-emerald-300">All publication requirements met.</p> }
-          <p class="text-xs text-zinc-400">Published means prepared in KORA World; it does not expose a live storefront.</p>
+          <p class="text-xs text-zinc-400">Published listings may appear on the live storefront. Returning a listing to draft temporarily removes it from the public catalog.</p>
           @if (admin()) {
             <div class="flex flex-wrap gap-2">
               @if (state() === 'draft') { <button type="button" (click)="transition('published')" [disabled]="!v.listing || !!v.issues.length || dirty() || galleryDirty() || busy()" class="px-3 py-2 text-sm font-semibold bg-emerald-700 text-white rounded-lg disabled:opacity-40">Publish</button> }
@@ -158,6 +183,14 @@
               <h3 class="text-xl font-bold break-words">{{p.name || (previewLocale() === 'ar' ? 'بدون اسم' : 'Untitled product')}}</h3>
               <p class="text-sm text-zinc-300 whitespace-pre-wrap break-words">{{p.shortDescription}}</p>
               <p class="text-sm text-zinc-400 whitespace-pre-wrap break-words">{{p.description}}</p>
+              @if (p.specifications?.length) {
+                <h4 class="text-sm font-semibold">{{previewLocale() === 'ar' ? 'المواصفات الفنية' : 'Technical specifications'}}</h4>
+                <dl class="divide-y divide-zinc-800">
+                  @for (spec of p.specifications; track spec.key) {
+                    <div class="grid grid-cols-2 gap-2 py-2 text-sm"><dt class="text-zinc-400">{{spec.label}}</dt><dd class="break-words" dir="auto">{{spec.value}}</dd></div>
+                  }
+                </dl>
+              }
               @for (sku of p.variants; track sku.productId) { <div class="flex justify-between gap-2 border-t border-zinc-800 pt-2 text-sm"><span>{{sku.size || '—'}} {{sku.color || ''}}</span><strong>{{formatPrice(sku.price.amountMinor)}}</strong></div> }
               @empty { <p class="text-xs text-zinc-500">No priced, active selected variants.</p> }
             </div>
