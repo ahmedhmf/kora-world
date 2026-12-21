@@ -408,6 +408,11 @@ describe('AppController (e2e)', () => {
       await request(app.getHttpServer()).get(path+'?limit=999').expect(400);
       await request(app.getHttpServer()).get(path+'?cursor=invalid').expect(400);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image).expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
+      const derivative=await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image+'?w=320').expect(200).expect('Cache-Control','public, no-cache, must-revalidate');
+      expect(derivative.headers.etag).toBeDefined();
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image+'?w=320').set('If-None-Match',derivative.headers.etag).expect(304);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image+'?w=321').expect(400);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.unapproved+'?w=320').expect(404);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.unapproved).expect(404);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+b.image).expect(404);
       await request(app.getHttpServer()).get(path+'/'+hidden.slug).expect(404);
@@ -492,6 +497,7 @@ describe('AppController (e2e)', () => {
       // A stale publication is hidden in all endpoints, even if its status still says published.
       await db.query('DELETE FROM product_prices WHERE product_id=$1 AND price_list_id=$2',[other,priceList.id]);
       await request(app.getHttpServer()).get(path+'/'+a.slug).expect(404);
+      await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image+'?w=320').set('If-None-Match',derivative.headers.etag).expect(404);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image).expect(404);
       const stale=await request(app.getHttpServer()).get(path+'?category=lifestyle').expect(200);
       expect(stale.body.items.map((x:{slug:string})=>x.slug)).toEqual([b.slug]);

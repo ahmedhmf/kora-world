@@ -1,4 +1,7 @@
-import { Controller, Get, Header, Param, Query, StreamableFile } from '@nestjs/common';
+import { Controller, Get, Header, Param, Query, Req, Res, StreamableFile } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { createHash } from 'node:crypto';
+import { parseImageWidth } from './public-image-variants';
 import { StorefrontService } from './storefront.service';
 
 // Deliberately anonymous, read-only and separate from authenticated ERP controllers.
@@ -15,7 +18,18 @@ export class StorefrontController {
   @Header('Cache-Control','no-store')
   @Header('X-Content-Type-Options','nosniff')
   @Header('Cross-Origin-Resource-Policy','cross-origin')
-  async media(@Param('slug') slug:string,@Param('id') id:string){
-    return new StreamableFile(await this.storefront.media(slug,id),{type:'image/webp',disposition:'inline'});
+  async media(@Param('slug') slug:string,@Param('id') id:string,@Query('w') raw:unknown,@Req() req:Request,@Res({passthrough:true}) res:Response){
+    const width=parseImageWidth(raw);
+    const data=await this.storefront.media(slug,id,width);
+    // Originals retain the prior no-store contract. Resized images can be
+    // stored but must revalidate with the publication check on every reuse.
+    if(width){
+      const etag='"'+createHash('sha256').update(data).digest('hex')+'"';
+      res.setHeader('Cache-Control','public, no-cache, must-revalidate');
+      res.setHeader('ETag',etag);
+      const tags=req.headers['if-none-match']?.split(',').map(t=>t.trim().replace(/^W\//,''))??[];
+      if(tags.includes(etag)||tags.includes('*')){res.status(304);return;}
+    }
+    return new StreamableFile(data,{type:'image/webp',disposition:'inline'});
   }
 }
