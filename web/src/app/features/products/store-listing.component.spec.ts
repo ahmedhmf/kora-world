@@ -40,6 +40,10 @@ describe('Store listing UI', () => {
     expect(c.incompleteSpecification('construction')).toBe(true);
     c.updateSpecification('construction','ar','ملحومة حرارياً');
     expect(c.specificationCount()).toBe(1);
+    c.updateFaq('cleaning','en','Fixture answer');
+    expect(c.incompleteFaq('cleaning')).toBe(true);
+    c.updateFaq('cleaning','ar','إجابة تجريبية');
+    expect(c.faqCount()).toBe(1);
     c.select(7,true); c.save();
     const req=http.expectOne(base+'/group/10');
     expect(req.request.method).toBe('PUT');
@@ -47,6 +51,7 @@ describe('Store listing UI', () => {
     expect(req.request.body.content.ar.name).toBe('كرة');
     expect(req.request.body.variantIds).toEqual([7]);
     expect(req.request.body.content.publicSpecifications).toEqual({construction:{en:'Thermally bonded',ar:'ملحومة حرارياً'}});
+    expect(req.request.body.content.publicFaqs).toEqual({cleaning:{en:'Fixture answer',ar:'إجابة تجريبية'}});
     req.flush({...view,issues:['Add an approved primary catalog image (Step 1.4).']});
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('approved primary catalog image');

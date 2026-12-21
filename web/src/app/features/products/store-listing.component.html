@@ -63,6 +63,30 @@
             </div>
           </section>
           <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 class="text-white font-bold text-lg">Product FAQs &amp; care guidance</h2>
+              <span class="text-xs text-zinc-400">{{faqCount()}} / {{faqFields.length}} bilingual answers</span>
+            </div>
+            <p class="text-sm text-zinc-400">Add verified, model-specific advice applicable to all selected variants. Include pressure units when relevant. Do not copy confidential product information or make unsupported durability or warranty claims.</p>
+            <p class="text-xs text-zinc-400">Optional. Answers appear publicly only when completed in both languages and the listing is published.</p>
+            @for (f of faqFields; track f.key) {
+              <div class="rounded-lg border border-zinc-800 p-3 space-y-2">
+                <div class="flex flex-wrap justify-between gap-2">
+                  <h3 class="text-sm font-semibold text-white">{{f.label}}</h3>
+                  @if (incompleteFaq(f.key)) { <span class="text-xs text-amber-300">Translation missing — not public</span> }
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <label class="block text-xs text-zinc-400 space-y-1">English answer
+                    <textarea rows="3" maxlength="1000" lang="en" [value]="draft().content.publicFaqs?.[f.key]?.en ?? ''" (input)="updateFaq(f.key,'en',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                  </label>
+                  <label class="block text-xs text-zinc-400 space-y-1"><span lang="ar">{{f.arabicLabel}}</span>
+                    <textarea rows="3" maxlength="1000" lang="ar" dir="rtl" [value]="draft().content.publicFaqs?.[f.key]?.ar ?? ''" (input)="updateFaq(f.key,'ar',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-sm text-white"></textarea>
+                  </label>
+                </div>
+              </div>
+            }
+          </section>
+          <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
             <h2 class="text-white font-bold text-lg">Store settings</h2>
             <label class="block text-sm text-zinc-300 space-y-1"><span>URL slug</span>
               <input maxlength="120" placeholder="e.g. derby-football" [value]="draft().slug ?? ''" (input)="update('slug',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2 text-white">
@@ -190,6 +214,15 @@
                     <div class="grid grid-cols-2 gap-2 py-2 text-sm"><dt class="text-zinc-400">{{spec.label}}</dt><dd class="break-words" dir="auto">{{spec.value}}</dd></div>
                   }
                 </dl>
+              }
+              @if (p.faqs?.length) {
+                <h4 class="text-sm font-semibold">{{previewLocale() === 'ar' ? 'الأسئلة الشائعة والعناية' : 'FAQs & care guidance'}}</h4>
+                @for (faq of p.faqs; track faq.key) {
+                  <div class="border-t border-zinc-800 pt-2 text-sm space-y-1">
+                    <p class="font-semibold">{{faq.question}}</p>
+                    <p class="text-zinc-300 whitespace-pre-line break-words" dir="auto">{{faq.answer}}</p>
+                  </div>
+                }
               }
               @for (sku of p.variants; track sku.productId) { <div class="flex justify-between gap-2 border-t border-zinc-800 pt-2 text-sm"><span>{{sku.size || '—'}} {{sku.color || ''}}</span><strong>{{formatPrice(sku.price.amountMinor)}}</strong></div> }
               @empty { <p class="text-xs text-zinc-500">No priced, active selected variants.</p> }
