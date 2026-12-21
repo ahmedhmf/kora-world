@@ -1,4 +1,4 @@
-import { emptyContent, ListingRecord, ListingVariant, CatalogMedia, normalizeSlug, parseListing, project, readiness } from './listing-policy';
+import { emptyContent, ListingRecord, ListingVariant, CatalogMedia, normalizeSlug, parseListing, project, readiness, parsePublicSpecifications, projectPublicSpecifications } from './listing-policy';
 
 const content = { en: { ...emptyContent(), name: 'Sample Derby', description: 'Sample English description' },
   ar: { ...emptyContent(), name: 'كرة تجريبية', description: 'وصف تجريبي' } };
@@ -19,6 +19,20 @@ describe('Store listing policy', () => {
     expect(() => parseListing({ ...input, supplierId: 2 })).toThrow();
     expect(() => parseListing({ ...input, variantIds: [1,1] })).toThrow();
     expect(() => parseListing({ ...input, packedWeightG: 0 })).toThrow();
+  });
+  it('accepts curated bilingual specifications, omits incomplete fields and refuses private keys', () => {
+    const specs = parsePublicSpecifications({construction:{en:' Thermal bonding ',ar:'لحام حراري'},foam:{en:'EVA',ar:''},bladder:{en:'',ar:''}});
+    expect(specs).toEqual({construction:{en:'Thermal bonding',ar:'لحام حراري'},foam:{en:'EVA',ar:''}});
+    expect(projectPublicSpecifications(specs,'ar')).toEqual([{key:'construction',label:'طريقة التصنيع',value:'لحام حراري'}]);
+    expect(projectPublicSpecifications(specs,'en')).toEqual([{key:'construction',label:'Construction',value:'Thermal bonding'}]);
+    expect(projectPublicSpecifications({...specs,supplier:{en:'Private',ar:'خاص'},construction:{...specs.construction,secret:'private'}},'en')).toEqual([]);
+    expect(() => parsePublicSpecifications({supplier:{en:'Private',ar:'خاص'}})).toThrow();
+    expect(() => parsePublicSpecifications({construction:{en:'X',ar:'Y',cost:5}})).toThrow();
+    expect(() => parsePublicSpecifications({construction:{en:'X'.repeat(301),ar:'Y'}})).toThrow();
+    expect(parseListing({...input,content:{...content,publicSpecifications:specs}}).content.publicSpecifications).toEqual(specs);
+    const withSpecs = {...listing,content:{...content,publicSpecifications:specs}};
+    expect(project(withSpecs,[variant],[media],'en').specifications).toEqual([{key:'construction',label:'Construction',value:'Thermal bonding'}]);
+    expect(readiness(withSpecs,[variant],[media])).toEqual([]);
   });
   it('requires both languages, price, category, slug and approved primary image', () => {
     expect(readiness(listing,[variant],[media])).toEqual([]);

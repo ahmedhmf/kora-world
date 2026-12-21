@@ -6,10 +6,10 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { formatPriceMinor } from '../../core/models/commerce-pricing.model';
-import { ListingMedia, ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView } from '../../core/models/store-listing.model';
+import { ListingMedia, ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView, PUBLIC_SPEC_FIELDS, PublicSpecKey } from '../../core/models/store-listing.model';
 
 const emptyText = (): ListingText => ({name:'',description:'',shortDescription:'',seoTitle:'',seoDescription:''});
-const emptyDraft = (): ListingDraft => ({revision:0,slug:null,content:{en:emptyText(),ar:emptyText()},category:null,featured:false,sortOrder:0,
+const emptyDraft = (): ListingDraft => ({revision:0,slug:null,content:{en:emptyText(),ar:emptyText(),publicSpecifications:{}},category:null,featured:false,sortOrder:0,
   packedWeightG:null,packedLengthMm:null,packedWidthMm:null,packedHeightMm:null,variantIds:[]});
 
 @Component({
@@ -44,6 +44,8 @@ export class StoreListingComponent implements OnInit, OnDestroy {
     {key:'description',label:'Full description',max:10000,multiline:true}, {key:'seoTitle',label:'SEO title (optional)',max:150,multiline:false},
     {key:'seoDescription',label:'SEO description (optional)',max:500,multiline:true},
   ];
+  readonly specificationFields = PUBLIC_SPEC_FIELDS;
+  readonly specificationCount = computed(() => this.specificationFields.filter(f=>{ const pair=this.draft().content.publicSpecifications?.[f.key]; return !!pair?.en.trim() && !!pair?.ar.trim(); }).length);
   readonly dimensions: {key:'packedWeightG'|'packedLengthMm'|'packedWidthMm'|'packedHeightMm'; label:string}[] = [
     {key:'packedWeightG',label:'Packed weight (g)'},{key:'packedLengthMm',label:'Length (mm)'},{key:'packedWidthMm',label:'Width (mm)'},{key:'packedHeightMm',label:'Height (mm)'},
   ];
@@ -60,7 +62,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   private receive(view: ListingView) {
     this.view.set(view);
     const l = view.listing;
-    this.draft.set(l ? { revision:l.revision,slug:l.slug,category:l.category,content:{en:{...emptyText(),...l.content.en},ar:{...emptyText(),...l.content.ar}},
+    this.draft.set(l ? { revision:l.revision,slug:l.slug,category:l.category,content:{en:{...emptyText(),...l.content.en},ar:{...emptyText(),...l.content.ar},publicSpecifications:{...l.content.publicSpecifications}},
       featured:l.featured,sortOrder:l.sortOrder,packedWeightG:l.packedWeightG,packedLengthMm:l.packedLengthMm,packedWidthMm:l.packedWidthMm,
       packedHeightMm:l.packedHeightMm,variantIds:view.variants.filter(v=>v.selected).map(v=>v.productId) } : emptyDraft());
     this.dirty.set(false);
@@ -85,6 +87,15 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   updateText(key: keyof ListingText, value: string) {
     const locale = this.locale();
     this.update('content',{...this.draft().content,[locale]:{...this.draft().content[locale],[key]:value}});
+  }
+  updateSpecification(key: PublicSpecKey, locale: ListingLocale, value: string) {
+    const content=this.draft().content;
+    const current=content.publicSpecifications?.[key] ?? {en:'',ar:''};
+    this.update('content',{...content,publicSpecifications:{...content.publicSpecifications,[key]:{...current,[locale]:value}}});
+  }
+  incompleteSpecification(key: PublicSpecKey): boolean {
+    const row=this.draft().content.publicSpecifications?.[key];
+    return !!row && !!row.en.trim() !== !!row.ar.trim();
   }
   select(productId: number, checked: boolean) {
     this.update('variantIds',checked ? [...new Set([...this.draft().variantIds,productId])] : this.draft().variantIds.filter(id=>id!==productId));
@@ -162,7 +173,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   async transition(state: ListingState) {
     const v = this.view();
     if (!this.admin() || !v?.listing || this.busy() || this.dirty() || this.galleryDirty() || (state === 'published' && v.issues.length)) return;
-    const confirmed = await this.dialog.confirm('Change listing status', state === 'published' ? 'Mark this listing published in KORA World? This does not launch the storefront.' : 'Change listing status to ' + state + '?');
+    const confirmed = await this.dialog.confirm('Change listing status', state === 'published' ? 'Publish this listing? Approved content and completed public specifications can appear on the live storefront.' : 'Change listing status to ' + state + '?');
     if (!confirmed || this.busy()) return;
     this.mutate(this.api.transitionStoreListing(v.target.kind,v.target.id,{revision:v.listing.revision,state}),'Listing status updated.');
   }

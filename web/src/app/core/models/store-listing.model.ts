@@ -2,8 +2,25 @@ export type ListingLocale = 'en' | 'ar';
 export type ListingState = 'draft' | 'published' | 'archived';
 export type ListingTarget = 'group' | 'sku' | 'product';
 export interface ListingText { name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string; }
+export const PUBLIC_SPEC_FIELDS = [
+  {key:'construction',label:'Construction',arabicLabel:'طريقة التصنيع'},
+  {key:'outerMaterial',label:'Outer material',arabicLabel:'الخامة الخارجية'},
+  {key:'foam',label:'Foam / cushioning',arabicLabel:'طبقة التوسيد'},
+  {key:'bladder',label:'Bladder',arabicLabel:'المثانة الداخلية'},
+  {key:'panelCount',label:'Panel count',arabicLabel:'عدد الألواح'},
+  {key:'ballWeight',label:'Ball weight (not packed weight)',arabicLabel:'وزن الكرة'},
+  {key:'circumference',label:'Circumference',arabicLabel:'محيط الكرة'},
+  {key:'recommendedPressure',label:'Recommended inflation pressure',arabicLabel:'ضغط النفخ الموصى به'},
+  {key:'playingSurface',label:'Suitable playing surfaces',arabicLabel:'أسطح اللعب المناسبة'},
+  {key:'intendedUse',label:'Recommended use',arabicLabel:'الاستخدام الموصى به'},
+  {key:'resinCompatibility',label:'Resin compatibility',arabicLabel:'التوافق مع الراتنج / الشمع'},
+  {key:'careInstructions',label:'Care instructions',arabicLabel:'تعليمات العناية'},
+] as const;
+export type PublicSpecKey = typeof PUBLIC_SPEC_FIELDS[number]['key'];
+export type PublicSpecifications = Partial<Record<PublicSpecKey,Record<ListingLocale,string>>>;
+export type ListingContent = Record<ListingLocale,ListingText> & {publicSpecifications?:PublicSpecifications};
 export interface ListingDraft {
-  revision: number; slug: string | null; content: Record<ListingLocale, ListingText>; category: string | null;
+  revision: number; slug: string | null; content: ListingContent; category: string | null;
   featured: boolean; sortOrder: number; packedWeightG: number | null; packedLengthMm: number | null;
   packedWidthMm: number | null; packedHeightMm: number | null; variantIds: number[];
 }
@@ -16,6 +33,7 @@ export interface ListingVariant {
 }
 export interface ListingPreview extends ListingText {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
+  specifications?: {key:PublicSpecKey;label:string;value:string}[];
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string }[];
 }

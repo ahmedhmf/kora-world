@@ -36,12 +36,17 @@ describe('Store listing UI', () => {
     const c=mount();
     c.updateText('name','Sample Derby');
     c.locale.set('ar'); c.updateText('name','كرة');
+    c.updateSpecification('construction','en','Thermally bonded');
+    expect(c.incompleteSpecification('construction')).toBe(true);
+    c.updateSpecification('construction','ar','ملحومة حرارياً');
+    expect(c.specificationCount()).toBe(1);
     c.select(7,true); c.save();
     const req=http.expectOne(base+'/group/10');
     expect(req.request.method).toBe('PUT');
     expect(req.request.body.content.en.name).toBe('Sample Derby');
     expect(req.request.body.content.ar.name).toBe('كرة');
     expect(req.request.body.variantIds).toEqual([7]);
+    expect(req.request.body.content.publicSpecifications).toEqual({construction:{en:'Thermally bonded',ar:'ملحومة حرارياً'}});
     req.flush({...view,issues:['Add an approved primary catalog image (Step 1.4).']});
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('approved primary catalog image');
