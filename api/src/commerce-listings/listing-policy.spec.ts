@@ -1,4 +1,4 @@
-import { emptyContent, ListingRecord, ListingVariant, CatalogMedia, normalizeSlug, parseListing, project, readiness, parsePublicSpecifications, projectPublicSpecifications } from './listing-policy';
+import { emptyContent, ListingRecord, ListingVariant, CatalogMedia, normalizeSlug, parseListing, project, readiness, parsePublicSpecifications, projectPublicSpecifications, parsePublicFaqs, projectPublicFaqs } from './listing-policy';
 
 const content = { en: { ...emptyContent(), name: 'Sample Derby', description: 'Sample English description' },
   ar: { ...emptyContent(), name: 'كرة تجريبية', description: 'وصف تجريبي' } };
@@ -33,6 +33,19 @@ describe('Store listing policy', () => {
     const withSpecs = {...listing,content:{...content,publicSpecifications:specs}};
     expect(project(withSpecs,[variant],[media],'en').specifications).toEqual([{key:'construction',label:'Construction',value:'Thermal bonding'}]);
     expect(readiness(withSpecs,[variant],[media])).toEqual([]);
+  });
+  it('projects only fully translated curated FAQs, and rejects private fields or oversized answers', () => {
+    const faqs = parsePublicFaqs({cleaning:{en:' Verified care answer ',ar:'إجابة العناية'},storage:{en:'Draft only',ar:''}});
+    expect(parseListing({...input,content:{...content,publicFaqs:faqs}}).content.publicFaqs).toEqual(faqs);
+    expect(projectPublicFaqs(faqs,'en')).toEqual([{key:'cleaning',question:'How should I clean this ball?',answer:'Verified care answer'}]);
+    expect(projectPublicFaqs(faqs,'ar')).toEqual([{key:'cleaning',question:'كيف أنظف هذه الكرة؟',answer:'إجابة العناية'}]);
+    expect(projectPublicFaqs({cleaning:{en:'X',ar:'Y',cost:5},supplier:{en:'private',ar:'خاص'}},'en')).toEqual([]);
+    expect(() => parsePublicFaqs({supplier:{en:'private',ar:'خاص'}})).toThrow();
+    expect(() => parsePublicFaqs({cleaning:{en:'X'.repeat(1001),ar:'Y'}})).toThrow();
+    expect(() => parsePublicFaqs({cleaning:{en:'X',ar:'Y',cost:5}})).toThrow();
+    expect(project({...listing,content:{...content,publicFaqs:faqs}},[variant],[media],'en').faqs).toEqual(projectPublicFaqs(faqs,'en'));
+    expect(project(listing,[variant],[media],'en').faqs).toBeUndefined();
+    expect(readiness({...listing,content:{...content,publicFaqs:faqs}},[variant],[media])).toEqual([]);
   });
   it('requires both languages, price, category, slug and approved primary image', () => {
     expect(readiness(listing,[variant],[media])).toEqual([]);

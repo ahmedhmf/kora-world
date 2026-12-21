@@ -18,7 +18,46 @@ export const PUBLIC_SPEC_FIELDS = [
 ] as const;
 export type PublicSpecKey = typeof PUBLIC_SPEC_FIELDS[number]['key'];
 export type PublicSpecifications = Partial<Record<PublicSpecKey,Record<ListingLocale,string>>>;
-export type ListingContent = Record<ListingLocale,ListingText> & {publicSpecifications?:PublicSpecifications};
+export const PUBLIC_FAQ_FIELDS = [
+  {
+    "key": "inflation",
+    "label": "How should I inflate this ball?",
+    "arabicLabel": "كيف أنفخ هذه الكرة؟"
+  },
+  {
+    "key": "playingSurface",
+    "label": "Which playing surfaces is this ball suitable for?",
+    "arabicLabel": "ما أسطح اللعب المناسبة لهذه الكرة؟"
+  },
+  {
+    "key": "cleaning",
+    "label": "How should I clean this ball?",
+    "arabicLabel": "كيف أنظف هذه الكرة؟"
+  },
+  {
+    "key": "storage",
+    "label": "How should I store this ball?",
+    "arabicLabel": "كيف أحفظ هذه الكرة؟"
+  },
+  {
+    "key": "resin",
+    "label": "Can I use resin with this ball?",
+    "arabicLabel": "هل يمكن استخدام الراتنج مع هذه الكرة؟"
+  },
+  {
+    "key": "intendedUse",
+    "label": "Who is this ball designed for?",
+    "arabicLabel": "لمن صُممت هذه الكرة؟"
+  },
+  {
+    "key": "durability",
+    "label": "How can I maintain the ball's performance and durability?",
+    "arabicLabel": "كيف أحافظ على أداء الكرة ومتانتها؟"
+  }
+] as const;
+export type PublicFaqKey = typeof PUBLIC_FAQ_FIELDS[number]['key'];
+export type PublicFaqs = Partial<Record<PublicFaqKey,Record<ListingLocale,string>>>;
+export type ListingContent = Record<ListingLocale,ListingText> & {publicSpecifications?:PublicSpecifications;publicFaqs?:PublicFaqs};
 export interface ListingDraft {
   revision: number; slug: string | null; content: ListingContent; category: string | null;
   featured: boolean; sortOrder: number; packedWeightG: number | null; packedLengthMm: number | null;
@@ -34,6 +73,7 @@ export interface ListingVariant {
 export interface ListingPreview extends ListingText {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   specifications?: {key:PublicSpecKey;label:string;value:string}[];
+  faqs?: {key:PublicFaqKey;question:string;answer:string}[];
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string }[];
 }

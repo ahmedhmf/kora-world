@@ -1,0 +1,5 @@
+# Public product FAQs and care guidance
+
+The Store Listing editor supports seven optional product-specific bilingual FAQ answers (inflation, playing surfaces, cleaning, storage, resin, intended use and durability). Enter verified answers applicable to every selected variant; leave irrelevant topics blank. Each answer has a 1000-character limit. The question is localized from a fixed public allowlist. Only completed EN/AR pairs are projected to the saved preview and published detail API. Partial entries never block publishing and appear in neither public locale. The public listing JSON is separate from supplier/internal product data.
+
+Existing listings require no migration. An older client omitting publicFaqs preserves existing answers; an explicit empty object clears them. Edit one listing at a time: returning a published listing to draft temporarily removes it from the live catalog. Save, use the saved EN/AR preview, then publish. After publication, refresh the website production snapshot. No automatic claims or generic care advice are seeded.

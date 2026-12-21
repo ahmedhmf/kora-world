@@ -61,6 +61,7 @@ export class StorefrontService {
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
       ...(p.specifications?.length ? {specifications:p.specifications} : {}),
+      ...(p.faqs?.length ? {faqs:p.faqs} : {}),
       variants:p.variants.map(v=>({productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,availability:flags.get(v.productId)?'in_stock':'out_of_stock'})),
       media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}))};
   }

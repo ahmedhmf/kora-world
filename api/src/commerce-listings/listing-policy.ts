@@ -23,7 +23,40 @@ export const PUBLIC_SPEC_LABELS = {
 export type PublicSpecKey = keyof typeof PUBLIC_SPEC_LABELS;
 export type PublicSpecifications = Partial<Record<PublicSpecKey, Record<Locale, string>>>;
 export interface PublicSpecification { key: PublicSpecKey; label: string; value: string; }
-export type ListingContent = Record<Locale, LocalizedContent> & { publicSpecifications?: PublicSpecifications };
+export const PUBLIC_FAQ_QUESTIONS = {
+  "inflation": {
+    "en": "How should I inflate this ball?",
+    "ar": "كيف أنفخ هذه الكرة؟"
+  },
+  "playingSurface": {
+    "en": "Which playing surfaces is this ball suitable for?",
+    "ar": "ما أسطح اللعب المناسبة لهذه الكرة؟"
+  },
+  "cleaning": {
+    "en": "How should I clean this ball?",
+    "ar": "كيف أنظف هذه الكرة؟"
+  },
+  "storage": {
+    "en": "How should I store this ball?",
+    "ar": "كيف أحفظ هذه الكرة؟"
+  },
+  "resin": {
+    "en": "Can I use resin with this ball?",
+    "ar": "هل يمكن استخدام الراتنج مع هذه الكرة؟"
+  },
+  "intendedUse": {
+    "en": "Who is this ball designed for?",
+    "ar": "لمن صُممت هذه الكرة؟"
+  },
+  "durability": {
+    "en": "How can I maintain the ball's performance and durability?",
+    "ar": "كيف أحافظ على أداء الكرة ومتانتها؟"
+  }
+} as const;
+export type PublicFaqKey = keyof typeof PUBLIC_FAQ_QUESTIONS;
+export type PublicFaqs = Partial<Record<PublicFaqKey, Record<Locale, string>>>;
+export interface PublicFaq { key: PublicFaqKey; question: string; answer: string; }
+export type ListingContent = Record<Locale, LocalizedContent> & { publicSpecifications?: PublicSpecifications; publicFaqs?: PublicFaqs };
 export interface ListingInput {
   revision: number; slug: string | null; content: ListingContent;
   category: string | null; featured: boolean; sortOrder: number;
@@ -44,6 +77,7 @@ export interface CatalogProjection {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string;
   specifications?: PublicSpecification[];
+  faqs?: PublicFaq[];
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string; width?: number; height?: number }[];
 }
@@ -101,6 +135,29 @@ export function projectPublicSpecifications(value: unknown, locale: Locale): Pub
     } catch { return []; }
   });
 }
+export function parsePublicFaqs(value: unknown): PublicFaqs {
+  const values = object(value, Object.keys(PUBLIC_FAQ_QUESTIONS));
+  const result: PublicFaqs = {};
+  for (const key of Object.keys(PUBLIC_FAQ_QUESTIONS) as PublicFaqKey[]) {
+    if (!Object.hasOwn(values, key)) continue;
+    const pair = object(values[key], ['en','ar']);
+    const en = str(pair.en,1000,'English FAQ answer'), ar = str(pair.ar,1000,'Arabic FAQ answer');
+    if (en || ar) result[key] = {en,ar};
+  }
+  return result;
+}
+export function projectPublicFaqs(value: unknown, locale: Locale): PublicFaq[] {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+  const input = value as Record<string, unknown>;
+  return (Object.keys(PUBLIC_FAQ_QUESTIONS) as PublicFaqKey[]).flatMap(key => {
+    if (!Object.hasOwn(input,key)) return [];
+    try {
+      const row = object(input[key], ['en','ar']);
+      const en = str(row.en,1000,'English FAQ answer'), ar = str(row.ar,1000,'Arabic FAQ answer');
+      return en && ar ? [{key,question:PUBLIC_FAQ_QUESTIONS[key][locale],answer:locale==='en'?en:ar}] : [];
+    } catch { return []; }
+  });
+}
 export function normalizeSlug(value: unknown): string | null {
   if (value === null) return null;
   const slug = str(value, 120, 'Slug').toLowerCase().replace(/\s+/gu, '-');
@@ -109,14 +166,14 @@ export function normalizeSlug(value: unknown): string | null {
 }
 export function parseListing(body: unknown): ListingInput {
   const x = object(body, ['revision','slug','content','category','featured','sortOrder','packedWeightG','packedLengthMm','packedWidthMm','packedHeightMm','variantIds']);
-  const content = object(x.content, ['en','ar','publicSpecifications']);
+  const content = object(x.content, ['en','ar','publicSpecifications','publicFaqs']);
   if (x.category !== null && !['football','handball','lifestyle'].includes(x.category as string)) throw new BadRequestException('Invalid public category');
   if (typeof x.featured !== 'boolean') throw new BadRequestException('Featured must be boolean');
   if (!Array.isArray(x.variantIds) || x.variantIds.length > 1000) throw new BadRequestException('Invalid selected variants');
   const variantIds = x.variantIds.map(v => integer(v, 1, 'Variant ID'));
   if (new Set(variantIds).size !== variantIds.length) throw new BadRequestException('Duplicate selected variant');
   return {
-    revision: integer(x.revision, 0, 'Revision'), slug: normalizeSlug(x.slug), content: { en: lang(content.en), ar: lang(content.ar), ...(Object.hasOwn(content,'publicSpecifications') ? {publicSpecifications:parsePublicSpecifications(content.publicSpecifications)} : {}) },
+    revision: integer(x.revision, 0, 'Revision'), slug: normalizeSlug(x.slug), content: { en: lang(content.en), ar: lang(content.ar), ...(Object.hasOwn(content,'publicSpecifications') ? {publicSpecifications:parsePublicSpecifications(content.publicSpecifications)} : {}), ...(Object.hasOwn(content,'publicFaqs') ? {publicFaqs:parsePublicFaqs(content.publicFaqs)} : {}) },
     category: x.category as string | null, featured: x.featured, sortOrder: integer(x.sortOrder, 0, 'Sort order'),
     packedWeightG: optionalPositive(x.packedWeightG, 'Packed weight (g)'), packedLengthMm: optionalPositive(x.packedLengthMm, 'Packed length (mm)'),
     packedWidthMm: optionalPositive(x.packedWidthMm, 'Packed width (mm)'), packedHeightMm: optionalPositive(x.packedHeightMm, 'Packed height (mm)'),
@@ -148,10 +205,12 @@ export function readiness(listing: ListingRecord, variants: ListingVariant[], me
 export function project(listing: ListingRecord, variants: ListingVariant[], media: CatalogMedia[], locale: Locale): CatalogProjection {
   const c = listing.content[locale] ?? emptyContent();
   const specifications = projectPublicSpecifications(listing.content.publicSpecifications,locale);
+  const faqs = projectPublicFaqs(listing.content.publicFaqs,locale);
   return {
     slug: listing.slug, market: 'EG', category: listing.category, featured: listing.featured, sortOrder: listing.sortOrder,
     name: c.name, description: c.description, shortDescription: c.shortDescription, seoTitle: c.seoTitle, seoDescription: c.seoDescription,
     ...(specifications.length ? {specifications} : {}),
+    ...(faqs.length ? {faqs} : {}),
     variants: variants.filter(eligible).map(v => ({ productId: v.productId, size: v.sizeLabel, color: v.colorLabel,
       price: { amountMinor: v.amountMinor!, currency: 'EGP', minorUnitExponent: 2, taxInclusive: true } })),
     media: media.filter(m => m.approved).sort((a,b) => a.position - b.position).map(m => ({ id: m.id, primary: m.isPrimary, alt: locale === 'ar' ? m.altAr : m.altEn, ...(m.width && m.height ? {width:m.width,height:m.height} : {}) })),

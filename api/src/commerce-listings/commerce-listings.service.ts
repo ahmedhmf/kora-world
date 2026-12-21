@@ -111,9 +111,14 @@ export class CommerceListingsService {
         if (!current.variants.length && kind === 'sku') throw new ConflictException('This SKU now belongs to a product group. Edit the group listing instead.');
         if (input.variantIds.some(v => !current.variants.some(c => c.productId === v)))
           throw new BadRequestException('Selected SKU does not belong to this listing');
-        // Legacy editors may omit the optional field; preserve saved specs in that case.
-        const content = input.content.publicSpecifications === undefined && current.listing?.content.publicSpecifications !== undefined
-          ? {...input.content,publicSpecifications:current.listing.content.publicSpecifications} : input.content;
+        // Legacy editors may omit optional public content; preserve it unless explicitly replaced.
+        const content = {
+          ...input.content,
+          ...(input.content.publicSpecifications === undefined && current.listing?.content.publicSpecifications !== undefined
+            ? {publicSpecifications:current.listing.content.publicSpecifications} : {}),
+          ...(input.content.publicFaqs === undefined && current.listing?.content.publicFaqs !== undefined
+            ? {publicFaqs:current.listing.content.publicFaqs} : {}),
+        };
         const values = [input.slug, JSON.stringify(content), input.category, input.featured, input.sortOrder,
           input.packedWeightG, input.packedLengthMm, input.packedWidthMm, input.packedHeightMm, userId];
         let listingId: number;
