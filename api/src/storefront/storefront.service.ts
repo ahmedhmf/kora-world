@@ -27,6 +27,14 @@ function cursorDecode(value:unknown):Cursor|null{
     return decoded;
   }catch{throw new BadRequestException('Invalid catalog cursor');}
 }
+// The only packaging field intentionally disclosed is the assigned retail GTIN.
+export function publicGtin(value: unknown): string | null {
+  if(typeof value !== 'string') return null;
+  const code=value.trim();
+  if(!/^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(code)||/^0+$/.test(code))return null;
+  const digits=Array.from(code,Number),check=digits.pop();
+  return (10-digits.reverse().reduce((s,d,i)=>s+d*(i%2===0?3:1),0)%10)%10===check?code:null;
+}
 export function parseCatalogQuery(raw:Record<string,unknown>){
   if(Object.keys(raw).some(k=>!['locale','category','featured','limit','cursor'].includes(k)))throw new BadRequestException('Unsupported catalog filter');
   const locale=localeCheck(raw.locale);
@@ -46,11 +54,11 @@ export class StorefrontService {
     return p;
   }
   private imagePath(slug:string,id:string){return '/storefront/v1/products/'+slug+'/media/'+id;}
-  private detailProjection(p:CatalogProjection,flags:Map<number,boolean>){
+  private detailProjection(p:CatalogProjection,flags:Map<number,boolean>,gtins:Map<number,string|null>){
     // p is already the explicit public projection; construct response fields again for the v1 contract.
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
-      variants:p.variants.map(v=>({productId:v.productId,size:v.size,color:v.color,price:v.price,availability:flags.get(v.productId)?'in_stock':'out_of_stock'})),
+      variants:p.variants.map(v=>({productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,availability:flags.get(v.productId)?'in_stock':'out_of_stock'})),
       media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id)}))};
   }
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
@@ -90,7 +98,13 @@ export class StorefrontService {
     return this.db.transaction('REPEATABLE READ',async m=>{
       const p=await this.getProjection(m,slug,lang);
       const flags=await this.warehouse.onlineStockFlags(m,p.variants.map(v=>v.productId));
-      return {...this.detailProjection(p,flags),locale:lang};
+      // Only selected published SKU IDs are queried; never return construction JSON,
+      // packaging files, staff-only identifiers or unselected SKU barcodes.
+      const rows: {id:number;barcode:string|null}[]=await m.query(
+        "SELECT id, CASE WHEN jsonb_typeof(construction #> '{PackagingSpecs,barcodeEan}')='string' THEN construction #>> '{PackagingSpecs,barcodeEan}' END AS barcode FROM products WHERE id=ANY($1::int[])",
+        [p.variants.map(v=>v.productId)]);
+      const gtins=new Map(rows.map(row=>[row.id,publicGtin(row.barcode)]));
+      return {...this.detailProjection(p,flags,gtins),locale:lang};
     });
   }
   async media(slug:string,id:string):Promise<Buffer>{

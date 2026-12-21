@@ -357,6 +357,8 @@ describe('AppController (e2e)', () => {
       const [supplier]=await db.query('INSERT INTO suppliers(name) VALUES($1) RETURNING id',['Private supplier '+tag]);
       const createSku=async(code:string)=>(await db.query('INSERT INTO products(supplier_id,article_number,name,unit_price,size) VALUES($1,$2,$3,10,$4) RETURNING id',[supplier.id,code+'-'+tag,'Internal '+code,'5']))[0].id;
       const sku=await createSku('PUBLIC1'),other=await createSku('PUBLIC2'),unselected=await createSku('PRIVATE'),draft=await createSku('DRAFT'),second=await createSku('SECOND');
+      await db.query('UPDATE products SET construction=$1::jsonb WHERE id=$2',[JSON.stringify({PackagingSpecs:{barcodeEan:'4006381333931',barcodeEanFile:{path:'Private barcode file'}}}),sku]);
+      await db.query('UPDATE products SET construction=$1::jsonb WHERE id=$2',[JSON.stringify({PackagingSpecs:{barcodeEan:'4006381333932'}}),other]);
       const family=await groups.create({name:'Storefront '+tag});
       for(const [id,size,color] of [[sku,'5','White'],[other,'4','Blue'],[unselected,'3','Red']] as const)
         await groups.setVariant(family.id,id,{expectedGroupId:null,sizeLabel:size,colorLabel:color});
@@ -386,11 +388,11 @@ describe('AppController (e2e)', () => {
       const hidden=await makeListing('sku',draft,[draft],'draft',false,false);
       const detail=await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200).expect('Cache-Control','no-store');
       expect(detail.body).toMatchObject({slug:a.slug,market:'EG',locale:'en',name:'Public English family',variants:[
-        {productId:sku,size:'5',color:'White',price:{amountMinor:319900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'in_stock'},
-        {productId:other,size:'4',color:'Blue',price:{amountMinor:299900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'out_of_stock'}
+        {productId:sku,size:'5',color:'White',gtin:'4006381333931',price:{amountMinor:319900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'in_stock'},
+        {productId:other,size:'4',color:'Blue',gtin:null,price:{amountMinor:299900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'out_of_stock'}
       ],media:[{id:a.image,primary:true,path:path+'/'+a.slug+'/media/'+a.image}]});
       expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale'].sort());
-      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','price','availability'].sort());
+      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability'].sort());
       expect(detail.body.variants).toHaveLength(2);expect(detail.body.media).toHaveLength(1);
       expect(JSON.stringify(detail.body)).not.toContain('Private');
       const ar=await request(app.getHttpServer()).get(path+'/'+a.slug+'?locale=ar').expect(200);
