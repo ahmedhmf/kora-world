@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DataSource, EntityManager } from 'typeorm';
 import { CommerceListingsService } from '../commerce-listings/commerce-listings.service';
 import { CatalogProjection, Locale } from '../commerce-listings/listing-policy';
+import { PublicImageVariants } from './public-image-variants';
 import { WarehouseService } from '../warehouse/warehouse.service';
 
 const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -46,6 +47,7 @@ export function parseCatalogQuery(raw:Record<string,unknown>){
 
 @Injectable()
 export class StorefrontService {
+  private readonly imageVariants = new PublicImageVariants();
   constructor(private readonly db:DataSource,private readonly listings:CommerceListingsService,private readonly warehouse:WarehouseService){}
   private enabled(){if(process.env.COMMERCE_STOREFRONT_ENABLED!=='true')throw new NotFoundException('Storefront not available');}
   private async getProjection(m:EntityManager,slug:string,locale:Locale){
@@ -59,7 +61,7 @@ export class StorefrontService {
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
       variants:p.variants.map(v=>({productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,availability:flags.get(v.productId)?'in_stock':'out_of_stock'})),
-      media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id)}))};
+      media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}))};
   }
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
     const image=p.media.find(i=>i.primary)!;
@@ -67,7 +69,7 @@ export class StorefrontService {
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,shortDescription:p.shortDescription,
       price:{minAmountMinor:Math.min(...amounts),maxAmountMinor:Math.max(...amounts),currency:'EGP',minorUnitExponent:2,taxInclusive:true},
       availability:p.variants.some(v=>flags.get(v.productId))?'in_stock':'out_of_stock',
-      image:{id:image.id,alt:image.alt,path:this.imagePath(p.slug!,image.id)}};
+      image:{id:image.id,alt:image.alt,path:this.imagePath(p.slug!,image.id),...(image.width&&image.height?{width:image.width,height:image.height}:{})}};
   }
   async catalog(raw:Record<string,unknown>){
     this.enabled();
@@ -107,17 +109,19 @@ export class StorefrontService {
       return {...this.detailProjection(p,flags,gtins),locale:lang};
     });
   }
-  async media(slug:string,id:string):Promise<Buffer>{
+  async media(slug:string,id:string,width?:number):Promise<Buffer>{
     this.enabled();slugCheck(slug);
     if(typeof id!=='string'||!uuidPattern.test(id))throw new NotFoundException('Image not found');
-    return this.db.transaction('REPEATABLE READ',async m=>{
+    const image: {data:Buffer;width:number} = await this.db.transaction('REPEATABLE READ',async m=>{
       const p=await this.getProjection(m,slug,'en');
       if(!p.media.some(i=>i.id===id))throw new NotFoundException('Image not found');
-      const [row]=await m.query(`SELECT f.data FROM catalog_media_files f JOIN catalog_media cm ON cm.id=f.media_id
+      const [row]=await m.query(`SELECT f.data,f.width FROM catalog_media_files f JOIN catalog_media cm ON cm.id=f.media_id
         JOIN store_listings sl ON sl.id=cm.listing_id WHERE sl.slug=$1 AND sl.market_code='EG' AND sl.state='published'
           AND f.media_id=$2 AND cm.approved AND f.approved_at IS NOT NULL AND f.content_type='image/webp'`,[slug,id]);
       if(!row)throw new NotFoundException('Image not found');
-      return row.data;
+      return row;
     });
+    // Always check publication/approval before reading a cached derivative.
+    return width && width < image.width ? this.imageVariants.get(id,width,image.data) : image.data;
   }
 }

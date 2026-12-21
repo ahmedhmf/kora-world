@@ -16,7 +16,7 @@ export interface ListingVariant {
   isActive: boolean; amountMinor: number | null; selected: boolean;
 }
 export interface CatalogMedia {
-  id: string; approved: boolean; isPrimary: boolean; position: number; altEn: string; altAr: string;
+  id: string; approved: boolean; isPrimary: boolean; position: number; altEn: string; altAr: string; width?: number; height?: number;
 }
 export interface ListingRecord extends Omit<ListingInput, 'variantIds'> {
   id: number; state: ListingState; updatedAt: Date; publishedAt: Date | null;
@@ -25,7 +25,7 @@ export interface CatalogProjection {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string;
   variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
-  media: { id: string; primary: boolean; alt: string }[];
+  media: { id: string; primary: boolean; alt: string; width?: number; height?: number }[];
 }
 export const emptyContent = (): LocalizedContent => ({ name: '', description: '', shortDescription: '', seoTitle: '', seoDescription: '' });
 function object(value: unknown, fields: string[]): Record<string, unknown> {
@@ -105,6 +105,6 @@ export function project(listing: ListingRecord, variants: ListingVariant[], medi
     name: c.name, description: c.description, shortDescription: c.shortDescription, seoTitle: c.seoTitle, seoDescription: c.seoDescription,
     variants: variants.filter(eligible).map(v => ({ productId: v.productId, size: v.sizeLabel, color: v.colorLabel,
       price: { amountMinor: v.amountMinor!, currency: 'EGP', minorUnitExponent: 2, taxInclusive: true } })),
-    media: media.filter(m => m.approved).sort((a,b) => a.position - b.position).map(m => ({ id: m.id, primary: m.isPrimary, alt: locale === 'ar' ? m.altAr : m.altEn })),
+    media: media.filter(m => m.approved).sort((a,b) => a.position - b.position).map(m => ({ id: m.id, primary: m.isPrimary, alt: locale === 'ar' ? m.altAr : m.altEn, ...(m.width && m.height ? {width:m.width,height:m.height} : {}) })),
   };
 }
