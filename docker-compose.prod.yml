@@ -29,6 +29,9 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       NODE_ENV: production
       CORS_ORIGINS: ${CORS_ORIGINS}
+      # Explicitly forward the public catalog opt-in; Compose's .env is not a container env file.
+      COMMERCE_STOREFRONT_ENABLED: ${COMMERCE_STOREFRONT_ENABLED:-false}
+      COMMERCE_STOREFRONT_ORIGINS: ${COMMERCE_STOREFRONT_ORIGINS:-https://korafc.com,https://www.korafc.com}
     ports:
       - '127.0.0.1:3010:3000'
     volumes:
