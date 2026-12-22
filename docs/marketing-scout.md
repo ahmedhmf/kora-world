@@ -54,3 +54,5 @@ All scout endpoints are admin-only:
 - POST /marketing/scout/candidates/:id/dismiss — dismiss pending suggestion.
 
 The reversible migration creates settings, run and candidate tables. M1/M2 tables remain intact. Disable the environment flag or turn off the daily schedule to stop new automated requests. Already-started provider calls may finish.
+
+M6 adds an evidence-backed, unverified AI content-fit suggestion to the existing OpenAI response. See [Qualification & Outreach](marketing-qualification-outreach.md). No additional provider calls are made.

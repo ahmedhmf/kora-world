@@ -24,4 +24,4 @@ All endpoints require authentication and the above role access.
 
 The reversible TypeORM migration adds only the two marketing tables and indexes. Existing startup migration selection automatically includes it. Run the existing API and web CI builds/tests before merging.
 
-M3–M5 build on this module with agent configuration, runs, discovery and estimated spend limits. See [Influencer Scout](marketing-scout.md). Automated outreach remains future work.
+M3–M5 build on this module with agent configuration, runs, discovery and estimated spend limits. See [Influencer Scout](marketing-scout.md). See [Qualification & Outreach](marketing-qualification-outreach.md) for M6/M7 reviewed ranking and manual outreach drafts. Automated sending is not implemented.

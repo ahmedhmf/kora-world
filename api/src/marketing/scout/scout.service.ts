@@ -7,7 +7,7 @@ const settingFields = `provider, schedule_enabled AS "scheduleEnabled", schedule
   category, min_followers AS "minFollowers", max_followers AS "maxFollowers", candidate_limit AS "candidateLimit",
   monthly_run_limit AS "monthlyRunLimit", monthly_budget_cents AS "monthlyBudgetCents"`;
 const candidateFields = `id, run_id AS "runId", platform, username, name, profile_url AS "profileUrl", source_url AS "sourceUrl",
-  country, followers, category, reason, status, influencer_id AS "influencerId", created_at AS "createdAt"`;
+  country, followers, category, reason, ai_relevance AS "aiRelevance", status, influencer_id AS "influencerId", created_at AS "createdAt"`;
 const runFields = `id, provider, trigger, status, reserved_cents AS "reservedCents", estimated_cents AS "estimatedCents",
   usage, discovered, saved, error, started_at AS "startedAt", finished_at AS "finishedAt"`;
 const monthWhere = "started_at >= date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'";
@@ -65,7 +65,7 @@ export class ScoutService implements OnModuleInit, OnModuleDestroy {
     const [settings] = await this.db.query('SELECT ' + settingFields + ' FROM marketing_scout_settings WHERE id=1');
     const [usage] = await this.db.query(usageSql);
     const runs = await this.db.query('SELECT ' + runFields + ' FROM marketing_scout_runs ORDER BY id DESC LIMIT 20');
-    const candidates = await this.db.query('SELECT ' + candidateFields + " FROM marketing_scout_candidates WHERE status='pending' ORDER BY id DESC LIMIT 100");
+    const candidates = await this.db.query('SELECT ' + candidateFields + " FROM marketing_scout_candidates WHERE status='pending' ORDER BY ai_relevance DESC NULLS LAST, id DESC LIMIT 100");
     const [{ pending }] = await this.db.query("SELECT count(*)::int AS pending FROM marketing_scout_candidates WHERE status='pending'");
     return { settings, usage, runs, candidates, pending, reserveCents: OPENAI_RUN_RESERVATION_CENTS,
       providers: { enabled: this.providers.enabled(), openai: this.providers.ready('openai'), youtube: this.providers.ready('youtube') } };
@@ -114,9 +114,9 @@ export class ScoutService implements OnModuleInit, OnModuleDestroy {
         for (const c of result.candidates) {
           const [known] = await manager.query('SELECT id FROM marketing_influencer_profiles WHERE (platform=$1 AND username=$2) OR profile_url=$3 LIMIT 1', [c.platform,c.username,c.profileUrl]);
           if (known) continue;
-          const rows = await manager.query(`INSERT INTO marketing_scout_candidates (run_id,platform,username,name,profile_url,source_url,country,followers,category,reason)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT DO NOTHING RETURNING id`,
-          [id,c.platform,c.username,c.name,c.profileUrl,c.sourceUrl,c.country,c.followers,c.category,c.reason]);
+          const rows = await manager.query(`INSERT INTO marketing_scout_candidates (run_id,platform,username,name,profile_url,source_url,country,followers,category,reason,ai_relevance)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING RETURNING id`,
+          [id,c.platform,c.username,c.name,c.profileUrl,c.sourceUrl,c.country,c.followers,c.category,c.reason,c.aiRelevance ?? null]);
           saved += rows.length;
         }
         await manager.query(`UPDATE marketing_scout_runs SET status='completed', finished_at=now(), usage=$2::jsonb, estimated_cents=$3, discovered=$4, saved=$5
@@ -160,6 +160,10 @@ export class ScoutService implements OnModuleInit, OnModuleDestroy {
         await manager.query(`INSERT INTO marketing_influencer_profiles (influencer_id,platform,username,profile_url,source_url,followers,verified_at)
           VALUES ($1,$2,$3,$4,$5,$6,NULL)`, [creator.id,candidate.platform,candidate.username,candidate.profile_url,candidate.source_url,
           candidate.provider === 'youtube' ? null : candidate.followers]);
+        if (candidate.provider === 'openai') {
+          await manager.query(`INSERT INTO marketing_influencer_qualifications (influencer_id,ai_relevance,ai_reason,ai_source_url)
+            VALUES ($1,$2,$3,$4)`, [creator.id,candidate.ai_relevance,candidate.reason,candidate.source_url]);
+        }
         await manager.query("UPDATE marketing_scout_candidates SET status='imported', influencer_id=$2 WHERE id=$1", [id,creator.id]);
         return { influencerId: creator.id as number };
       });

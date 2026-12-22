@@ -77,6 +77,7 @@
               <h3 class="font-semibold text-white break-words">{{ candidate.name }}</h3>
               <p class="text-zinc-400 text-sm">{{ candidate.platform | titlecase }} · @{{ candidate.username }} · {{ candidate.country || 'Country unknown' }} · {{ candidate.followers === null ? 'Followers unknown' : (candidate.followers | number) + ' followers' }}</p>
               <p class="text-zinc-300 text-sm mt-2 break-words">{{ candidate.reason }}</p>
+              @if (candidate.aiRelevance !== null) { <p class="text-blue-300 text-xs mt-1">AI suggested content fit: {{ candidate.aiRelevance }}/5 (unverified)</p> }
               <p class="flex flex-wrap gap-3 text-sm mt-2"><a target="_blank" rel="noopener noreferrer" [href]="candidate.profileUrl" class="text-blue-300 hover:underline">Profile</a><a target="_blank" rel="noopener noreferrer" [href]="candidate.sourceUrl" class="text-blue-300 hover:underline">Source</a></p>
             </div>
             <button type="button" class="secondary" [disabled]="working()" (click)="select(candidate)">Review</button>

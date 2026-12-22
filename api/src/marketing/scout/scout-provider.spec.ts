@@ -4,7 +4,7 @@ import { ScoutSettingsInput } from './scout.dto';
 const settings: ScoutSettingsInput = {provider:'openai',scheduleEnabled:false,scheduleHour:8,category:'football skills',
   minFollowers:2000,maxFollowers:30000,candidateLimit:10,monthlyRunLimit:10,monthlyBudgetCents:500};
 const link = 'https://www.instagram.com/creator/';
-const candidate = {platform:'instagram',name:'Creator',profileUrl:link,sourceUrl:link,country:'EG',followers:2500,reason:'Football content'};
+const candidate = {platform:'instagram',name:'Creator',profileUrl:link,sourceUrl:link,country:'EG',followers:2500,reason:'Football content',relevance:4};
 
 describe('scout provider safety and evidence', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -43,6 +43,7 @@ describe('scout provider safety and evidence', () => {
     const provider = new ScoutProviders(new ConfigService({MARKETING_SCOUT_ENABLED:'true',MARKETING_OPENAI_API_KEY:'test'}));
     const result = await provider.search(settings);
     expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0].aiRelevance).toBe(4);
     expect(result.usage).toEqual({inputTokens:1000,outputTokens:100,toolCalls:1,requests:1});
     const body = JSON.parse(String(fetch.mock.calls[0][1]?.body));
     expect(body).toMatchObject({max_tool_calls:2,max_output_tokens:3000,store:false,text:{format:{strict:true}}});

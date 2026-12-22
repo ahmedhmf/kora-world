@@ -13,7 +13,7 @@ export interface ScoutSettings {
 export interface ScoutCandidate {
   id: number; runId: number; platform: string; username: string; name: string;
   profileUrl: string; sourceUrl: string; country: string | null; followers: number | null;
-  category: string; reason: string; createdAt: string;
+  category: string; reason: string; aiRelevance: number | null; createdAt: string;
 }
 export interface ScoutRun {
   id: number; provider: string; trigger: string; status: 'running' | 'completed' | 'failed';

@@ -1,0 +1,133 @@
+<div class="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div><p class="text-zinc-400 text-sm">Marketing</p><h1 class="text-2xl font-bold text-white mt-1">Qualification & outreach</h1>
+      <p class="text-zinc-400 text-sm mt-1">Rank creators by evidence, then prepare and review personal collaboration messages.</p></div>
+    <a class="secondary" routerLink="/marketing/influencers">Influencer database</a>
+  </header>
+  @if(error()){<p role="alert" class="p-3 bg-red-950/30 border border-red-800 text-red-200 rounded-lg">{{error()}}</p>}
+  @if(notice()){<p role="status" class="p-3 bg-emerald-950/30 border border-emerald-800 text-emerald-200 rounded-lg">{{notice()}}</p>}
+  @if(detail();as selected){
+    <section class="border border-zinc-800 bg-zinc-950 rounded-xl p-4 md:p-6 space-y-5">
+      <div class="flex flex-wrap gap-3 justify-between items-start">
+        <div><h2 class="text-xl text-white font-semibold">{{selected.creator.name}}</h2>
+          <p class="text-zinc-400 text-sm">{{selected.creator.country}} · {{selected.creator.category || 'No category'}} · {{statusLabel(selected.creator.status)}}</p>
+          <p class="mt-2 flex flex-wrap gap-2 text-sm">@for(profile of selected.creator.profiles;track profile.id){
+            <a [href]="profile.profileUrl" target="_blank" rel="noopener noreferrer" class="text-blue-300 hover:underline">{{profile.platform|titlecase}} @{{profile.username}}</a>
+          }</p>
+          @if(selected.creator.businessEmail){<p class="text-zinc-400 text-sm break-all">{{selected.creator.businessEmail}}</p>}
+        </div>
+        <button type="button" class="secondary" [disabled]="working()" (click)="close()">Back to ranking</button>
+      </div>
+      <div class="grid sm:grid-cols-2 gap-3">
+        <div class="border border-zinc-800 rounded-lg p-4"><p class="text-zinc-400 text-sm">Earned suitability points</p>
+          <p class="font-semibold text-2xl text-white mt-1">{{selected.qualification.score}} / 100</p>
+          <div class="h-2 bg-zinc-800 rounded-full mt-2 overflow-hidden"><div class="bg-emerald-500 h-full" [style.width.%]="selected.qualification.score"></div></div></div>
+        <div class="border border-zinc-800 rounded-lg p-4"><p class="text-zinc-400 text-sm">Evidence coverage</p>
+          <p class="font-semibold text-2xl text-white mt-1">{{selected.qualification.coverage}}%</p>
+          <div class="h-2 bg-zinc-800 rounded-full mt-2 overflow-hidden"><div class="bg-blue-500 h-full" [style.width.%]="selected.qualification.coverage"></div></div></div>
+      </div>
+      @if(selected.qualification.aiReason){
+        <div class="border border-blue-900 bg-blue-950/20 rounded-lg p-4">
+          <h3 class="font-medium text-blue-200">Scout AI suggestion (unverified)</h3>
+          @if(selected.qualification.aiRelevance!==null){<p class="text-sm text-zinc-200 mt-1">Suggested content fit: {{selected.qualification.aiRelevance}} / 5</p>}
+          <p class="text-sm text-zinc-300 mt-1 break-words">{{selected.qualification.aiReason}}</p>
+          @if(selected.qualification.aiSourceUrl){<a [href]="selected.qualification.aiSourceUrl" target="_blank" rel="noopener noreferrer" class="text-sm text-blue-300 underline">Review source</a>}
+          <p class="text-xs text-zinc-400 mt-2">The AI suggestion does not contribute to the reviewed score.</p>
+        </div>
+      }
+      @if(assessment();as form){
+        <form #reviewForm="ngForm" (ngSubmit)="saveAssessment(form)" class="space-y-4">
+          <div><h3 class="text-white font-semibold">Reviewed assessment</h3><p class="text-zinc-400 text-sm">Enter only evidence you have checked. Unknown contributes no points or coverage; 0 means known poor fit.</p></div>
+          <fieldset [disabled]="working()" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <label class="field">Football relevance (30 pts)<select class="control" name="relevance" [(ngModel)]="form.relevance"><option [ngValue]="null">Unknown</option>@for(level of levels;track level){<option [ngValue]="level">{{level}} / 5</option>}</select></label>
+            <label class="field">Audience in Egypt % (25 pts)<input type="number" class="control" name="audience" min="0" max="100" step="0.01" [(ngModel)]="form.egyptAudiencePct" placeholder="Unknown"><span class="text-xs text-zinc-400">Use audience insights, not creator location.</span></label>
+            <label class="field">Engagement rate % (20 pts)<input type="number" class="control" name="engagement" min="0" max="100" step="0.01" [(ngModel)]="form.engagementPct" placeholder="Unknown"><span class="text-xs text-zinc-400">Full points at 5%; note measurement period.</span></label>
+            <label class="field">Content quality (10 pts)<select class="control" name="quality" [(ngModel)]="form.quality"><option [ngValue]="null">Unknown</option>@for(level of levels;track level){<option [ngValue]="level">{{level}} / 5</option>}</select></label>
+            <label class="field">Posting consistency (10 pts)<select class="control" name="consistency" [(ngModel)]="form.consistency"><option [ngValue]="null">Unknown</option>@for(level of levels;track level){<option [ngValue]="level">{{level}} / 5</option>}</select></label>
+            <label class="field">Public contact available (5 pts)<select class="control" name="contact" [(ngModel)]="form.contactAvailable"><option [ngValue]="null">Unknown / listed email</option><option [ngValue]="true">Yes</option><option [ngValue]="false">No</option></select></label>
+            <label class="field sm:col-span-2 lg:col-span-3">Evidence URL<input type="url" class="control" name="evidence" maxlength="2048" [(ngModel)]="form.evidenceUrl" placeholder="https://..."></label>
+            <label class="field sm:col-span-2 lg:col-span-3">Review notes / evidence description<textarea class="control" name="reviewNotes" rows="3" maxlength="2000" [(ngModel)]="form.reviewNotes" placeholder="What content or creator-provided insights did you review?"></textarea></label>
+          </fieldset>
+          <div class="flex items-center justify-between gap-2"><p class="text-zinc-400 text-xs">{{selected.qualification.reviewedAt ? 'Reviewed ' + (selected.qualification.reviewedAt|date:'medium') : 'Not reviewed yet'}}</p>
+            <button type="submit" class="px-5 py-2.5 bg-white text-zinc-900 rounded-lg text-sm font-semibold" [disabled]="reviewForm.invalid||working()||!!editing()||!!confirming()">Save assessment</button></div>
+        </form>
+      }
+    </section>
+    <section class="border border-zinc-800 bg-zinc-950 rounded-xl p-4 md:p-6 space-y-5">
+      <div><h2 class="text-lg font-semibold text-white">Outreach drafts</h2><p class="text-sm text-zinc-400">Generate a no-cost template, personalize it, approve it and send manually. Nothing is sent by Kora World.</p></div>
+      @if(selected.creator.status==='rejected'){<p class="text-red-300 text-sm">Outreach is disabled for rejected creators.</p>}
+      @else{
+        <form #draftForm="ngForm" (ngSubmit)="createDraft(draft)" class="space-y-3">
+          <fieldset [disabled]="working()" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <label class="field">Language<select class="control" name="language" [(ngModel)]="draft.language"><option value="ar">Egyptian Arabic</option><option value="en">English</option></select></label>
+            <label class="field">Channel<select class="control" name="channel" [(ngModel)]="draft.channel">@for(channel of channels;track channel){<option [value]="channel">{{channel|titlecase}}</option>}</select></label>
+            <label class="field">Purpose<select class="control" name="purpose" [(ngModel)]="draft.purpose"><option value="initial">Initial contact</option><option value="follow_up">Follow-up</option></select></label>
+            <label class="field">Offer<select class="control" name="offer" [(ngModel)]="draft.offer"><option value="both">Product trial + affiliate</option><option value="product_trial">Product trial</option><option value="affiliate">Affiliate discussion</option></select></label>
+            <label class="field sm:col-span-2 lg:col-span-4">Specific content you liked (optional)<textarea class="control" rows="2" name="contentNote" maxlength="500" [(ngModel)]="draft.contentNote" placeholder="Mention a specific drill, match, or review you actually watched, in the chosen language."></textarea></label>
+          </fieldset>
+          <div class="flex justify-end"><button type="submit" class="px-5 py-2.5 bg-white text-zinc-900 rounded-lg text-sm font-semibold" [disabled]="working()||draftForm.invalid||!!editing()||!!confirming()">Generate draft</button></div>
+        </form>
+      }
+      @if(editing();as message){
+        <form #messageForm="ngForm" (ngSubmit)="saveDraft(message)" class="border border-zinc-700 rounded-lg p-4 space-y-3">
+          <h3 class="font-semibold text-white">Edit draft #{{message.id}}</h3>
+          @if(message.channel==='email'){<label class="field">Subject<input class="control" name="subject" required maxlength="200" [(ngModel)]="message.subject"></label>}
+          <label class="field">Message<textarea class="control" [attr.dir]="message.language==='ar'?'rtl':'ltr'" name="body" rows="8" required maxlength="4000" [(ngModel)]="message.body"></textarea></label>
+          <div class="flex justify-end gap-2"><button type="button" class="secondary" [disabled]="working()" (click)="editing.set(null)">Cancel</button><button type="submit" class="secondary bg-zinc-800" [disabled]="working()||messageForm.invalid">Save draft</button></div>
+        </form>
+      }
+      @if(confirming();as confirmation){
+        <div class="border border-zinc-700 rounded-lg p-4 space-y-3">
+          <p class="text-sm text-zinc-300">{{confirmation.action==='sent'?'Confirm that you have already sent this approved message outside Kora World. This records the contact and may advance the creator to Contacted.':'Discard this message? It will remain in the history and cannot be sent.'}}</p>
+          <div class="flex justify-end gap-2"><button class="secondary" type="button" [disabled]="working()" (click)="confirming.set(null)">Cancel</button><button class="secondary bg-zinc-800" type="button" [disabled]="working()" (click)="action(confirmation.message,confirmation.action)">{{confirmation.action==='sent'?'Confirm sent externally':'Confirm discard'}}</button></div>
+        </div>
+      }
+      <div class="space-y-3">
+        @for(message of selected.messages;track message.id){
+          <article class="border border-zinc-800 rounded-lg p-4 space-y-3">
+            <div class="flex flex-wrap justify-between gap-2"><p class="text-sm font-semibold text-white">#{{message.id}} · {{message.channel|titlecase}} · {{message.purpose==='initial'?'Initial':'Follow-up'}} · {{message.language==='ar'?'Arabic':'English'}}</p>
+              <span class="text-xs border border-zinc-700 rounded-full px-3 py-1 text-zinc-300" [class.text-emerald-300]="message.status==='sent'">{{message.status|titlecase}}</span></div>
+            @if(message.subject){<p class="text-sm font-medium text-zinc-200" [attr.dir]="message.language==='ar'?'rtl':'ltr'">{{message.subject}}</p>}
+            <p class="text-sm text-zinc-300 whitespace-pre-wrap break-words" [attr.dir]="message.language==='ar'?'rtl':'ltr'">{{message.body}}</p>
+            <p class="text-xs text-zinc-500">Created {{message.createdAt|date:'medium'}} @if(message.sentAt){ · Sent {{message.sentAt|date:'medium'}}}</p>
+            <div class="flex flex-wrap gap-2 justify-end">
+              @if(message.status==='draft'){
+                <button type="button" class="secondary" [disabled]="working()||!!editing()||!!confirming()" (click)="edit(message)">Edit</button>
+                <button type="button" class="secondary" [disabled]="working()||!!editing()||!!confirming()||selected.creator.status==='rejected'" (click)="action(message,'approve')">Approve</button>
+              }
+              @if(message.status==='approved'){
+                <button type="button" class="secondary" [disabled]="working()||selected.creator.status==='rejected'" (click)="copy(message)">Copy message</button>
+                <button type="button" class="secondary" [disabled]="working()||!!confirming()||!!editing()||selected.creator.status==='rejected'" (click)="confirming.set({message,action:'sent'})">Mark sent externally</button>
+              }
+              @if(message.status==='draft'||message.status==='approved'){<button type="button" class="secondary text-red-300" [disabled]="working()||!!editing()||!!confirming()" (click)="confirming.set({message,action:'discard'})">Discard</button>}
+            </div>
+          </article>
+        }@empty{<p class="text-zinc-400 text-sm">No outreach drafts yet.</p>}
+      </div>
+    </section>
+  }@else{
+    <section class="border border-zinc-800 bg-zinc-950 rounded-xl overflow-hidden">
+      <form class="p-4 flex flex-wrap items-end gap-3 border-b border-zinc-800" (ngSubmit)="apply()">
+        <label class="field flex-1 min-w-48">Search creators<input class="control" name="search" maxlength="150" [(ngModel)]="filters.search" placeholder="Name, category or username"></label>
+        <label class="field">Collaboration status<select class="control" name="status" [(ngModel)]="filters.status"><option value="">All statuses</option>@for(status of statuses;track status){<option [value]="status">{{statusLabel(status)}}</option>}</select></label>
+        <button type="submit" class="secondary" [disabled]="loading()">Filter</button>
+      </form>
+      <p class="text-sm text-zinc-400 px-4 py-3">Ranked by earned points, then evidence coverage. Low coverage means more research is needed, not necessarily poor suitability.</p>
+      @if(page();as result){
+        <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+          <thead class="bg-zinc-900 text-zinc-400"><tr><th class="p-3">Creator</th><th class="p-3">Score / 100</th><th class="p-3">Coverage</th><th class="p-3">Status</th><th class="p-3">Action</th></tr></thead>
+          <tbody class="divide-y divide-zinc-800">
+            @for(item of result.items;track item.id){<tr><td class="p-3 text-white font-medium">{{item.name}}<p class="text-xs text-zinc-400">{{item.country}} · {{item.category||'No category'}}</p></td>
+              <td class="p-3 text-white font-semibold">{{item.score}}</td><td class="p-3 text-zinc-300">{{item.coverage}}%</td><td class="p-3 text-zinc-300">{{statusLabel(item.status)}}</td>
+              <td class="p-3"><button type="button" class="secondary whitespace-nowrap" [disabled]="detailLoading()" (click)="select(item)">Review & outreach</button></td></tr>}
+            @empty{<tr><td colspan="5" class="p-6 text-zinc-400 text-center">No matching creators. Add creators in the influencer database.</td></tr>}
+          </tbody>
+        </table></div>
+        <footer class="p-4 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-sm text-zinc-400">
+          <span>{{result.total}} creators</span>
+          <div class="flex gap-2"><button type="button" class="secondary" [disabled]="loading()||result.offset===0" (click)="load(result.offset-result.limit)">Previous</button><button type="button" class="secondary" [disabled]="loading()||result.offset+result.limit>=result.total" (click)="load(result.offset+result.limit)">Next</button></div>
+        </footer>
+      }@else{<p class="p-4 text-zinc-400">{{loading()?'Loading creators…':'Unable to load ranking.'}}</p>}
+    </section>
+  }
+</div>

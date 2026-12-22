@@ -31,6 +31,8 @@ export const routes: Routes = [
       { path: 'marketing', redirectTo: 'marketing/influencers', pathMatch: 'full' },
       { path: 'marketing/scout', canActivate: [roleGuard],
         loadComponent: () => import('./features/marketing/scout.component').then(m => m.ScoutComponent) },
+      { path: 'marketing/qualification', canActivate: [marketingGuard],
+        loadComponent: () => import('./features/marketing/qualification.component').then(m => m.QualificationComponent) },
       { path: 'marketing/influencers', canActivate: [marketingGuard],
         loadComponent: () => import('./features/marketing/influencers.component').then(m => m.InfluencersComponent) },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
