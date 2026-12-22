@@ -6,6 +6,12 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from './core/services/auth.service';
 
+const marketingGuard = () => {
+  const auth = inject(AuthService);
+  return auth.currentUser()?.role === 'employee' || auth.hasPermission('marketing') ||
+    inject(Router).createUrlTree(['/dashboard']);
+};
+
 const commerceGuard = () => {
   const role = inject(AuthService).currentUser()?.role;
   return role === 'admin' || role === 'employee' || inject(Router).createUrlTree(['/dashboard']);
@@ -22,6 +28,9 @@ export const routes: Routes = [
     component: LayoutComponent,
     canActivate: [authGuard],
     children: [
+      { path: 'marketing', redirectTo: 'marketing/influencers', pathMatch: 'full' },
+      { path: 'marketing/influencers', canActivate: [marketingGuard],
+        loadComponent: () => import('./features/marketing/influencers.component').then(m => m.InfluencersComponent) },
       { path: '', redirectTo: 'dashboard', pathMatch: 'full' },
       { path: 'academy/admin/training', canActivate: [roleGuard], loadComponent: () => import('./features/academy/academy-training-admin.component').then(m=>m.AcademyTrainingAdminComponent) },
       { path: 'academy/my-learning', canActivate: [() => { const role=inject(AuthService).currentUser()?.role; return role==='admin'||role==='employee'||inject(AuthService).hasPermission('academy')||inject(Router).createUrlTree(['/dashboard']); }], loadComponent: () => import('./features/academy/academy-learning.component').then(m=>m.AcademyLearningComponent) },

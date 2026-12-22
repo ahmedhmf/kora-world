@@ -1,3 +1,5 @@
+import { MarketingModule } from './marketing/marketing.module';
+import { Influencer, InfluencerProfile } from './marketing/influencer.entity';
 import { Module } from '@nestjs/common';
 import { koraMigrationPaths } from './migration-selection';
 import { DashboardModule } from './dashboard/dashboard.module';
@@ -108,6 +110,8 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
           Receipt,
           ReceiptLineItem,
           Contact,
+          Influencer,
+          InfluencerProfile,
           B2cRequest,
           AccountingAccount,
           ExchangeRate,
@@ -151,6 +155,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     AccountsModule,
     ReceiptsModule,
     ContactsModule,
+    MarketingModule,
     B2cRequestsModule,
     AccountingModule,
     InvoicesModule,

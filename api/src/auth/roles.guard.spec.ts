@@ -116,6 +116,23 @@ describe('RolesGuard', () => {
       expect(result).toBe(false);
     });
 
+    it.each([
+      ['admin', undefined, true],
+      ['employee', undefined, true],
+      ['supplier', true, false],
+      ['accountant', undefined, false],
+      ['accountant', false, false],
+      ['accountant', true, true],
+    ] as const)('checks marketing access for role %s with override %s', (role, override, allowed) => {
+      reflector.getAllAndOverride.mockReturnValue(['admin', 'employee']);
+      const context = createMockExecutionContext({
+        method: 'GET',
+        user: { sub: 1, email: 'test@example.com', name: 'Test', role,
+          permissions: override === undefined ? {} : { marketing: override } },
+      }, { name: 'InfluencersController' }, { name: 'findAll' });
+      expect(guard.canActivate(context)).toBe(allowed);
+    });
+
     it('should return true if user role matches one of the required roles', () => {
       reflector.getAllAndOverride.mockReturnValue(['admin', 'manager']);
       const context = createMockExecutionContext({

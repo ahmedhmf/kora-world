@@ -3,9 +3,16 @@ import { permissionForRequest } from './permission-routes';
 
 describe('accountant permissions', () => {
   it('grants the requested 23 defaults but reserves administration', () => {
-    expect(permissionDefinitions).toHaveLength(26);
+    expect(permissionDefinitions).toHaveLength(27);
     expect(Object.values(accountantDefaults).filter(Boolean)).toHaveLength(23);
     expect(hasPermission({ role: 'accountant', permissions: { users: true } }, 'users')).toBe(false);
+  });
+  it('requires explicit accountant opt-in for marketing', () => {
+    expect(hasPermission({ role: 'accountant' }, 'marketing')).toBe(false);
+    expect(hasPermission({ role: 'accountant', permissions: { marketing: true } }, 'marketing')).toBe(true);
+    expect(hasPermission({ role: 'supplier', permissions: { marketing: true } }, 'marketing')).toBe(false);
+    expect(permissionForRequest('InfluencersController', 'findAll', 'GET')).toBe('marketing');
+    expect(permissionForRequest('InfluencersController', 'remove', 'DELETE')).toBe('marketing');
   });
   it('enforces explicit denial without changing other defaults', () => {
     const user = { role: 'accountant', permissions: { pricingAgreements: false } };
