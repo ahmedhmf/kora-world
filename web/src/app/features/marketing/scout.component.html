@@ -1,0 +1,104 @@
+<div class="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div><p class="text-sm text-zinc-400">Marketing</p><h1 class="text-2xl font-bold text-white mt-1">Influencer Scout</h1>
+      <p class="text-sm text-zinc-400 mt-1">Discover Egyptian sports creators, review evidence and import qualified candidates.</p></div>
+    <div class="flex gap-2"><a routerLink="/marketing/influencers" class="secondary">Influencer database</a>
+      <button type="button" class="secondary" [disabled]="loading() || working()" (click)="refresh()">Refresh</button></div>
+  </header>
+  @if (error()) { <p role="alert" class="bg-red-950/30 border border-red-800 text-red-200 rounded-lg p-3">{{ error() }}</p> }
+  @if (notice()) { <p role="status" class="bg-emerald-950/30 border border-emerald-800 text-emerald-200 rounded-lg p-3">{{ notice() }}</p> }
+  @if (data(); as snapshot) {
+    @if (!snapshot.providers.enabled) {
+      <p class="bg-zinc-900 border border-zinc-700 text-zinc-300 rounded-lg p-4 text-sm">External scouting is disabled on the server. An administrator must configure an API key and enable the server feature before running or scheduling discovery.</p>
+    }
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4"><p class="text-zinc-400 text-sm">Pending review</p><p class="text-white text-2xl font-semibold mt-1">{{ snapshot.pending }}</p></div>
+      <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4"><p class="text-zinc-400 text-sm">Runs this UTC month</p><p class="text-white text-2xl font-semibold mt-1">{{ snapshot.usage.runs }} / {{ snapshot.settings.monthlyRunLimit }}</p></div>
+      <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4"><p class="text-zinc-400 text-sm">Budget reserved / limit</p><p class="text-white text-2xl font-semibold mt-1">{{ snapshot.usage.cents / 100 | currency:'USD' }} / {{ snapshot.settings.monthlyBudgetCents / 100 | currency:'USD' }}</p></div>
+      <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4"><p class="text-zinc-400 text-sm">Daily schedule (Cairo)</p><p class="text-white text-xl font-semibold mt-1">{{ snapshot.settings.scheduleEnabled ? 'Enabled · ' + ('0' + snapshot.settings.scheduleHour).slice(-2) + ':00' : 'Off' }}</p></div>
+    </div>
+    @if (draft(); as settings) {
+      <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6">
+        <h2 class="text-lg font-semibold text-white mb-4">Agent configuration</h2>
+        <form #configuration="ngForm" (ngSubmit)="save(settings)" class="space-y-4">
+          <fieldset [disabled]="working()" class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <label class="field">Provider<select class="control" name="provider" [(ngModel)]="settings.provider">
+              <option value="openai">OpenAI web search {{ snapshot.providers.openai ? '(ready)' : '(not configured)' }}</option>
+              <option value="youtube">YouTube Data API {{ snapshot.providers.youtube ? '(ready)' : '(not configured)' }}</option>
+            </select></label>
+            <label class="field">Content category<select class="control" name="category" [(ngModel)]="settings.category">
+              @for (category of categories; track category) { <option [value]="category">{{ category | titlecase }}</option> }
+            </select></label>
+            <label class="field">Candidates per run<input class="control" type="number" name="candidateLimit" min="1" max="20" required [(ngModel)]="settings.candidateLimit"></label>
+            <label class="field">Minimum followers<input class="control" type="number" name="minFollowers" min="0" max="10000000" required [(ngModel)]="settings.minFollowers"></label>
+            <label class="field">Maximum followers<input class="control" type="number" name="maxFollowers" min="0" max="10000000" required [(ngModel)]="settings.maxFollowers"></label>
+            <label class="field">Monthly run limit<input class="control" type="number" name="monthlyRunLimit" min="1" max="100" required [(ngModel)]="settings.monthlyRunLimit"></label>
+            <label class="field">Monthly budget (US cents)<input class="control" type="number" name="monthlyBudgetCents" min="0" max="10000" required [(ngModel)]="settings.monthlyBudgetCents"><span class="text-xs text-zinc-400">500 cents = $5.00</span></label>
+            <label class="field">Daily hour in Cairo (0–23)<input class="control" type="number" name="scheduleHour" min="0" max="23" required [(ngModel)]="settings.scheduleHour"></label>
+            <label class="flex items-center gap-2 text-sm text-zinc-300"><input type="checkbox" name="scheduleEnabled" [(ngModel)]="settings.scheduleEnabled"> Enable daily scheduling</label>
+          </fieldset>
+          <p class="text-xs text-zinc-400">OpenAI reserves {{ snapshot.reserveCents / 100 | currency:'USD' }} per attempted run. Failed runs count toward limits. This is an application estimate, not a guaranteed provider billing cap. YouTube runs use API quota. Unknown follower counts remain unknown.</p>
+          <div class="flex flex-wrap gap-2 justify-end">
+            <button type="button" class="secondary" [disabled]="working() || !canRun(snapshot)" (click)="confirmRun.set(true)">Run scout now</button>
+            <button type="submit" class="px-5 py-2.5 bg-white text-zinc-900 rounded-lg text-sm font-semibold" [disabled]="configuration.invalid || working() || loading()">Save settings</button>
+          </div>
+          @if (confirmRun()) {
+            <div class="flex flex-wrap items-center gap-3 border border-zinc-700 rounded-lg p-3">
+              <p class="text-sm text-zinc-300 flex-1">Start one {{ snapshot.settings.provider === 'openai' ? 'paid web search' : 'YouTube quota' }} run using the saved settings?</p>
+              <button type="button" class="secondary" (click)="confirmRun.set(false)">Cancel</button>
+              <button type="button" class="px-4 py-2 rounded-lg bg-white text-black text-sm font-semibold" [disabled]="!canRun(snapshot)" (click)="run()">Confirm run</button>
+            </div>
+          }
+        </form>
+      </section>
+    }
+    <section class="border border-zinc-800 bg-zinc-950 rounded-xl overflow-hidden">
+      <div class="p-4 flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-white font-semibold">Candidate review</h2>
+        <p class="text-zinc-400 text-sm">AI suggestions are unverified. Confirm identity, location, content and metrics before import.</p></div>
+        <span class="text-zinc-400 text-xs">Showing {{ snapshot.candidates.length }} of {{ snapshot.pending }}</span></div>
+      @if (review(); as item) {
+        <form #reviewForm="ngForm" (ngSubmit)="importReview(item)" class="p-4 border-y border-zinc-700 bg-zinc-900 space-y-3">
+          <p class="font-semibold text-white">Review {{ item.candidate.username }}</p>
+          <p class="text-sm text-zinc-300">Open the evidence link and confirm the creator's name and country. Imported profiles will be unverified.</p>
+          <a [href]="item.candidate.sourceUrl" target="_blank" rel="noopener noreferrer" class="text-blue-300 text-sm underline break-all">Open evidence</a>
+          <div class="grid sm:grid-cols-2 gap-3"><label class="field">Confirmed name<input class="control" name="confirmedName" required maxlength="150" [(ngModel)]="item.name"></label>
+            <label class="field">Confirmed country code<input class="control uppercase" name="confirmedCountry" required maxlength="2" pattern="[A-Za-z]{2}" [(ngModel)]="item.country" placeholder="EG"></label></div>
+          <div class="flex flex-wrap justify-end gap-2">
+            <button type="button" class="secondary" [disabled]="working()" (click)="review.set(null)">Cancel</button>
+            <button type="button" class="secondary text-red-300" [disabled]="working()" (click)="dismiss(item.candidate)">Dismiss candidate</button>
+            <button type="submit" class="px-4 py-2 bg-white text-zinc-900 rounded-lg text-sm font-semibold" [disabled]="working() || reviewForm.invalid">Confirm & import</button>
+          </div>
+        </form>
+      }
+      <div class="divide-y divide-zinc-800">
+        @for (candidate of snapshot.candidates; track candidate.id) {
+          <article class="p-4 flex flex-wrap items-start gap-3">
+            <div class="min-w-0 flex-1">
+              <h3 class="font-semibold text-white break-words">{{ candidate.name }}</h3>
+              <p class="text-zinc-400 text-sm">{{ candidate.platform | titlecase }} · @{{ candidate.username }} · {{ candidate.country || 'Country unknown' }} · {{ candidate.followers === null ? 'Followers unknown' : (candidate.followers | number) + ' followers' }}</p>
+              <p class="text-zinc-300 text-sm mt-2 break-words">{{ candidate.reason }}</p>
+              <p class="flex flex-wrap gap-3 text-sm mt-2"><a target="_blank" rel="noopener noreferrer" [href]="candidate.profileUrl" class="text-blue-300 hover:underline">Profile</a><a target="_blank" rel="noopener noreferrer" [href]="candidate.sourceUrl" class="text-blue-300 hover:underline">Source</a></p>
+            </div>
+            <button type="button" class="secondary" [disabled]="working()" (click)="select(candidate)">Review</button>
+          </article>
+        } @empty { <p class="p-6 text-zinc-400 text-sm text-center">No pending candidates. Run the scout once a provider is configured.</p> }
+      </div>
+    </section>
+    <section class="border border-zinc-800 bg-zinc-950 rounded-xl overflow-hidden">
+      <h2 class="p-4 text-white font-semibold">Recent runs</h2>
+      <div class="overflow-x-auto"><table class="w-full text-left text-sm">
+        <thead class="text-zinc-400 bg-zinc-900"><tr><th class="p-3">Started</th><th class="p-3">Provider</th><th class="p-3">Status</th><th class="p-3">New / found</th><th class="p-3">Estimated / reserved</th></tr></thead>
+        <tbody class="divide-y divide-zinc-800">
+          @for (run of snapshot.runs; track run.id) {
+            <tr class="text-zinc-300"><td class="p-3 whitespace-nowrap">{{ run.startedAt | date:'short' }}<p class="text-zinc-500 text-xs">#{{ run.id }} · {{ run.trigger }}</p></td>
+              <td class="p-3">{{ run.provider }}</td>
+              <td class="p-3"><span [class.text-emerald-300]="run.status === 'completed'" [class.text-red-300]="run.status === 'failed'">{{ run.status | titlecase }}</span>@if (run.error) { <p class="text-xs text-red-300 mt-1">{{ run.error }}</p> }</td>
+              <td class="p-3">{{ run.saved }} / {{ run.discovered }}</td>
+              <td class="p-3 whitespace-nowrap">{{ run.estimatedCents === null ? '—' : (run.estimatedCents / 100 | currency:'USD') }} / {{ run.reservedCents / 100 | currency:'USD' }}</td>
+            </tr>
+          } @empty { <tr><td colspan="5" class="p-5 text-zinc-400 text-center">No runs yet.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+  } @else { <p role="status" class="text-zinc-400">{{ loading() ? 'Loading scout…' : 'Scout unavailable.' }}</p> }
+</div>

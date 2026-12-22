@@ -148,7 +148,8 @@ export class LayoutComponent implements OnInit {
     { label: 'Kora Experiences', route: '/experiences', icon: 'clipboard-list' },
     { label: 'Contacts', route: '/contacts', icon: 'contact' },
     { label: 'Marketing', route: '/marketing/influencers', icon: 'users', roles: ['admin', 'employee'],
-      subItems: [{ label: 'Influencer Database', route: '/marketing/influencers', icon: 'contact' }] },
+      subItems: [{ label: 'Influencer Database', route: '/marketing/influencers', icon: 'contact' },
+        { label: 'Influencer Scout', route: '/marketing/scout', icon: 'search', roles: ['admin'] }] },
     { label: 'Employees', route: '/users', icon: 'users', roles: ['admin'] },
     { label: 'Dropdown Settings', route: '/settings/dropdowns', icon: 'settings', roles: ['admin'] },
   ];
@@ -249,6 +250,7 @@ export class LayoutComponent implements OnInit {
       ];
     }
     const allowed = (item: {route: string; roles?: string[]}) => {
+      if (item.route === '/marketing/scout') return role === 'admin';
       if (item.route.startsWith('/marketing')) return role === 'employee' || this.authService.hasPermission('marketing');
       if (role === 'accountant') {
         if (item.route === '/academy') return this.authService.hasPermission('academy');

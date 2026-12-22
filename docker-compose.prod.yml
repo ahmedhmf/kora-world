@@ -27,6 +27,9 @@ services:
       DATABASE_USER: ${DB_USER}
       DATABASE_PASSWORD: ${DB_PASSWORD}
       JWT_SECRET: ${JWT_SECRET}
+      MARKETING_SCOUT_ENABLED: ${MARKETING_SCOUT_ENABLED:-false}
+      MARKETING_OPENAI_API_KEY: ${MARKETING_OPENAI_API_KEY:-}
+      MARKETING_YOUTUBE_API_KEY: ${MARKETING_YOUTUBE_API_KEY:-}
       NODE_ENV: production
       CORS_ORIGINS: ${CORS_ORIGINS}
       # Explicitly forward the public catalog opt-in; Compose's .env is not a container env file.
