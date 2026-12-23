@@ -104,6 +104,7 @@ export class GuestCheckoutService {
       },input.affiliateCode?{code:input.affiliateCode,expectedDiscountMinor:input.expectedDiscountMinor!}:undefined);
       await m.query(`UPDATE commerce_guest_checkouts SET order_id=$2,request_hash=$3,public_lines=$4::jsonb,
         tracking_expires_at=clock_timestamp()+interval '90 days' WHERE request_key=$1`,[session.request_key,order.id,requestHash,JSON.stringify(publicLines)]);
+      if(process.env.COMMERCE_ORDER_EMAIL_ENABLED==='true'&&input.customerEmail)await m.query('INSERT INTO commerce_guest_order_emails(order_id,locale) VALUES($1,$2) ON CONFLICT DO NOTHING',[order.id,input.locale]);
       return this.tracking(m,order.id);
     });
   }
@@ -118,28 +119,29 @@ export class GuestCheckoutService {
   async get(authorization:unknown){
     this.enabled();const tokenHash=hash(bearerToken(authorization));
     return this.db.transaction('REPEATABLE READ',async m=>{
-      const [row]=await m.query('SELECT order_id FROM commerce_guest_checkouts WHERE token_hash=$1 AND order_id IS NOT NULL AND tracking_expires_at>clock_timestamp()',[tokenHash]);
+      const [row]=await m.query(`SELECT g.order_id,g.token_hash=$1 AS original FROM commerce_guest_checkouts g LEFT JOIN commerce_guest_order_emails e ON e.order_id=g.order_id
+        WHERE (g.token_hash=$1 OR e.recovery_hash=$1) AND g.order_id IS NOT NULL AND g.tracking_expires_at>clock_timestamp()`,[tokenHash]);
       if(!row)throw new NotFoundException('Checkout not found');
-      return this.tracking(m,row.order_id);
+      return this.tracking(m,row.order_id,!row.original);
     });
   }
-  private async tracking(m:EntityManager,id:number){
+  private async tracking(m:EntityManager,id:number,readOnly=false){
     const [row]=await m.query(`SELECT 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
       CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END AS status,
       o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",o.currency,o.subtotal_minor AS "subtotalMinor",
       o.discount_minor AS "discountMinor",o.shipping_minor AS "shippingMinor",o.total_minor AS "totalMinor",o.created_at AS "createdAt",
       CASE WHEN r.status='held' THEN r.expires_at ELSE NULL END AS "reservationExpiresAt",
-      a.status AS "paymentAttemptStatus",s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
+      e.status AS "confirmationEmailStatus",a.status AS "paymentAttemptStatus",s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
       g.tracking_expires_at AS "trackingExpiresAt"
       FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
       JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference
-      LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id WHERE o.id=$1`,[id]);
+      LEFT JOIN commerce_guest_order_emails e ON e.order_id=o.id LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id WHERE o.id=$1`,[id]);
     if(!row)throw new NotFoundException('Checkout not found');
     // Explicit customer-facing allowlist. No contacts, address, internal notes, payments, reservations or numeric order IDs.
     return {orderNumber:row.orderNumber,status:row.status,paymentMethod:row.paymentMethod,paymentStatus:row.paymentStatus,currency:row.currency,
       minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
       createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
-      paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
+      confirmationEmailStatus:row.confirmationEmailStatus??null,paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:!readOnly&&this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
       shipmentStatus:row.shipmentStatus,courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
   }
 }

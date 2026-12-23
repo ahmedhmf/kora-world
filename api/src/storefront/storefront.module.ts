@@ -6,7 +6,8 @@ import { CommerceOrdersModule } from '../commerce-orders/commerce-orders.module'
 import { GuestCheckoutController } from './guest-checkout.controller';
 import { GuestCheckoutService } from './guest-checkout.service';
 import { TurnstileVerifier } from './turnstile-verifier';
+import { OrderConfirmationEmail } from './order-confirmation-email';
 import { StorefrontService } from './storefront.service';
 
-@Module({imports:[CommerceListingsModule,WarehouseModule,CommerceOrdersModule],controllers:[StorefrontController,GuestCheckoutController],providers:[StorefrontService,GuestCheckoutService,TurnstileVerifier]})
+@Module({imports:[CommerceListingsModule,WarehouseModule,CommerceOrdersModule],controllers:[StorefrontController,GuestCheckoutController],providers:[StorefrontService,GuestCheckoutService,TurnstileVerifier,OrderConfirmationEmail]})
 export class StorefrontModule {}
