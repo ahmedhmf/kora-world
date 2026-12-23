@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { normalizeAffiliateCode } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
+export const MAX_GUEST_ORDER_ITEMS=20;
 function object(value:unknown,keys:string[]){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)))throw new BadRequestException('Invalid checkout fields');
   return value as Record<string,unknown>;
@@ -26,10 +27,10 @@ export function cart(value:unknown,priced=false){
     const v=object(raw,priced?['slug','productId','quantity','expectedUnitPriceMinor']:['slug','productId','quantity']);
     const slug=text(v.slug,'product slug',120);
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))throw new BadRequestException('Invalid product slug');
-    return {slug,productId:integer(v.productId,'product'),quantity:integer(v.quantity,'quantity',1,20),
+    return {slug,productId:integer(v.productId,'product'),quantity:integer(v.quantity,'quantity',1,MAX_GUEST_ORDER_ITEMS),
       ...(priced?{expectedUnitPriceMinor:integer(v.expectedUnitPriceMinor,'expected retail price')}: {})};
   }).sort((a,b)=>a.productId-b.productId);
-  if(new Set(lines.map(l=>l.productId)).size!==lines.length||lines.reduce((sum,l)=>sum+l.quantity,0)>20)throw new BadRequestException('Choose distinct variants and at most 20 total items');
+  if(new Set(lines.map(l=>l.productId)).size!==lines.length||lines.reduce((sum,l)=>sum+l.quantity,0)>MAX_GUEST_ORDER_ITEMS)throw new BadRequestException('Choose distinct variants and at most 20 total items');
   return lines;
 }
 export function quoteInput(raw:unknown){

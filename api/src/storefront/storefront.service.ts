@@ -3,6 +3,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { CommerceListingsService } from '../commerce-listings/commerce-listings.service';
 import { CatalogProjection, Locale } from '../commerce-listings/listing-policy';
 import { PublicImageVariants } from './public-image-variants';
+import { MAX_GUEST_ORDER_ITEMS } from './guest-checkout-policy';
 import { WarehouseService } from '../warehouse/warehouse.service';
 
 const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -56,13 +57,17 @@ export class StorefrontService {
     return p;
   }
   private imagePath(slug:string,id:string){return '/storefront/v1/products/'+slug+'/media/'+id;}
-  private detailProjection(p:CatalogProjection,flags:Map<number,boolean>,gtins:Map<number,string|null>){
+  private detailProjection(p:CatalogProjection,quantities:Map<number,number>,gtins:Map<number,string|null>){
     // p is already the explicit public projection; construct response fields again for the v1 contract.
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
       ...(p.specifications?.length ? {specifications:p.specifications} : {}),
       ...(p.faqs?.length ? {faqs:p.faqs} : {}),
-      variants:p.variants.map(v=>({productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,availability:flags.get(v.productId)?'in_stock':'out_of_stock'})),
+      variants:p.variants.map(v=>{
+        const maxOrderQuantity=Math.min(MAX_GUEST_ORDER_ITEMS,Math.max(0,quantities.get(v.productId)??0));
+        return {productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,
+          availability:maxOrderQuantity>0?'in_stock':'out_of_stock',maxOrderQuantity};
+      }),
       media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}))};
   }
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
@@ -101,14 +106,14 @@ export class StorefrontService {
     this.enabled();slugCheck(slug);const lang=localeCheck(locale);
     return this.db.transaction('REPEATABLE READ',async m=>{
       const p=await this.getProjection(m,slug,lang);
-      const flags=await this.warehouse.onlineStockFlags(m,p.variants.map(v=>v.productId));
+      const quantities=await this.warehouse.onlineStockQuantities(m,p.variants.map(v=>v.productId));
       // Only selected published SKU IDs are queried; never return construction JSON,
       // packaging files, staff-only identifiers or unselected SKU barcodes.
       const rows: {id:number;barcode:string|null}[]=await m.query(
         "SELECT id, CASE WHEN jsonb_typeof(construction #> '{PackagingSpecs,barcodeEan}')='string' THEN construction #>> '{PackagingSpecs,barcodeEan}' END AS barcode FROM products WHERE id=ANY($1::int[])",
         [p.variants.map(v=>v.productId)]);
       const gtins=new Map(rows.map(row=>[row.id,publicGtin(row.barcode)]));
-      return {...this.detailProjection(p,flags,gtins),locale:lang};
+      return {...this.detailProjection(p,quantities,gtins),locale:lang};
     });
   }
   async media(slug:string,id:string,width?:number):Promise<Buffer>{
