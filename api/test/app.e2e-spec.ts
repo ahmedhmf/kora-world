@@ -392,7 +392,8 @@ describe('AppController (e2e)', () => {
         {productId:other,size:'4',color:'Blue',gtin:null,price:{amountMinor:299900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'out_of_stock'}
       ],media:[{id:a.image,primary:true,path:path+'/'+a.slug+'/media/'+a.image}]});
       expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale'].sort());
-      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability'].sort());
+      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability','maxOrderQuantity'].sort());
+      expect(detail.body.variants.map((v:{maxOrderQuantity:number})=>v.maxOrderQuantity)).toEqual([3,0]);
       expect(detail.body.variants).toHaveLength(2);expect(detail.body.media).toHaveLength(1);
       expect(JSON.stringify(detail.body)).not.toContain('Private');
       const ar=await request(app.getHttpServer()).get(path+'/'+a.slug+'?locale=ar').expect(200);
@@ -421,9 +422,9 @@ describe('AppController (e2e)', () => {
       const reservation=tag+'-public';
       await reservations.reserve({reference:reservation,items:[{productId:sku,quantity:3}]},actor.id);
       const held=await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200);
-      expect(held.body.variants[0].availability).toBe('out_of_stock');
+      expect(held.body.variants[0]).toMatchObject({availability:'out_of_stock',maxOrderQuantity:0});
       await db.query("UPDATE commerce_stock_reservations SET expires_at=clock_timestamp()-interval '1 second' WHERE reference=$1",[reservation]);
-      expect((await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200)).body.variants[0].availability).toBe('in_stock');
+      expect((await request(app.getHttpServer()).get(path+'/'+a.slug).expect(200)).body.variants[0]).toMatchObject({availability:'in_stock',maxOrderQuantity:3});
       // B2B allocations and unallocated physical stock cannot make a SKU available online.
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
