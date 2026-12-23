@@ -234,9 +234,10 @@ export class CommerceOrdersService {
       s.recorded_at AS "recordedAt",u.name AS actor FROM commerce_cod_settlements s LEFT JOIN users u ON u.id=s.actor_id WHERE s.order_id=$1`,[id]);
     const [paymentAttempt]=await m.query('SELECT provider,status,provider_order_id AS "providerOrderId",created_at AS "createdAt" FROM commerce_payment_attempts WHERE order_id=$1',[id]);
     const paymentEvents=await m.query('SELECT transaction_reference AS "reference",amount_minor AS "amountMinor",currency,outcome,received_at AS "receivedAt" FROM commerce_payment_events WHERE order_id=$1 ORDER BY id',[id]);
+    const [confirmationEmail]=await m.query('SELECT status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_order_emails WHERE order_id=$1',[id]);
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,testCheckoutAvailable};
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){

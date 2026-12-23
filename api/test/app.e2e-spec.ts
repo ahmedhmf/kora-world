@@ -2,7 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types';
-import { randomUUID, createHmac } from 'node:crypto';
+import { randomUUID, createHmac, createHash } from 'node:crypto';
 import { DataSource } from 'typeorm';
 import { ProductsService } from '../src/products/products.service';
 import { ProductCategory } from '../src/products/entities/product.entity';
@@ -429,6 +429,7 @@ describe('AppController (e2e)', () => {
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
       const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
+      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED;
       const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
       const sandbox=jest.spyOn(orderService,'guestPaymobAvailable').mockReturnValue(false);
       const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
@@ -438,6 +439,7 @@ describe('AppController (e2e)', () => {
         delete process.env.COMMERCE_CHECKOUT_ENABLED;
         await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(404);
         process.env.COMMERCE_CHECKOUT_ENABLED='true';
+        process.env.COMMERCE_ORDER_EMAIL_ENABLED='true';
         const governorate='Guest '+tag;
         await orderService.saveShippingRate({governorate,rateMinor:5000,freeFromMinor:600000,active:true,revision:0},actor.id);
         expect((await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(200)).body.governorates).toContain(governorate);
@@ -472,6 +474,16 @@ describe('AppController (e2e)', () => {
         const tracked=await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization',token).expect(200);
         expect(tracked.body.orderNumber).toBe(created.body.orderNumber);
         const [linked]=await db.query("SELECT o.id,o.created_by_id,o.reservation_reference,g.token_hash FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id WHERE o.customer_phone='+201098765432'");
+        expect(created.body.confirmationEmailStatus).toBe('queued');
+        const jobs=await db.query('SELECT status FROM commerce_guest_order_emails WHERE order_id=$1',[linked.id]);
+        expect(jobs).toEqual([{status:'queued'}]);
+        const recovery='z'.repeat(43);
+        await db.query("UPDATE commerce_guest_order_emails SET status='sent',recovery_hash=$2 WHERE order_id=$1",[linked.id,createHash('sha256').update(recovery).digest('hex')]);
+        const recovered=await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(200);
+        expect(recovered.body).toMatchObject({orderNumber:created.body.orderNumber,paymentStartAvailable:false,confirmationEmailStatus:'sent'});
+        expect(recovered.body.customerPhone).toBeUndefined();
+        expect(recovered.body.customerEmail).toBeUndefined();
+        expect(recovered.body.shippingAddress).toBeUndefined();
         expect(linked.created_by_id).toBeNull();expect(linked.token_hash).not.toBe(session.body.checkoutToken);
         expect((await orderService.get(linked.id)).guestOrder).toBe(true);
         expect((await reservations.get(linked.reservation_reference)).status).toBe('confirmed');
@@ -491,12 +503,14 @@ describe('AppController (e2e)', () => {
         expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
         await db.query("UPDATE commerce_guest_checkouts SET tracking_expires_at=clock_timestamp()-interval '1 second' WHERE order_id=$1",[linked.id]);
         await expect(guest.get(token)).rejects.toThrow('Checkout not found');
+        await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(404);
         const unused=await guest.session({turnstileToken:'fixture-proof'});
         await db.query("UPDATE commerce_guest_checkouts SET expires_at=clock_timestamp()-interval '1 second' WHERE order_id IS NULL");
         await expect(guest.create('Bearer '+unused.checkoutToken,body)).rejects.toThrow('expired');
       }finally{
         verify.mockRestore();
         sandbox.mockRestore();
+        if(oldEmail===undefined)delete process.env.COMMERCE_ORDER_EMAIL_ENABLED;else process.env.COMMERCE_ORDER_EMAIL_ENABLED=oldEmail;
         if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
       }
       // A stale publication is hidden in all endpoints, even if its status still says published.

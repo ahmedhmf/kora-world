@@ -11,6 +11,7 @@ export interface OnlineOrder extends OrderSummary {
   shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
   payments?:{id:number;kind:'capture'|'refund';provider:string;reference:string;amountMinor:number;currency:'EGP';source:string;recordedAt:string;actor:string|null}[];
   testCheckoutAvailable?:boolean;
+  confirmationEmail?:{status:'queued'|'sending'|'sent'|'failed'|'review'|'cancelled';attempts:number;updatedAt:string;failureCode:string|null}|null;
   paymentAttempt?:{provider:string;status:string;providerOrderId:string|null;createdAt:string}|null;
   paymentEvents?:{reference:string;amountMinor:number;currency:string;outcome:string;receivedAt:string}[];
   codSettlement?:{courier:string;reference:string;grossMinor:number;feeMinor:number;netMinor:number;recordedAt:string;actor:string|null}|null;

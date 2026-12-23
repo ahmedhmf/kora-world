@@ -91,7 +91,9 @@
         @if(o.status==='awaiting_payment'){<p class="rounded-lg bg-amber-950/30 border border-amber-900 p-3 text-sm text-amber-200">Stock hold expires {{o.expiresAt | date:'medium'}}. Refresh before recording payment.</p>}
         @if(o.status==='expired'){<p class="rounded-lg bg-amber-950/30 p-3 text-sm text-amber-200">Reservation expired. Do not record payment against this order.</p>}
         <div class="grid gap-3 sm:grid-cols-2 border-y border-zinc-800 py-3 text-sm">
-          <div><p class="text-xs text-zinc-400">Customer</p><p class="font-medium break-words">{{o.customerName}}</p><p class="break-words">{{o.customerPhone}}</p>@if(o.customerEmail){<p class="break-all">{{o.customerEmail}}</p>}</div>
+          <div><p class="text-xs text-zinc-400">Customer</p><p class="font-medium break-words">{{o.customerName}}</p><p class="break-words">{{o.customerPhone}}</p>@if(o.customerEmail){<p class="break-all">{{o.customerEmail}}</p>}
+            @if(o.confirmationEmail;as email){<p class="text-xs text-zinc-400 mt-2">Order confirmation email</p><p>{{email.status==='sent'?'Accepted by email provider':email.status==='review'?'Delivery uncertain — review Brevo logs':email.status}} · {{email.attempts}} attempt(s)</p>}
+          </div>
           <div><p class="text-xs text-zinc-400">Shipping address</p><p class="break-words">{{o.shippingAddress}}</p><p>{{o.shippingCity}}, {{o.shippingGovernorate}}, Egypt</p></div>
         </div>
         <h3 class="font-semibold">Items</h3>
