@@ -1,0 +1,40 @@
+<div class="p-4 md:p-8 max-w-7xl mx-auto space-y-5">
+ <header><h1 class="text-2xl font-bold text-white">Affiliate performance</h1><p class="text-sm text-zinc-400 mt-1">Referral codes, paid and delivered orders, accrued commissions and estimated campaign contribution.</p></header>
+ @if(error()){<p role="alert" class="p-3 bg-red-950 text-red-200 rounded">{{error()}}</p>}
+ @if(notice()){<p role="status" class="text-green-300 text-sm">{{notice()}}</p>}
+ <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+  <h2 class="font-semibold text-white">Select campaign</h2>
+  @if(campaigns();as p){<div class="flex flex-wrap gap-2">@for(c of p.items;track c.id){<button class="btn" [class.bg-zinc-700]="campaign()===c.id" [disabled]="busy()" (click)="open(c.id)">{{c.name}}</button>}@empty{<p class="text-zinc-400">Create a campaign first.</p>}</div>
+  <div class="flex gap-2"><button class="btn" [disabled]="p.offset===0||busy()" (click)="loadCampaigns(p.offset-p.limit)">Previous</button><button class="btn" [disabled]="p.offset+p.limit>=p.total||busy()" (click)="loadCampaigns(p.offset+p.limit)">Next</button></div>}
+ </section>
+ @if(campaign()!==null){
+ <section class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+ @for(metric of [{label:'Paid & delivered orders',value:totals().orders,amount:false},{label:'Net merchandise revenue',value:totals().revenue,amount:true},{label:'Accrued commissions',value:totals().commission,amount:true},{label:'Dispatched gift cost',value:totals().gifts,amount:true}];track metric.label){
+ <div class="bg-zinc-950 border border-zinc-800 rounded-xl p-4"><p class="text-xs text-zinc-400">{{metric.label}}</p><p class="text-xl text-white font-semibold mt-2">{{metric.amount?(metric.value/100|currency:'EGP':'code'):metric.value}}</p></div>}
+ </section>
+ <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 text-zinc-300 text-sm space-y-2">
+  <p>Estimated contribution: <strong class="text-white">{{totals().profit===null?'Incomplete costs':(totals().profit!/100|currency:'EGP':'code')}}</strong> · Marketing ROI: <strong>{{totals().roi===null?'Not available':(totals().roi!|number:'1.0-1')+'%'}}</strong></p>
+  <p>Net merchandise revenue less entered direct order costs, dispatched gifts and accrued commissions. Revenue excludes shipping and discounts; direct cost should include product cost, tax, fees and net delivery expenses. {{totals().missing}} earned orders lack direct costs. Estimates, not accounting profit or payouts.</p>
+ </section>
+ @if(form();as f){<form class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 grid md:grid-cols-4 gap-3 items-end" #editor="ngForm" (ngSubmit)="save()">
+  <label class="field">Referral code<input class="control uppercase" name="code" [(ngModel)]="f.code" required pattern="[A-Za-z0-9][A-Za-z0-9-]{2,23}" [readOnly]="f.revision!==undefined"></label>
+  <label class="field">Customer discount (%)<input class="control" name="discount" type="number" min="0" max="50" step=".01" required [(ngModel)]="f.discount"></label>
+  <label class="field">Commission (%)<input class="control" name="commission" type="number" min="0" max="50" step=".01" required [(ngModel)]="f.commission"></label>
+  <label class="field"><span>Enabled</span><input type="checkbox" name="enabled" [(ngModel)]="f.enabled"></label>
+  <div class="flex gap-2"><button class="btn" type="button" [disabled]="busy()" (click)="form.set(null)">Cancel</button><button class="btn bg-zinc-700" [disabled]="busy()||editor.invalid" type="submit">Save code</button></div>
+ </form>}
+ <section class="bg-zinc-950 border border-zinc-800 rounded-xl overflow-x-auto">
+  <table class="w-full text-sm text-left"><thead class="text-zinc-400"><tr><th class="p-3">Creator</th><th class="p-3">Code</th><th class="p-3">Discount / commission</th><th class="p-3">Earned / orders</th><th class="p-3">Revenue</th><th class="p-3">Commission</th><th class="p-3">Actions</th></tr></thead><tbody class="divide-y divide-zinc-800">
+  @for(r of rows();track r.participantId){<tr class="text-zinc-200"><td class="p-3">{{r.creatorName}}<p class="text-xs text-zinc-400">{{r.participantStatus}}</p></td><td class="p-3">{{r.code||'No code'}} @if(r.code){<p class="text-xs">{{r.enabled?'Enabled':'Disabled'}}</p>}</td><td class="p-3">{{(r.discountBps??0)/100}}% / {{(r.commissionBps??0)/100}}%</td><td class="p-3">{{r.earnedOrders}} / {{r.orders}}</td><td class="p-3 whitespace-nowrap">{{(+r.revenueMinor)/100|currency:'EGP':'code'}}</td><td class="p-3 whitespace-nowrap">{{(+r.commissionMinor)/100|currency:'EGP':'code'}}</td><td class="p-3"><div class="flex flex-wrap gap-2">@if(admin){<button class="btn" [disabled]="busy()" (click)="start(r)">{{r.code?'Edit':'Create'}}</button>}@if(r.code){<button class="btn" (click)="copy(r.code)">Copy link</button><a class="btn" [href]="link(r.code)" target="_blank" rel="noopener">Open</a><button class="btn" [disabled]="busy()" (click)="showOrders(r)">Orders</button>}</div></td></tr>}
+  @empty{<tr><td class="p-4 text-zinc-400" colspan="7">No participants in this campaign.</td></tr>}
+  </tbody></table>
+ </section>
+ @if(selected();as r){<section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 space-y-3">
+  <div class="flex justify-between"><h2 class="text-white font-semibold">{{r.creatorName}} — attributed orders</h2><button class="btn" (click)="selected.set(null);sales.set(null)">Close</button></div>
+  @if(sales();as page){@for(s of page.items;track s.id){<div class="border border-zinc-800 rounded p-3 text-zinc-200 flex flex-wrap gap-3 items-center justify-between"><div><strong>{{s.orderNumber}}</strong><p class="text-xs text-zinc-400">{{s.paymentStatus}} · {{s.shipmentStatus||s.state}} · {{s.earned?'Commission accrued':'Not earned'}}</p></div><div>Revenue {{s.revenueMinor/100|currency:'EGP':'code'}}<p class="text-xs">Commission {{(s.earned?s.commissionMinor:0)/100|currency:'EGP':'code'}}</p></div><div>Direct cost {{s.directCostMinor===null?'Unknown':(s.directCostMinor/100|currency:'EGP':'code')}}</div>@if(admin){<button class="btn" [disabled]="busy()" (click)="cost(s)">Edit cost</button>}
+  @if(editCost();as f){@if(f.id===s.id){<form class="flex flex-wrap items-end gap-2" (ngSubmit)="saveCost()"><label class="field">Direct cost (EGP)<input class="control" name="egp" type="number" min="0" step=".01" [(ngModel)]="f.egp"></label><button class="btn" type="submit" [disabled]="busy()">Save</button><button class="btn" type="button" (click)="editCost.set(null)">Cancel</button></form>}}
+  </div>}@empty{<p class="text-zinc-400">No attributed orders.</p>}
+  @if(page.nextBefore){<button class="btn" [disabled]="busy()" (click)="showOrders(r,page.nextBefore)">Next orders</button>}}
+ </section>}
+ }
+</div>

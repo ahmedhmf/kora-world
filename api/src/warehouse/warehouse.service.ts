@@ -255,6 +255,10 @@ export class WarehouseService {
   }
 
   async record(warehouseId: number, action: StockAction, dto: StockInput, userId: number) {
+    return this.db.transaction(manager => this.recordInTransaction(manager, warehouseId, action, dto, userId));
+  }
+
+  async recordInTransaction(manager: EntityManager, warehouseId: number, action: StockAction, dto: StockInput, userId: number) {
     this.positiveId(warehouseId, 'warehouse');
     this.positiveId(dto?.locationId, 'location');
     this.positiveId(dto?.productId, 'product');
@@ -268,35 +272,76 @@ export class WarehouseService {
     if ((dto.reference?.length || 0) > 160 || (dto.notes?.length || 0) > 2000)
       throw new BadRequestException('Reference or notes too long');
     const delta = action === 'issue' ? -dto.quantity : dto.quantity;
-    return this.db.transaction(async manager => {
-      const location = await manager.query(`
-        SELECT l.id FROM warehouse_locations l JOIN warehouse_sites w ON w.id = l.warehouse_id
-        WHERE l.id = $1 AND l.warehouse_id = $2 AND l.is_active AND w.is_active
-      `, [dto.locationId, warehouseId]);
-      if (!location.length) throw new NotFoundException('Active warehouse location not found');
-      if (!(await manager.query('SELECT id FROM products WHERE id = $1', [dto.productId])).length)
-        throw new NotFoundException('Product not found');
-      await manager.query(`
-        INSERT INTO warehouse_stock (location_id, product_id, quantity)
-        VALUES ($1, $2, 0) ON CONFLICT (location_id, product_id) DO NOTHING
-      `, [dto.locationId, dto.productId]);
-      const [balance] = await manager.query(
-        'SELECT quantity FROM warehouse_stock WHERE location_id = $1 AND product_id = $2 FOR UPDATE',
-        [dto.locationId, dto.productId],
-      );
-      if (balance.quantity + delta < 0) throw new BadRequestException('Insufficient warehouse stock');
-      await manager.query(
-        'UPDATE warehouse_stock SET quantity = quantity + $3 WHERE location_id = $1 AND product_id = $2',
-        [dto.locationId, dto.productId, delta],
-      );
-      const [movement] = await manager.query(`
-        INSERT INTO warehouse_movements
-          (warehouse_id, location_id, product_id, quantity_change, movement_type, reference, notes, performed_by_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *
-      `, [warehouseId, dto.locationId, dto.productId, delta, action, dto.reference?.trim() || null,
-        dto.notes?.trim() || null, userId]);
-      return { movement, quantityBefore: balance.quantity, quantityAfter: balance.quantity + delta };
-    });
+    const location = await manager.query(`
+      SELECT l.id FROM warehouse_locations l JOIN warehouse_sites w ON w.id = l.warehouse_id
+      WHERE l.id = $1 AND l.warehouse_id = $2 AND l.is_active AND w.is_active
+    `, [dto.locationId, warehouseId]);
+    if (!location.length) throw new NotFoundException('Active warehouse location not found');
+    if (!(await manager.query('SELECT id FROM products WHERE id = $1', [dto.productId])).length)
+      throw new NotFoundException('Product not found');
+    await manager.query(`
+      INSERT INTO warehouse_stock (location_id, product_id, quantity)
+      VALUES ($1, $2, 0) ON CONFLICT (location_id, product_id) DO NOTHING
+    `, [dto.locationId, dto.productId]);
+    const [balance] = await manager.query(
+      'SELECT quantity FROM warehouse_stock WHERE location_id = $1 AND product_id = $2 FOR UPDATE',
+      [dto.locationId, dto.productId],
+    );
+    if (balance.quantity + delta < 0) throw new BadRequestException('Insufficient warehouse stock');
+    await manager.query(
+      'UPDATE warehouse_stock SET quantity = quantity + $3 WHERE location_id = $1 AND product_id = $2',
+      [dto.locationId, dto.productId, delta],
+    );
+    const [movement] = await manager.query(`
+      INSERT INTO warehouse_movements
+        (warehouse_id, location_id, product_id, quantity_change, movement_type, reference, notes, performed_by_id)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *
+    `, [warehouseId, dto.locationId, dto.productId, delta, action, dto.reference?.trim() || null,
+      dto.notes?.trim() || null, userId]);
+    return { movement, quantityBefore: balance.quantity, quantityAfter: balance.quantity + delta };
+  }
+
+  // Gifts may only consume unallocated free stock. Serialize with online reservations and allocation changes
+  // using their product/stock lock order, then reuse the existing audited issue path in the caller's transaction.
+  async issueMarketingGiftInTransaction(manager: EntityManager, items: Array<StockInput & {warehouseId:number}>, reference: string, userId: number) {
+    if (!items.length || items.some(i=>!Number.isSafeInteger(i.quantity)||i.quantity<1||i.quantity>1000) ||
+      new Set(items.map(i=>`${i.productId}:${i.locationId}`)).size!==items.length)
+      throw new BadRequestException('Marketing gifts require unique product/location lines and positive quantities');
+    const ordered = [...items].sort((a,b)=>a.productId-b.productId || a.locationId-b.locationId);
+    const productIds = [...new Set(ordered.map(i=>i.productId))];
+    for (const productId of productIds) {
+      const [product] = await manager.query('SELECT id,is_active FROM products WHERE id=$1 FOR NO KEY UPDATE',[productId]);
+      if (!product?.is_active) throw new ConflictException('Gift product is inactive or missing');
+    }
+    await manager.query('SELECT location_id,product_id FROM warehouse_stock WHERE product_id=ANY($1::int[]) ORDER BY product_id,location_id FOR UPDATE',[productIds]);
+    for (const productId of productIds) {
+      const locations: Array<{locationId:number;warehouseId:number;free:number}> = await manager.query(`
+        SELECT s.location_id AS "locationId",l.warehouse_id AS "warehouseId",
+          GREATEST(s.quantity-warehouse_reserved_peak(s.location_id,s.product_id,NULL,statement_timestamp(),'infinity'::timestamptz,NULL)
+            -commerce_reserved_quantity(s.location_id,s.product_id),0)::int AS free
+        FROM warehouse_stock s JOIN warehouse_locations l ON l.id=s.location_id AND l.is_active
+        JOIN warehouse_sites w ON w.id=l.warehouse_id AND w.is_active WHERE s.product_id=$1
+      `,[productId]);
+      const [plan] = await manager.query('SELECT online,b2b,retail,buffer FROM commerce_channel_allocation_revisions WHERE product_id=$1 ORDER BY revision DESC LIMIT 1',[productId]);
+      const [holds] = await manager.query(`SELECT coalesce(sum(l.quantity),0)::int AS held FROM commerce_stock_reservation_lines l
+        JOIN commerce_stock_reservations r USING(reference) WHERE l.product_id=$1
+        AND (r.status='confirmed' OR (r.status='held' AND r.expires_at>statement_timestamp()))`,[productId]);
+      const free = locations.reduce((sum,l)=>sum+Number(l.free),0);
+      const allocated = plan ? Math.max(0,Number(plan.online)-Number(holds.held))+Number(plan.b2b)+Number(plan.retail)+Number(plan.buffer) : 0;
+      const lines = ordered.filter(line=>line.productId===productId);
+      if (lines.reduce((sum,line)=>sum+line.quantity,0)>Math.max(0,free-allocated))
+        throw new ConflictException('Insufficient unallocated stock for gift product '+productId);
+      for (const line of lines) {
+        const loc=locations.find(l=>l.locationId===line.locationId && l.warehouseId===line.warehouseId);
+        if (!loc || loc.free<line.quantity) throw new ConflictException('Insufficient unreserved stock at the selected gift location');
+      }
+    }
+    const result: Array<{productId:number;locationId:number;movementId:string}> = [];
+    for (const line of ordered) {
+      const issued = await this.recordInTransaction(manager,line.warehouseId,'issue',{...line,reference,notes:'Marketing gift dispatch'},userId);
+      result.push({productId:line.productId,locationId:line.locationId,movementId:String(issued.movement.id)});
+    }
+    return result;
   }
 
   async transfer(warehouseId: number, dto: { fromLocationId: number; toLocationId: number; productId: number; quantity: number; notes?: string }, userId: number) {

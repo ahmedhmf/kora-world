@@ -1,4 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { normalizeAffiliateCode } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
 function object(value:unknown,keys:string[]){
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!keys.includes(k)))throw new BadRequestException('Invalid checkout fields');
@@ -32,25 +33,29 @@ export function cart(value:unknown,priced=false){
   return lines;
 }
 export function quoteInput(raw:unknown){
-  const b=object(raw,['items','governorate','locale']);
+  const b=object(raw,['items','governorate','locale','affiliateCode']);
   const locale=b.locale??'en';
   if(locale!=='en'&&locale!=='ar')throw new BadRequestException('Invalid locale');
-  return {items:cart(b.items),governorate:text(b.governorate,'governorate',100),locale:locale as 'en'|'ar'};
+  return {items:cart(b.items),governorate:text(b.governorate,'governorate',100),locale:locale as 'en'|'ar',affiliateCode:normalizeAffiliateCode(b.affiliateCode)};
 }
 export function orderInput(raw:unknown){
-  const b=object(raw,['items','governorate','locale','customerName','customerEmail','customerPhone','shippingAddress','shippingCity','paymentMethod','expectedShippingMinor']);
+  const b=object(raw,['items','governorate','locale','customerName','customerEmail','customerPhone','shippingAddress','shippingCity','paymentMethod','expectedShippingMinor','expectedDiscountMinor','affiliateCode']);
   const locale=b.locale??'en';
   if(locale!=='en'&&locale!=='ar')throw new BadRequestException('Invalid locale');
   if(b.paymentMethod!=='cod'&&b.paymentMethod!=='prepaid')throw new BadRequestException('Invalid payment method');
+  const affiliateCode=normalizeAffiliateCode(b.affiliateCode);
+  const expectedDiscountMinor=affiliateCode?integer(b.expectedDiscountMinor,'discount quote',0):b.expectedDiscountMinor===undefined?undefined:integer(b.expectedDiscountMinor,'discount quote',0,0);
   const email=b.customerEmail===undefined||b.customerEmail===null||b.customerEmail===''?undefined:text(b.customerEmail,'email',254);
   if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw new BadRequestException('Invalid email');
   if(b.paymentMethod==='prepaid'&&!email)throw new BadRequestException('Email is required for prepaid orders');
   return {items:cart(b.items,true).map(l=>({...l,expectedUnitPriceMinor:l.expectedUnitPriceMinor!})),governorate:text(b.governorate,'governorate',100),
     locale:locale as 'en'|'ar',paymentMethod:b.paymentMethod as 'cod'|'prepaid',customerName:text(b.customerName,'customer name',160,2),customerEmail:email,customerPhone:normalizePhone(b.customerPhone),
-    shippingAddress:text(b.shippingAddress,'delivery address',500,8),shippingCity:text(b.shippingCity,'city',100,2),expectedShippingMinor:integer(b.expectedShippingMinor,'shipping quote',0)};
+    shippingAddress:text(b.shippingAddress,'delivery address',500,8),shippingCity:text(b.shippingCity,'city',100,2),expectedShippingMinor:integer(b.expectedShippingMinor,'shipping quote',0),
+    ...(affiliateCode?{affiliateCode,expectedDiscountMinor}:{})};
 }
 export function challengeInput(raw:unknown){return text(object(raw,['turnstileToken']).turnstileToken,'challenge token',2048);}
 export function bearerToken(value:unknown){
   if(typeof value!=='string'||!/^Bearer [A-Za-z0-9_-]{43}$/.test(value))throw new NotFoundException('Checkout not found');
   return value.slice(7);
 }
+

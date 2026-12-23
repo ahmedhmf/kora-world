@@ -4,6 +4,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { CommerceReservationsService } from '../warehouse/commerce-reservations.service';
 import { PaymentProvider, PaymobPaymentProvider } from './payment-provider';
 
+import { resolveAffiliate,recordAffiliate,priceAffiliate } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
 const STATES=['awaiting_payment','confirmed','fulfilled','cancelled','expired'] as const;
 type LineInput={productId:number;quantity:number;expectedUnitPriceMinor:number};
@@ -181,7 +182,7 @@ export class CommerceOrdersService {
     if(!summary)throw new NotFoundException('Online order not found');
     const [detail]=await m.query(`SELECT customer_phone AS "customerPhone", customer_email AS "customerEmail",
       shipping_address AS "shippingAddress", shipping_city AS "shippingCity", shipping_governorate AS "shippingGovernorate",
-      shipping_country AS "shippingCountry", subtotal_minor AS "subtotalMinor", shipping_minor AS "shippingMinor",
+      shipping_country AS "shippingCountry", subtotal_minor AS "subtotalMinor", shipping_minor AS "shippingMinor", discount_minor AS "discountMinor",
       payment_reference AS "paymentReference", refund_reference AS "refundReference", cancel_reason AS "cancelReason",
       reservation_reference AS "reservationReference",shipping_mode AS "shippingMode",shipping_workflow AS "shippingWorkflow",updated_at AS "updatedAt" FROM commerce_orders WHERE id=$1`,[id]);
     const lines=await m.query(`SELECT product_id AS "productId",article_number AS "articleNumber",product_name AS "productName",size_label AS "sizeLabel",
@@ -209,11 +210,14 @@ export class CommerceOrdersService {
     return this.db.transaction('READ COMMITTED',m=>this.createInTransaction(m,dto,userId));
   }
   // The guest workflow owns this transaction and validates the public catalog after the core locks.
-  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>){
+  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>,referral?:{code:string;expectedDiscountMinor:number}){
       const input=parse(dto),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-order:'||$1,0))",[input.requestKey]);
       const [old]=await m.query('SELECT id,request_hash FROM commerce_orders WHERE request_key=$1',[input.requestKey]);
       if(old){if(guestValidate)throw new ConflictException('Checkout request already exists');if(old.request_hash!==hash)throw new ConflictException('Order request key already used for different details');return this.read(m,old.id);}
+      if(referral&&!guestValidate)throw new BadRequestException('Referral is only available in guest checkout');
+      // Lock campaign terms before inventory, matching campaign gift lock order.
+      const terms=await resolveAffiliate(m,referral?.code,1,true);
       const reference='order:'+input.requestKey;
       await this.reservations.reserveInTransaction(m,{reference,items:input.items.map(i=>({productId:i.productId,quantity:i.quantity}))},userId,true);
       // Reservation locked every product before we read its authoritative retail price.
@@ -233,17 +237,21 @@ export class CommerceOrdersService {
         if(!Number.isSafeInteger(subtotal)||subtotal>MAX||subtotal+input.shippingMinor>MAX)throw new BadRequestException('Order total is too large');
         priced.push({item,article:p.article_number,name:p.name,size:p.size,color:p.color,amount:p.amount_minor,total});
       }
-      const rate=input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal,true):null;
+      const affiliate=terms?priceAffiliate(terms,subtotal):null;
+      const discount=affiliate?.discountMinor??0;
+      if(referral&&discount!==referral.expectedDiscountMinor)throw new ConflictException('Referral discount changed; refresh the quote');
+      const rate=input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal-discount,true):null;
       if(rate&&rate.shippingMinor!==input.shippingMinor)throw new ConflictException('Shipping quote changed; refresh');
       if(guestValidate)await guestValidate(m);
       const cod=input.paymentMethod==='cod',confirmCod=cod;
       if(confirmCod)await this.reservations.transitionInTransaction(m,reference,'confirm',userId,true);
       const [order]=await m.query(`INSERT INTO commerce_orders(request_key,request_hash,reservation_reference,customer_name,customer_phone,customer_email,
-        shipping_address,shipping_city,shipping_governorate,subtotal_minor,shipping_minor,total_minor,created_by_id,payment_method,state,shipping_mode,shipping_rate_id,shipping_rate_revision)
-        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,[input.requestKey,hash,reference,input.customerName,input.customerPhone,input.customerEmail,
-        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal+input.shippingMinor,userId,cod?'cod':'prepaid',confirmCod?'confirmed':'awaiting_payment',input.shippingMode??'manual',rate?.rateId??null,rate?.revision??null]);
+        shipping_address,shipping_city,shipping_governorate,subtotal_minor,shipping_minor,total_minor,created_by_id,payment_method,state,shipping_mode,shipping_rate_id,shipping_rate_revision,discount_minor)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,[input.requestKey,hash,reference,input.customerName,input.customerPhone,input.customerEmail,
+        input.shippingAddress,input.shippingCity,input.shippingGovernorate,subtotal,input.shippingMinor,subtotal-discount+input.shippingMinor,userId,cod?'cod':'prepaid',confirmCod?'confirmed':'awaiting_payment',input.shippingMode??'manual',rate?.rateId??null,rate?.revision??null,discount]);
       for(const p of priced)await m.query(`INSERT INTO commerce_order_lines(order_id,product_id,article_number,product_name,size_label,color_label,quantity,unit_price_minor,line_total_minor,price_list_code)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EG-RETAIL-EGP')`,[order.id,p.item.productId,p.article,p.name,p.size,p.color,p.item.quantity,p.amount,p.total]);
+      await recordAffiliate(m,order.id,affiliate);
       await this.history(m,order.id,'created',userId);
       if(confirmCod)await this.history(m,order.id,'cod_confirmed',userId);
       return this.read(m,order.id);
@@ -351,3 +359,4 @@ export class CommerceOrdersService {
     });}catch(e){if((e as {code?:string})?.code==='23505')throw new ConflictException('External payment, refund or tracking reference already recorded');throw e;}
   }
 }
+

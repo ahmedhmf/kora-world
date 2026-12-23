@@ -1,0 +1,149 @@
+<div class="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div>
+      <p class="text-sm text-zinc-400">Marketing</p>
+      <h1 class="text-2xl font-bold text-white mt-1">Influencer Database</h1>
+      <p class="text-sm text-zinc-400 mt-1">Manage creators, verify their public profiles and track collaborations.</p>
+    </div>
+    <button type="button" class="px-5 py-2.5 bg-white text-zinc-900 rounded-lg text-sm font-semibold hover:bg-zinc-200"
+      [disabled]="!!draft() || saving()" (click)="add()">+ Add creator</button>
+  </header>
+
+  @if (notice()) { <p role="status" class="text-emerald-300 bg-emerald-950/30 border border-emerald-800 rounded-lg p-3">{{ notice() }}</p> }
+  @if (error()) { <p role="alert" class="text-red-300 bg-red-950/30 border border-red-800 rounded-lg p-3">{{ error() }}</p> }
+
+  @if (draft(); as form) {
+    <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6" aria-labelledby="editor-title">
+      <h2 id="editor-title" tabindex="-1" class="text-lg font-semibold text-white mb-4">{{ editId() === null ? 'Add creator' : 'Edit creator' }}</h2>
+      <form #editor="ngForm" (ngSubmit)="save(form)" class="space-y-5">
+        <fieldset [disabled]="saving()" class="space-y-5">
+          <div class="grid md:grid-cols-3 gap-4">
+            <label class="field">Creator name<input class="control" required maxlength="150" name="name" [(ngModel)]="form.name"></label>
+            <label class="field">Country (ISO code)<input class="control uppercase" required maxlength="2" pattern="[A-Za-z]{2}" name="country" [(ngModel)]="form.country" placeholder="EG"></label>
+            <label class="field">City<input class="control" maxlength="100" name="city" [(ngModel)]="form.city" placeholder="Cairo"></label>
+            <label class="field">Content category<input class="control" maxlength="100" name="category" [(ngModel)]="form.category" placeholder="Football skills"></label>
+            <label class="field">Public business email<input class="control" type="email" email maxlength="254" name="businessEmail" [(ngModel)]="form.businessEmail"></label>
+            <label class="field">Collaboration status<select class="control" name="status" [(ngModel)]="form.status">
+              @for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
+            </select></label>
+          </div>
+          <label class="field">Notes<textarea class="control" rows="3" maxlength="5000" name="notes" [(ngModel)]="form.notes" placeholder="Collaboration preferences, follow-up notes…"></textarea></label>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-semibold text-white">Social media profiles</h3>
+            <button type="button" class="secondary" [disabled]="form.profiles.length >= 20" (click)="addProfile(form)">+ Add profile</button>
+          </div>
+          @for (profile of form.profiles; track profile; let index = $index) {
+            <div class="border border-zinc-800 bg-zinc-900/40 rounded-lg p-4 space-y-4">
+              <div class="flex justify-between items-center"><span class="text-white font-medium">Profile {{ index + 1 }}</span>
+                <button class="text-red-300 text-sm" type="button" (click)="removeProfile(form, index)">Remove profile</button></div>
+              <div class="grid md:grid-cols-3 gap-4">
+                <label class="field">Platform<select class="control capitalize" [name]="'platform'+index" [(ngModel)]="profile.platform" (ngModelChange)="clearVerification(profile)">
+                  @for (platform of platforms; track platform) { <option [value]="platform">{{ platform | titlecase }}</option> }
+                </select></label>
+                <label class="field">Username<input class="control" [name]="'username'+index" required maxlength="150" [(ngModel)]="profile.username" (ngModelChange)="clearVerification(profile)" placeholder="@creator"></label>
+                <label class="field">Followers (optional)<input class="control" type="number" min="0" max="2147483647" step="1" [name]="'followers'+index" [(ngModel)]="profile.followers" (ngModelChange)="clearVerification(profile)" placeholder="Unknown"></label>
+                <label class="field md:col-span-3">Profile URL<input class="control" type="url" required pattern="https?://.+" maxlength="2048" [name]="'profileUrl'+index" [(ngModel)]="profile.profileUrl" (ngModelChange)="clearVerification(profile)" placeholder="https://..."></label>
+                <label class="field md:col-span-3">Evidence / source URL<input class="control" type="url" pattern="https?://.+" maxlength="2048" [required]="profile.verified" [name]="'sourceUrl'+index" [(ngModel)]="profile.sourceUrl" (ngModelChange)="clearVerification(profile)" placeholder="Public page confirming the details"></label>
+              </div>
+              <label class="flex items-start gap-2 text-sm text-zinc-300">
+                <input type="checkbox" class="mt-1" [name]="'verified'+index" [(ngModel)]="profile.verified">
+                <span>Manually verified against the source <span class="block text-xs text-zinc-400">Check this only after confirming the profile and available metrics. Editing profile fields clears verification.</span></span>
+              </label>
+            </div>
+          } @empty { <p class="text-zinc-400 text-sm">No profiles added. Add one when you have a public profile link.</p> }
+        </fieldset>
+        @if (formError()) { <p role="alert" class="text-red-300 text-sm">{{ formError() }}</p> }
+        <div class="flex gap-3 justify-end">
+          <button type="button" class="secondary" [disabled]="saving()" (click)="cancel()">Cancel</button>
+          <button type="submit" class="px-5 py-2.5 bg-white text-zinc-900 rounded-lg font-semibold text-sm" [disabled]="editor.invalid || saving()">{{ saving() ? 'Saving…' : 'Save creator' }}</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <form class="bg-zinc-900/40 border border-zinc-800 rounded-xl p-4 space-y-4"  #filterForm="ngForm" (ngSubmit)="applyFilters()">
+    <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <label class="field sm:col-span-2">Search<input class="control" name="search" [(ngModel)]="filters.search" maxlength="150" placeholder="Name, handle, city or category"></label>
+      <label class="field">Status<select class="control" name="statusFilter" [(ngModel)]="filters.status">
+        <option value="">All statuses</option>
+        @for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }
+      </select></label>
+      <label class="field">Platform<select class="control" name="platformFilter" [(ngModel)]="filters.platform">
+        <option value="">All platforms</option>
+        @for (platform of platforms; track platform) { <option [value]="platform">{{ platform | titlecase }}</option> }
+      </select></label>
+      <label class="field">Country<input class="control uppercase" name="countryFilter" maxlength="2" pattern="[A-Za-z]{2}" [(ngModel)]="filters.country" placeholder="All countries"></label>
+      <label class="field">Source verification<select class="control" name="verificationFilter" [(ngModel)]="filters.verification">
+        <option value="">Any profile</option><option value="verified">Verified profile</option><option value="unverified">Unverified profile</option>
+      </select></label>
+      <label class="field">Min. followers<input class="control" type="number" min="0" step="1" name="minFollowers" [(ngModel)]="filters.minFollowers" placeholder="Any"></label>
+      <label class="field">Max. followers<input class="control" type="number" min="0" step="1" name="maxFollowers" [(ngModel)]="filters.maxFollowers" placeholder="Any"></label>
+    </div>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="secondary" (click)="resetFilters()">Clear filters</button>
+      <button type="submit" [disabled]="filterForm.invalid" class="secondary bg-zinc-800">Apply filters</button>
+    </div>
+  </form>
+
+  @if (deleteTarget(); as target) {
+    <div id="delete-confirmation" tabindex="-1" role="alert" class="border border-red-800 bg-red-950/30 rounded-lg p-4 flex flex-wrap items-center gap-3">
+      <p class="text-sm text-red-200 flex-1">Delete {{ target.name }} and all their profiles? This cannot be undone.</p>
+      <button type="button" class="secondary" [disabled]="saving()" (click)="deleteTarget.set(null)">Cancel</button>
+      <button type="button" class="bg-red-700 text-white rounded-lg px-4 py-2 text-sm" [disabled]="saving()" (click)="remove(target)">Confirm delete</button>
+    </div>
+  }
+
+  <section class="border border-zinc-800 rounded-xl bg-zinc-950 overflow-hidden" aria-label="Influencers">
+    <div class="flex items-center justify-between p-4 border-b border-zinc-800 text-sm">
+      <h2 class="text-white font-semibold">Creators <span class="text-zinc-400 font-normal">({{ total() }})</span></h2>
+      @if (loading()) { <span role="status" class="text-zinc-400">Loading…</span> }
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-sm">
+        <thead class="bg-zinc-900 text-zinc-400"><tr>
+          <th class="p-4">Creator</th><th class="p-4">Profiles / followers</th><th class="p-4">Collaboration</th><th class="p-4">Actions</th>
+        </tr></thead>
+        <tbody class="divide-y divide-zinc-800">
+          @for (creator of items(); track creator.id) {
+            <tr class="align-top">
+              <td class="p-4 min-w-44">
+                <p class="font-semibold text-white">{{ creator.name }}</p>
+                <p class="text-xs text-zinc-400 mt-1">{{ creator.city ? creator.city + ', ' : '' }}{{ creator.country }}{{ creator.category ? ' · ' + creator.category : '' }}</p>
+                @if (creator.businessEmail) { <a class="text-xs text-zinc-300 break-all hover:underline" [href]="'mailto:' + creator.businessEmail">{{ creator.businessEmail }}</a> }
+              </td>
+              <td class="p-4 space-y-3 min-w-52">
+                @for (profile of creator.profiles; track profile.id) {
+                  <div class="space-y-1">
+                    <a class="text-white hover:underline break-all" [href]="profile.profileUrl" target="_blank" rel="noopener noreferrer">{{ profile.platform | titlecase }} · @{{ profile.username }}</a>
+                    <p class="text-xs text-zinc-400">{{ profile.followers === null ? 'Followers unknown' : (profile.followers | number) + ' followers' }}</p>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                      @if (profile.verifiedAt) { <span class="text-emerald-300">Verified {{ profile.verifiedAt | date:'mediumDate' }}</span> }
+                      @else { <span class="text-zinc-400">Unverified</span> }
+                      @if (profile.sourceUrl) { <a class="text-blue-300 hover:underline" [href]="profile.sourceUrl" target="_blank" rel="noopener noreferrer">Source</a> }
+                    </div>
+                  </div>
+                } @empty { <span class="text-zinc-500">No profiles</span> }
+              </td>
+              <td class="p-4"><span class="inline-block px-2.5 py-1 bg-zinc-900 border border-zinc-700 text-zinc-200 rounded-full text-xs whitespace-nowrap">{{ statusLabel(creator.status) }}</span></td>
+              <td class="p-4">
+                <div class="flex gap-3">
+                  <button type="button" class="text-zinc-200 hover:underline" [disabled]="!!draft() || saving() || !!deleteTarget()" (click)="edit(creator)">View / edit</button>
+                  <button type="button" class="text-red-300 hover:underline" [disabled]="!!draft() || saving() || !!deleteTarget()" (click)="confirmDelete(creator)">Delete</button>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            @if (!loading()) { <tr><td colspan="4" class="p-8 text-center text-zinc-400">{{ error() ? 'Unable to display creators.' : 'No creators found. Adjust your filters or add a creator.' }}</td></tr> }
+          }
+        </tbody>
+      </table>
+    </div>
+    <footer class="flex flex-wrap justify-between items-center gap-3 p-4 border-t border-zinc-800 text-sm text-zinc-400">
+      <span>{{ total() ? offset() + 1 : 0 }}–{{ offset() + items().length }} of {{ total() }}</span>
+      <div class="flex gap-2">
+        <button type="button" class="secondary" [disabled]="loading() || offset() === 0" (click)="load(offset() - pageSize)">Previous</button>
+        <button type="button" class="secondary" [disabled]="loading() || offset() + pageSize >= total()" (click)="load(offset() + pageSize)">Next</button>
+      </div>
+    </footer>
+  </section>
+</div>

@@ -1,0 +1,146 @@
+<div class="max-w-7xl mx-auto p-4 md:p-8 space-y-6">
+ <header class="flex flex-wrap justify-between items-start gap-4">
+  <div><h1 class="text-2xl md:text-3xl font-semibold text-white tracking-tight">Marketing Command Center</h1>
+   <p class="text-sm text-zinc-400 mt-1">Weekly results, campaign budgets and the next actions for your team.</p></div>
+  <div class="flex items-center gap-3 flex-wrap">
+   @if(snapshot();as d){<span class="text-xs text-zinc-400">Updated {{asOf(d.window.asOf)}} · Cairo</span>}
+   <button class="control" type="button" [disabled]="loading()" (click)="refresh()">{{loading()?'Refreshing…':'Refresh'}}</button>
+  </div>
+ </header>
+ @if(error()){<p role="alert" class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-red-200 text-sm">{{error()}} @if(snapshot()){ The values below are from the last successful refresh.}</p>}
+ @if(snapshot();as d){
+  <section class="space-y-3" aria-labelledby="weekly-title">
+   <div class="flex flex-wrap items-end justify-between gap-2">
+    <div><h2 id="weekly-title" class="text-lg font-semibold text-white">Weekly performance</h2>
+      <p class="text-xs text-zinc-400">{{displayDay(d.window.currentFrom)}} – {{displayDay(d.window.currentTo)}} · previous {{displayDay(d.window.previousFrom)}} – {{displayDay(d.window.previousTo)}} · Cairo, complete days only</p></div>
+    <a class="link" routerLink="/marketing/affiliates">View affiliate performance</a>
+   </div>
+   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="metric"><p class="text-xs text-zinc-400">Earned merchandise revenue</p><p class="text-xl md:text-2xl font-semibold text-white mt-2 break-words">{{d.week.current.revenueMinor/100|currency:'EGP':'code'}}</p><p class="text-xs text-zinc-400 mt-2">{{changeLabel(d.week.current.revenueMinor,d.week.previous.revenueMinor)}}</p></div>
+    <div class="metric"><p class="text-xs text-zinc-400">Paid & delivered orders</p><p class="text-2xl font-semibold text-white mt-2">{{d.week.current.earnedOrders}}</p><p class="text-xs text-zinc-400 mt-2">{{changeLabel(d.week.current.earnedOrders,d.week.previous.earnedOrders)}}</p></div>
+    <div class="metric"><p class="text-xs text-zinc-400">New creators</p><p class="text-2xl font-semibold text-white mt-2">{{d.week.current.newCreators}}</p><p class="text-xs text-zinc-400 mt-2">{{changeLabel(d.week.current.newCreators,d.week.previous.newCreators)}}</p></div>
+    <div class="metric"><p class="text-xs text-zinc-400">Outreach recorded sent</p><p class="text-2xl font-semibold text-white mt-2">{{d.week.current.sentMessages}}</p><p class="text-xs text-zinc-400 mt-2">{{changeLabel(d.week.current.sentMessages,d.week.previous.sentMessages)}}</p></div>
+   </div>
+   <div class="grid xl:grid-cols-5 gap-4">
+    <div class="panel xl:col-span-3 space-y-4">
+     <div class="flex flex-wrap justify-between items-center gap-2">
+      <h3 class="font-semibold text-white">Daily earned performance</h3>
+      <div class="flex gap-1 p-1 bg-zinc-900 rounded-lg" aria-label="Chart metric">
+       <button class="control border-0" type="button" [class.bg-zinc-700]="chartMode()==='revenue'" [attr.aria-pressed]="chartMode()==='revenue'" (click)="chartMode.set('revenue')">Revenue</button>
+       <button class="control border-0" type="button" [class.bg-zinc-700]="chartMode()==='orders'" [attr.aria-pressed]="chartMode()==='orders'" (click)="chartMode.set('orders')">Orders</button>
+      </div>
+     </div>
+     @if(maxChart()===0){<p class="text-sm text-zinc-400">No earned {{chartMode()==='revenue'?'revenue':'orders'}} during this week.</p>}
+     <div class="space-y-2" role="list" aria-label="Daily earned performance">
+      @for(day of d.week.days;track day.day){
+       <div role="listitem" class="grid grid-cols-[3.5rem_1fr_minmax(4rem,auto)] items-center gap-3 text-sm">
+        <span class="text-zinc-400">{{displayDay(day.day)}}</span>
+        <div class="track" aria-hidden="true"><div class="bar" [style.width.%]="percentage(chartMode()==='revenue'?day.revenueMinor:day.earnedOrders,maxChart())"></div></div>
+        <span class="text-right text-zinc-100 tabular-nums">{{chartMode()==='revenue'?(day.revenueMinor/100|currency:'EGP':'code'):day.earnedOrders}}</span>
+       </div>
+      }
+     </div>
+     <p class="text-xs text-zinc-400">Sales are dated by the later of payment capture and delivery. Later returns and refunds remove sales from these results.</p>
+     @if(d.lifetime.unknownRecognitionDates){<p class="text-xs text-amber-300">{{d.lifetime.unknownRecognitionDates}} earned orders lack recognition dates and are excluded from weekly totals.</p>}
+    </div>
+    <div class="panel xl:col-span-2 space-y-4">
+     <h3 class="font-semibold text-white">This week's activity and cost</h3>
+     <dl class="space-y-3 text-sm">
+      <div class="flex justify-between gap-2"><dt class="text-zinc-400">Creators with latest review this week</dt><dd class="text-white font-medium">{{d.week.current.reviewedCreators}}</dd></div>
+      <div class="flex justify-between gap-2"><dt class="text-zinc-400">Gifts dispatched</dt><dd class="text-white font-medium">{{d.week.current.dispatchedGifts}}</dd></div>
+      <div class="flex justify-between gap-2"><dt class="text-zinc-400">Dispatched gift estimate</dt><dd class="text-white font-medium">{{d.week.current.giftMinor/100|currency:'EGP':'code'}}</dd></div>
+      <div class="flex justify-between gap-2"><dt class="text-zinc-400">Accrued commissions</dt><dd class="text-white font-medium">{{d.week.current.commissionMinor/100|currency:'EGP':'code'}}</dd></div>
+     </dl>
+     <div class="border-t border-zinc-800 pt-3">
+      <p class="text-xs text-zinc-400">Gift cost and earned revenue are tracked in their respective weeks, not a same-week ROI calculation.</p>
+     </div>
+    </div>
+   </div>
+  </section>
+  <div class="grid xl:grid-cols-5 gap-4 items-start">
+   <div class="xl:col-span-3 space-y-4">
+    <section class="panel space-y-4" aria-labelledby="campaign-title">
+     <div class="flex justify-between gap-3 items-center"><h2 id="campaign-title" class="font-semibold text-white">Active campaign budgets</h2><a class="link" routerLink="/marketing/campaigns">Manage campaigns</a></div>
+     <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div><p class="text-xs text-zinc-400">Active / draft</p><p class="text-lg font-semibold text-white">{{d.budget.activeCampaigns}} / {{d.budget.draftCampaigns}}</p></div>
+      <div><p class="text-xs text-zinc-400">Gift budget</p><p class="text-lg font-semibold text-white">{{d.budget.budgetMinor/100|currency:'EGP':'code'}}</p></div>
+      <div><p class="text-xs text-zinc-400">Committed</p><p class="text-lg font-semibold text-white">{{d.budget.committedMinor/100|currency:'EGP':'code'}}</p></div>
+      <div><p class="text-xs text-zinc-400">Remaining</p><p class="text-lg font-semibold text-white">{{(d.budget.budgetMinor-d.budget.committedMinor)/100|currency:'EGP':'code'}}</p></div>
+     </div>
+     <div class="divide-y divide-zinc-800">
+      @for(c of d.campaigns;track c.id){
+       <article class="py-3 space-y-2">
+        <div class="flex justify-between items-baseline gap-2"><a class="text-sm text-white font-medium hover:underline" routerLink="/marketing/campaigns" [queryParams]="{campaignId:c.id}">{{c.name}}</a>
+         <span class="text-xs text-zinc-400 text-right">@if(c.endDate){End {{displayDay(c.endDate)}}}@else{No end date}</span></div>
+        <div class="track" aria-hidden="true"><div class="bar" [class.warning]="c.budgetMinor>0&&percentage(c.committedMinor,c.budgetMinor)>=80" [style.width.%]="percentage(c.committedMinor,c.budgetMinor)"></div></div>
+        <div class="flex flex-wrap justify-between text-xs text-zinc-400 gap-2"><span>{{c.committedMinor/100|currency:'EGP':'code'}} / {{c.budgetMinor/100|currency:'EGP':'code'}} committed</span><span>{{c.dispatchedMinor/100|currency:'EGP':'code'}} dispatched</span></div>
+       </article>
+      }@empty{<p class="text-sm text-zinc-400 py-2">No active campaigns. Create or activate a campaign when you have agreed deliverables and a budget.</p>}
+     </div>
+     @if(d.budget.activeCampaigns>d.campaigns.length){<p class="text-xs text-zinc-400">Showing {{d.campaigns.length}} campaigns, prioritizing overdue and near-limit budgets.</p>}
+    </section>
+    <section class="panel space-y-3" aria-labelledby="pipeline-title">
+     <div class="flex justify-between items-center gap-2"><h2 id="pipeline-title" class="font-semibold text-white">Creator pipeline</h2><a class="link" routerLink="/marketing/influencers">Open database</a></div>
+     <div class="flex gap-5 flex-wrap"><div><p class="text-xs text-zinc-400">Total creators</p><p class="text-2xl font-semibold text-white">{{d.pipeline.total}}</p></div><div><p class="text-xs text-zinc-400">Reviewed (non-rejected)</p><p class="text-2xl font-semibold text-white">{{d.pipeline.reviewed}}</p></div><div><p class="text-xs text-zinc-400">Verified source (non-rejected)</p><p class="text-2xl font-semibold text-white">{{d.pipeline.verified}}</p></div></div>
+     <div class="space-y-2">
+      @for(stage of [{label:'Discovered',count:d.pipeline.discovered},{label:'Approved',count:d.pipeline.approved},{label:'Contacted / negotiating',count:d.pipeline.conversations},{label:'Accepted / collaborating',count:d.pipeline.partners},{label:'Rejected',count:d.pipeline.rejected}];track stage.label){
+       <div class="grid grid-cols-[9rem_1fr_2.5rem] gap-3 items-center text-xs md:text-sm"><span class="text-zinc-300">{{stage.label}}</span><div class="track" aria-hidden="true"><div class="bar" [style.width.%]="percentage(stage.count,d.pipeline.total)"></div></div><span class="text-right text-white">{{stage.count}}</span></div>
+      }
+     </div>
+    </section>
+    <section class="panel space-y-3">
+     <div class="flex justify-between items-center gap-2"><h2 class="font-semibold text-white">Top creators this week</h2><a class="link" routerLink="/marketing/affiliates">View sales</a></div>
+     <div class="overflow-x-auto">
+      <table class="w-full text-sm text-left"><thead class="text-zinc-400 border-b border-zinc-800"><tr><th class="py-2 pr-3">Creator</th><th class="py-2 pr-3 text-right">Orders</th><th class="py-2 pr-3 text-right">Revenue</th><th class="py-2 text-right">Commission</th></tr></thead>
+       <tbody class="divide-y divide-zinc-800">
+        @for(c of d.creators;track c.id){<tr><td class="py-3 pr-3 text-white">{{c.name}}</td><td class="py-3 pr-3 text-right text-zinc-200">{{c.earnedOrders}}</td><td class="py-3 pr-3 text-right text-zinc-200 whitespace-nowrap">{{c.revenueMinor/100|currency:'EGP':'code'}}</td><td class="py-3 text-right text-zinc-200 whitespace-nowrap">{{c.commissionMinor/100|currency:'EGP':'code'}}</td></tr>}
+        @empty{<tr><td colspan="4" class="py-4 text-zinc-400">No earned affiliate orders in this week.</td></tr>}
+       </tbody>
+      </table>
+     </div>
+    </section>
+   </div>
+   <div class="xl:col-span-2 space-y-4">
+    <section class="panel space-y-3" aria-labelledby="actions-title">
+     <div><h2 id="actions-title" class="font-semibold text-white">Recommended next actions</h2><p class="text-xs text-zinc-400 mt-1">Live queues · rules based, no paid AI calls</p></div>
+     @for(action of visibleActions();track action.key){
+      <article class="rounded-lg border border-zinc-800 p-3 space-y-2" [class.priority]="action.priority==='high'">
+       <div class="flex items-start justify-between gap-2"><h3 class="text-sm font-semibold text-white">{{action.title}}</h3>
+        @if(action.key!=='scoutLimit'){<span class="text-sm font-semibold text-zinc-200 tabular-nums">{{action.count}}</span>}</div>
+       <p class="text-xs text-zinc-400">{{action.detail}}</p>
+       <a class="link" [routerLink]="['/marketing',action.destination]">{{destinationLabels[action.destination]}}</a>
+      </article>
+     }@empty{<p class="text-sm text-zinc-400">No priority tasks right now. Review the weekly results before committing more marketing spend.</p>}
+     @if(d.recommendations.length>5){<button class="control w-full" type="button" [attr.aria-expanded]="showAllActions()" (click)="showAllActions.set(!showAllActions())">{{showAllActions()?'Show top 5 actions':'Show all '+d.recommendations.length+' actions'}}</button>}
+    </section>
+    @if(d.scout;as scout){
+     <section class="panel space-y-3">
+      <div class="flex justify-between items-center gap-2"><h2 class="font-semibold text-white">Influencer Scout</h2><a class="link" routerLink="/marketing/scout">Open Scout</a></div>
+      <p class="text-sm text-zinc-300">{{!scout.enabled?'Disabled':!scout.ready?'Provider not configured':scout.latestStatus==='running'?'Run in progress':'Ready'}} · {{scout.provider}} · {{scout.scheduleEnabled?'Scheduled':'Manual'}}</p>
+      <div><div class="flex justify-between text-xs text-zinc-400 mb-1"><span>Monthly runs (UTC)</span><span>{{scout.runs}} / {{scout.monthlyRunLimit}}</span></div><div class="track" aria-hidden="true"><div class="bar" [style.width.%]="percentage(scout.runs,scout.monthlyRunLimit)"></div></div></div>
+      <div><div class="flex justify-between text-xs text-zinc-400 mb-1"><span>Estimated budget reserved (USD)</span><span>{{scout.cents/100|currency:'USD':'code'}} / {{scout.monthlyBudgetCents/100|currency:'USD':'code'}}</span></div><div class="track" aria-hidden="true"><div class="bar" [style.width.%]="percentage(scout.cents,scout.monthlyBudgetCents)"></div></div></div>
+      <p class="text-sm text-white">{{scout.pending}} pending candidates</p>
+      @if(scout.latestStartedAt){<p class="text-xs text-zinc-400">Last run: {{scout.latestStatus}} · {{asOf(scout.latestStartedAt)}} Cairo</p>}
+      @if(!scout.canRunWithinLimits){<p class="text-xs text-amber-300">Monthly limits do not allow another run under the current provider settings.</p>}
+      <p class="text-xs text-zinc-400">Estimated provider usage, not a billing invoice. Only admins can manage paid discovery.</p>
+     </section>
+    }
+   </div>
+  </div>
+  <section class="panel space-y-4" aria-labelledby="lifetime-title">
+   <div class="flex justify-between items-center gap-2"><h2 id="lifetime-title" class="font-semibold text-white">All-time attributed contribution</h2><a class="link" routerLink="/marketing/affiliates">Review costs</a></div>
+   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+    <div><p class="text-xs text-zinc-400">Earned revenue</p><p class="text-lg font-semibold text-white">{{d.lifetime.revenueMinor/100|currency:'EGP':'code'}}</p><p class="text-xs text-zinc-400">{{d.lifetime.earnedOrders}} earned / {{d.lifetime.attributedOrders}} attributed orders</p></div>
+    <div><p class="text-xs text-zinc-400">Accrued commission + gifts</p><p class="text-lg font-semibold text-white">{{(d.lifetime.commissionMinor+d.lifetime.giftMinor)/100|currency:'EGP':'code'}}</p></div>
+    <div><p class="text-xs text-zinc-400">Estimated contribution</p><p class="text-lg font-semibold" [class.text-emerald-300]="d.lifetime.contributionMinor!==null&&d.lifetime.contributionMinor>=0" [class.text-red-300]="d.lifetime.contributionMinor!==null&&d.lifetime.contributionMinor<0" [class.text-zinc-300]="d.lifetime.contributionMinor===null">{{d.lifetime.contributionMinor===null?'Incomplete costs':(d.lifetime.contributionMinor/100|currency:'EGP':'code')}}</p></div>
+    <div><p class="text-xs text-zinc-400">Estimated marketing ROI</p><p class="text-lg font-semibold text-white">{{d.lifetime.roi===null?'Not available':(d.lifetime.roi|number:'1.0-1')+'%'}}</p></div>
+   </div>
+   @if(d.lifetime.missingOrderCosts){<p class="text-sm text-amber-300">{{d.lifetime.missingOrderCosts}} earned orders lack direct cost estimates. Contribution and ROI remain unavailable until costs are entered.</p>}
+   <p class="text-xs text-zinc-400">All campaigns: net earned merchandise revenue minus entered direct costs, accrued commissions and dispatched gift estimates. ROI divides contribution by commissions plus gift estimates. Not accounting profit or paid commission; excludes other costs, return costs and non-attributed revenue.</p>
+  </section>
+ }@else if(loading()){
+  <div class="panel text-zinc-400" role="status">Loading marketing overview…</div>
+ }@else{
+  <div class="panel text-zinc-400">Marketing overview is unavailable.</div>
+ }
+</div>

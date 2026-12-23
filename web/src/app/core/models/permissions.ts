@@ -92,6 +92,10 @@ export const permissionDefinitions = [
     "label": "Access KORA Academy"
   },
   {
+    "key": "marketing",
+    "label": "Manage marketing influencers"
+  },
+  {
     "key": "users",
     "label": "Manage users"
   },
@@ -107,7 +111,7 @@ export const permissionDefinitions = [
 export type Permission = typeof permissionDefinitions[number]['key'];
 export type PermissionOverrides = Partial<Record<Permission, boolean>>;
 export const restrictedPermissions: readonly Permission[] = ['users', 'permissions', 'systemSettings'];
-export const accountantDefaults = Object.fromEntries(permissionDefinitions.map(({key}) => [key, !restrictedPermissions.includes(key)])) as Record<Permission, boolean>;
+export const accountantDefaults = Object.fromEntries(permissionDefinitions.map(({key}) => [key, key !== 'marketing' && !restrictedPermissions.includes(key)])) as Record<Permission, boolean>;
 
 export function hasPermission(user: { role: string; permissions?: PermissionOverrides | null }, key: Permission): boolean {
   if (user.role === 'admin') return true;

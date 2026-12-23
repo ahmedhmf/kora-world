@@ -6,7 +6,7 @@ export interface OrderSummary {
 }
 export interface OnlineOrder extends OrderSummary {
   customerPhone:string;customerEmail:string|null;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingCountry:'EG';
-  subtotalMinor:number;shippingMinor:number;paymentReference:string|null;refundReference:string|null;cancelReason:string|null;
+  subtotalMinor:number;discountMinor?:number;shippingMinor:number;paymentReference:string|null;refundReference:string|null;cancelReason:string|null;
   reservationReference:string;updatedAt:string;shippingMode?:'manual'|'zone';shippingWorkflow?:boolean;
   shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
   payments?:{id:number;kind:'capture'|'refund';provider:string;reference:string;amountMinor:number;currency:'EGP';source:string;recordedAt:string;actor:string|null}[];
