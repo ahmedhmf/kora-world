@@ -35,6 +35,12 @@ services:
       # Explicitly forward the public catalog opt-in; Compose's .env is not a container env file.
       COMMERCE_STOREFRONT_ENABLED: ${COMMERCE_STOREFRONT_ENABLED:-false}
       COMMERCE_STOREFRONT_ORIGINS: ${COMMERCE_STOREFRONT_ORIGINS:-https://korafc.com,https://www.korafc.com}
+      COMMERCE_CHECKOUT_ENABLED: ${COMMERCE_CHECKOUT_ENABLED:-false}
+      COMMERCE_CHECKOUT_TURNSTILE_SECRET: ${COMMERCE_CHECKOUT_TURNSTILE_SECRET:-}
+      COMMERCE_CHECKOUT_TURNSTILE_HOSTS: ${COMMERCE_CHECKOUT_TURNSTILE_HOSTS:-korafc.com,www.korafc.com}
+      # Paymob remains hard-disabled in production; do not forward sandbox credentials.
+      COMMERCE_GUEST_PAYMOB_TEST_ENABLED: "false"
+      COMMERCE_PAYMOB_TEST_ENABLED: "false"
     ports:
       - '127.0.0.1:3010:3000'
     volumes:

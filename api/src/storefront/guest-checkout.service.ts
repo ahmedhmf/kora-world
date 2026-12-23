@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { CommerceOrdersService } from '../commerce-orders/commerce-orders.service';
@@ -22,7 +22,7 @@ export class GuestCheckoutService {
   async governorates(){
     this.enabled();
     const rows:{governorate:string}[]=await this.db.query('SELECT governorate FROM commerce_shipping_rates WHERE active ORDER BY governorate');
-    return {country:'EG',governorates:rows.map(r=>r.governorate)};
+    return {country:'EG',governorates:rows.map(r=>r.governorate),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod']};
   }
   async session(body:unknown){
     this.enabled();
@@ -73,6 +73,7 @@ export class GuestCheckoutService {
         return this.tracking(m,session.order_id);
       }
       if(!session.live)throw new NotFoundException('Checkout expired; start a new session');
+      if(input.paymentMethod==='prepaid'&&!this.orders.guestPaymobAvailable())throw new ServiceUnavailableException('Online payment is unavailable');
       // Serialize guest orders per normalized Egyptian phone. Protect unpaid prepaid holds and
       // automatically confirmed, unshipped COD orders from repeat anonymous reservations.
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('guest-phone:'||$1,0))",[input.customerPhone]);
@@ -105,6 +106,14 @@ export class GuestCheckoutService {
       return this.tracking(m,order.id);
     });
   }
+  async payment(authorization:unknown){
+    this.enabled();
+    const tokenHash=hash(bearerToken(authorization));
+    if(!this.orders.guestPaymobAvailable())throw new NotFoundException('Online payment is unavailable');
+    const [row]=await this.db.query('SELECT order_id FROM commerce_guest_checkouts WHERE token_hash=$1 AND order_id IS NOT NULL AND tracking_expires_at>clock_timestamp()',[tokenHash]);
+    if(!row)throw new NotFoundException('Checkout not found');
+    return this.orders.startGuestCheckout(row.order_id);
+  }
   async get(authorization:unknown){
     this.enabled();const tokenHash=hash(bearerToken(authorization));
     return this.db.transaction('REPEATABLE READ',async m=>{
@@ -119,16 +128,17 @@ export class GuestCheckoutService {
       o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",o.currency,o.subtotal_minor AS "subtotalMinor",
       o.discount_minor AS "discountMinor",o.shipping_minor AS "shippingMinor",o.total_minor AS "totalMinor",o.created_at AS "createdAt",
       CASE WHEN r.status='held' THEN r.expires_at ELSE NULL END AS "reservationExpiresAt",
-      s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
+      a.status AS "paymentAttemptStatus",s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
       g.tracking_expires_at AS "trackingExpiresAt"
       FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
       JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference
-      LEFT JOIN commerce_shipments s ON s.order_id=o.id WHERE o.id=$1`,[id]);
+      LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id WHERE o.id=$1`,[id]);
     if(!row)throw new NotFoundException('Checkout not found');
     // Explicit customer-facing allowlist. No contacts, address, internal notes, payments, reservations or numeric order IDs.
     return {orderNumber:row.orderNumber,status:row.status,paymentMethod:row.paymentMethod,paymentStatus:row.paymentStatus,currency:row.currency,
       minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
       createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
+      paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
       shipmentStatus:row.shipmentStatus,courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
   }
 }

@@ -77,7 +77,28 @@ export class CommerceOrdersService {
     });
   }
   // Sandbox only. A durable attempt is created before the network call so an ambiguous response cannot create a second checkout.
-  async startCheckout(id:number,userId:number){
+  // Guest opt-in is separate from the staff sandbox. Never enable on a production runtime.
+  guestPaymobAvailable():boolean {
+    if(!['development','test'].includes(process.env.NODE_ENV??'')||process.env.COMMERCE_GUEST_PAYMOB_TEST_ENABLED!=='true')return false;
+    try{
+      this.provider.assertReady();
+      const redirect=new URL(process.env.PAYMOB_REDIRECTION_URL!);
+      const callback=new URL(process.env.PAYMOB_NOTIFICATION_URL!);
+      const productionHosts=['korafc.com','www.korafc.com','world.korafc.com'];
+      const hosts=(process.env.COMMERCE_CHECKOUT_TURNSTILE_HOSTS??'').split(',').map(h=>h.trim().toLowerCase());
+      return redirect.protocol==='https:' && !redirect.username && !redirect.password && !redirect.search && !redirect.hash &&
+        redirect.pathname==='/payment-return.php' && hosts.includes(redirect.hostname) &&
+        !productionHosts.includes(redirect.hostname) && callback.protocol==='https:' &&
+        !callback.username && !callback.password && !callback.search && !callback.hash &&
+        ['/api/commerce-payment-webhooks/paymob','/commerce-payment-webhooks/paymob'].includes(callback.pathname) &&
+        !productionHosts.includes(callback.hostname);
+    }catch{return false;}
+  }
+  async startGuestCheckout(id:number){
+    if(!this.guestPaymobAvailable())throw new ServiceUnavailableException('Guest Paymob sandbox is disabled');
+    return this.startCheckout(id,null);
+  }
+  async startCheckout(id:number,userId:number|null){
     integer(id,'order ID');
     this.provider.assertReady();
     const input=await this.db.transaction('READ COMMITTED',async m=>{
@@ -173,7 +194,7 @@ export class CommerceOrdersService {
     const rows=await this.db.query(listSql+` WHERE ($1::text IS NULL OR (${statusSql})=$1) AND ($2::int IS NULL OR o.id<$2)
       AND ($3::text IS NULL OR ($3='shipping' AND (o.state IN ('confirmed','fulfilled') OR EXISTS(SELECT 1 FROM commerce_shipments s WHERE s.order_id=o.id)))
         OR ($3='payments' AND (o.payment_status<>'pending' OR (${statusSql}) IN ('confirmed','fulfilled','awaiting_payment')
-          OR EXISTS(SELECT 1 FROM commerce_payment_attempts a WHERE a.order_id=o.id AND a.status='review'))))
+          OR EXISTS(SELECT 1 FROM commerce_payment_attempts a WHERE a.order_id=o.id AND a.status IN ('review','creating','checkout_ready','declined')))))
       ORDER BY o.id DESC LIMIT 51`,[status||null,cursor,queue||null]);
     return {orders:rows.slice(0,50),nextBefore:rows.length>50?rows[49].id:null};
   }

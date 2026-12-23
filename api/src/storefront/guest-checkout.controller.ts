@@ -13,6 +13,8 @@ export class GuestCheckoutController {
   session(@Body() body:unknown){return this.checkout.session(body);}
   @Post('order') @Throttle({default:{ttl:60000,limit:5}}) @Header('Cache-Control','no-store')
   create(@Headers('authorization') authorization:unknown,@Body() body:unknown){return this.checkout.create(authorization,body);}
+  @Post('payment') @Throttle({default:{ttl:60000,limit:5}}) @Header('Cache-Control','no-store')
+  payment(@Headers('authorization') authorization:unknown){return this.checkout.payment(authorization);}
   @Get('order') @Throttle({default:{ttl:60000,limit:30}}) @Header('Cache-Control','no-store')
   get(@Headers('authorization') authorization:unknown){return this.checkout.get(authorization);}
 }

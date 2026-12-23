@@ -429,6 +429,7 @@ describe('AppController (e2e)', () => {
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
       const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
       const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
+      const sandbox=jest.spyOn(orderService,'guestPaymobAvailable').mockReturnValue(false);
       const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
         if(token!=='fixture-proof')throw new Error('Rejected fixture challenge');
       });
@@ -478,6 +479,8 @@ describe('AppController (e2e)', () => {
         await expect(guest.create(token2,{...body,customerPhone:'+20 1098765432'})).rejects.toThrow('contact KORA');
         await orderService.transition(linked.id,'cancel',{reason:'Fixture cancelled'},actor.id);
         expect((await guest.get(token)).status).toBe('cancelled');
+        await expect(guest.create(token2,{...body,paymentMethod:'prepaid'})).rejects.toThrow('Online payment is unavailable');
+        sandbox.mockReturnValue(true);
         const prepaid=await guest.create(token2,{...body,paymentMethod:'prepaid'});
         expect(prepaid).toMatchObject({status:'awaiting_payment',paymentStatus:'pending',paymentMethod:'prepaid'});
         expect(prepaid.reservationExpiresAt).not.toBeNull();
@@ -492,6 +495,7 @@ describe('AppController (e2e)', () => {
         await expect(guest.create('Bearer '+unused.checkoutToken,body)).rejects.toThrow('expired');
       }finally{
         verify.mockRestore();
+        sandbox.mockRestore();
         if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
       }
       // A stale publication is hidden in all endpoints, even if its status still says published.
