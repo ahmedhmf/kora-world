@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
+import { shippingRegionLabel } from '../commerce-orders/shipping-regions';
 import { CommerceOrdersService } from '../commerce-orders/commerce-orders.service';
 import { CommerceListingsService } from '../commerce-listings/commerce-listings.service';
 import { WarehouseService } from '../warehouse/warehouse.service';
@@ -22,7 +23,7 @@ export class GuestCheckoutService {
   async governorates(){
     this.enabled();
     const rows:{governorate:string}[]=await this.db.query('SELECT governorate FROM commerce_shipping_rates WHERE active ORDER BY governorate');
-    return {country:'EG',governorates:rows.map(r=>r.governorate),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod']};
+    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod']};
   }
   async session(body:unknown){
     this.enabled();

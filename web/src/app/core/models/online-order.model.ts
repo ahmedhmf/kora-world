@@ -23,4 +23,6 @@ export interface OnlineOrderInput {
   shippingMinor:number;shippingMode?:'manual'|'zone';paymentMethod?:'prepaid'|'cod';items:{productId:number;quantity:number;expectedUnitPriceMinor:number}[];
 }
 export type OrderAction='cod-settlement'|'confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
-export interface ShippingRate {id:number;governorate:string;rateMinor:number;freeFromMinor:number|null;active:boolean;revision:number}
+export interface ShippingRegion {value:string;nameEn:string;nameAr:string}
+export interface ShippingCountry {code:'EG';nameEn:string;nameAr:string;regions:ShippingRegion[]}
+export interface ShippingRate {country?:'EG';regionName?:string|null;id:number;governorate:string;rateMinor:number;freeFromMinor:number|null;active:boolean;revision:number}

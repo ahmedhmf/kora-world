@@ -11,6 +11,7 @@ import { CommerceOrdersService } from './commerce-orders.service';
 export class CommerceOrdersController {
   constructor(private readonly orders:CommerceOrdersService){}
   @Get() list(@Query('status') status?:string,@Query('before') before?:string,@Query('queue') queue?:string){return this.orders.list(status,before,queue);}
+  @Get('shipping/regions') regions(){return this.orders.shippingRegions();}
   @Get('shipping/rates') rates(){return this.orders.shippingRates();}
   @Post('shipping/rates') @Roles('admin') saveRate(@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.saveShippingRate(dto,req.user.sub);}
   @Get('shipping/quote') quote(@Query('governorate') governorate:string,@Query('subtotalMinor') subtotal:string){return this.orders.shippingQuote(governorate,subtotal);}

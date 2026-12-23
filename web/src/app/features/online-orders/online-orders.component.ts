@@ -3,11 +3,11 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Subscription } from 'rxjs';
+import { forkJoin, Subscription } from 'rxjs';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Product } from '../../core/models/product.model';
-import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingRate } from '../../core/models/online-order.model';
+import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate } from '../../core/models/online-order.model';
 
 type DraftLine=OnlineOrderInput['items'][number]&{label:string};
 const emptyCustomer=()=>({customerName:'',customerPhone:'',customerEmail:'',shippingAddress:'',shippingCity:'',shippingGovernorate:''});
@@ -60,6 +60,10 @@ export class OnlineOrdersComponent implements OnInit {
     });
   }
   readonly rates=signal<ShippingRate[]>([]);
+  readonly shippingCountries=signal<ShippingCountry[]>([]);
+  readonly configuredRegions=computed(()=>new Set(this.rates().map(r=>r.regionName??r.governorate)));
+  rateCountry:'EG'='EG';
+  get rateRegions(){return this.shippingCountries().find(c=>c.code===this.rateCountry)?.regions??[];}
   readonly showRates=signal(false);
   readonly rateBusy=signal(false);
   readonly rateError=signal('');
@@ -76,16 +80,17 @@ export class OnlineOrdersComponent implements OnInit {
     this.showRates.update(v=>!v);
     if(this.showRates())this.refreshRates();
   }
-  refreshRates(){this.rateBusy.set(true);this.rateError.set('');this.api.getShippingRates().pipe(takeUntilDestroyed(this.destroy)).subscribe({
-    next:r=>{this.rates.set(r);this.rateBusy.set(false);},error:e=>{this.rateError.set(message(e));this.rateBusy.set(false);}
+  refreshRates(){this.rateBusy.set(true);this.rateError.set('');forkJoin({rates:this.api.getShippingRates(),countries:this.api.getShippingRegions()}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    next:r=>{this.rates.set(r.rates);this.shippingCountries.set(r.countries);this.rateBusy.set(false);},error:e=>{this.rateError.set(message(e));this.rateBusy.set(false);}
   });}
   editRate(r:ShippingRate){this.rateForm={governorate:r.governorate,rate:r.rateMinor/100,free:r.freeFromMinor===null?null:r.freeFromMinor/100,active:r.active,revision:r.revision};}
   clearRate(){this.rateForm={governorate:'',rate:0,free:null,active:true,revision:0};}
   saveRate(){
+    if(this.rateForm.revision===0&&(!this.rateRegions.some(r=>r.value===this.rateForm.governorate)||this.configuredRegions().has(this.rateForm.governorate))){this.rateError.set('Select an unconfigured governorate, or edit the existing rate.');return;}
     const rate=money(this.rateForm.rate),free=this.rateForm.free===null?null:money(this.rateForm.free);
     if(!this.rateForm.governorate.trim()||rate===null||(this.rateForm.free!==null&&(free===null||free===0))){this.rateError.set('Enter valid rate and optional positive free-shipping threshold.');return;}
     this.rateBusy.set(true);this.rateError.set('');
-    this.api.saveShippingRate({governorate:this.rateForm.governorate,rateMinor:rate,freeFromMinor:free,active:this.rateForm.active,revision:this.rateForm.revision}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
+    this.api.saveShippingRate({country:this.rateCountry,governorate:this.rateForm.governorate,rateMinor:rate,freeFromMinor:free,active:this.rateForm.active,revision:this.rateForm.revision}).pipe(takeUntilDestroyed(this.destroy)).subscribe({
       next:r=>{this.rates.set(r);this.clearRate();this.rateBusy.set(false);},error:e=>{this.rateError.set(message(e));this.rateBusy.set(false);}
     });
   }
