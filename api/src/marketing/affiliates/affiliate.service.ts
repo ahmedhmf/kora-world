@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { DataSource } from 'typeorm';
 import { normalizeAffiliateCode } from './affiliate-pricing';
 
-const earned="o.payment_status='paid' AND o.state='fulfilled' AND s.status='delivered' AND EXISTS(SELECT 1 FROM commerce_payment_transactions t WHERE t.order_id=o.id AND t.kind='capture' AND t.amount_minor=o.total_minor)";
+import { earnedAffiliateCondition as earned } from './affiliate-earned';
 const num=(v:unknown,min:number,max:number)=>{if(typeof v!=='number'||!Number.isInteger(v)||v<min||v>max)throw new BadRequestException('Invalid integer amount or rate');return v;};
 type CodeInput={participantId:number;code:string;discountBps:number;commissionBps:number;enabled:boolean;revision?:number};
 

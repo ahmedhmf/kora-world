@@ -28,7 +28,9 @@ export const routes: Routes = [
     component: LayoutComponent,
     canActivate: [authGuard],
     children: [
-      { path: 'marketing', redirectTo: 'marketing/influencers', pathMatch: 'full' },
+      { path: 'marketing', redirectTo: 'marketing/command-center', pathMatch: 'full' },
+      { path: 'marketing/command-center', canActivate: [marketingGuard],
+        loadComponent: () => import('./features/marketing/command-center.component').then(m => m.CommandCenterComponent) },
       { path: 'marketing/scout', canActivate: [roleGuard],
         loadComponent: () => import('./features/marketing/scout.component').then(m => m.ScoutComponent) },
       { path: 'marketing/qualification', canActivate: [marketingGuard],

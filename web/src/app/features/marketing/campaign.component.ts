@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component,DestroyRef,inject,OnInit,signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -26,6 +27,7 @@ export class CampaignComponent implements OnInit{
  private readonly marketing=inject(MarketingApiService);
  private readonly auth=inject(AuthService);
  private readonly destroy=inject(DestroyRef);
+ private readonly route=inject(ActivatedRoute);
  readonly page=signal<CampaignPage|null>(null);
  readonly detail=signal<CampaignDetail|null>(null);
  readonly campaignForm=signal<CampaignForm|null>(null);
@@ -47,7 +49,7 @@ export class CampaignComponent implements OnInit{
  get canSeeStock(){return ['admin','employee'].includes(this.auth.currentUser()?.role)||this.auth.hasPermission('warehouseView');}
  get editable(){return ['draft','active'].includes(this.detail()?.campaign.status||'');}
  get busyForm(){return !!this.campaignForm()||!!this.participantForm()||this.addingParticipant()||!!this.giftForm()||!!this.confirming();}
- ngOnInit(){this.load();}
+ ngOnInit(){this.load();const id=Number(this.route.snapshot.queryParamMap.get('campaignId'));if(Number.isInteger(id)&&id>0&&id<=2147483647)this.openId(id);}
  apply(){this.applied={...this.filters};this.load();}
  load(offset=0){
   if(this.loading())return;
@@ -57,7 +59,8 @@ export class CampaignComponent implements OnInit{
   if(this.applied.status)params['status']=this.applied.status;
   this.api.list(params).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:p=>{this.page.set(p);this.loading.set(false);},error:e=>{this.loading.set(false);this.fail(e);}});
  }
- open(campaign:Campaign){if(this.working())return;this.begin();this.api.detail(campaign.id).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:d=>{this.detail.set(d);this.working.set(false);},error:e=>this.fail(e)});}
+ open(campaign:Campaign){this.openId(campaign.id);}
+ private openId(id:number){if(this.working())return;this.begin();this.api.detail(id).pipe(takeUntilDestroyed(this.destroy)).subscribe({next:d=>{this.detail.set(d);this.working.set(false);},error:e=>this.fail(e)});}
  close(){this.detail.set(null);this.clearForms();this.load(this.page()?.offset||0);}
  private clearForms(){this.campaignForm.set(null);this.participantForm.set(null);this.addingParticipant.set(false);this.giftForm.set(null);this.confirming.set(null);}
  startCampaign(campaign?:Campaign){this.editingCampaign.set(campaign?.id);this.campaignForm.set(campaign?editCampaign(campaign):newCampaign());}
