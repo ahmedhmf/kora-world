@@ -21,8 +21,16 @@ describe('Guest checkout input boundaries',()=>{
     expect(()=>orderInput({...order,items:[item]})).toThrow();
     expect(()=>orderInput({...order,shippingAddress:'x'})).toThrow();
   });
+  it('requires a reviewed expected discount with a valid code and rejects client rate injection',()=>{
+    expect(quoteInput({items:[item],governorate:'Cairo',affiliateCode:'derby-10'}).affiliateCode).toBe('DERBY-10');
+    expect(orderInput({...order,affiliateCode:'derby-10',expectedDiscountMinor:100}).expectedDiscountMinor).toBe(100);
+    expect(()=>orderInput({...order,affiliateCode:'derby-10'})).toThrow();
+    expect(()=>orderInput({...order,expectedDiscountMinor:100})).toThrow();
+    expect(()=>orderInput({...order,discountBps:1000})).toThrow();
+  });
   it('accepts only a well-formed bearer token',()=>{
     expect(bearerToken('Bearer '+'a'.repeat(43))).toBe('a'.repeat(43));
     expect(()=>bearerToken('Bearer short')).toThrow();
   });
 });
+

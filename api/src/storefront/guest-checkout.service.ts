@@ -8,6 +8,7 @@ import { Locale } from '../commerce-listings/listing-policy';
 import { CartLine, bearerToken, challengeInput, orderInput, quoteInput } from './guest-checkout-policy';
 import { TurnstileVerifier } from './turnstile-verifier';
 
+import { resolveAffiliate } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
 type PublicLine={slug:string;productId:number;name:string;size:string|null;color:string|null;quantity:number;unitPriceMinor:number;lineTotalMinor:number};
@@ -52,10 +53,12 @@ export class GuestCheckoutService {
     this.enabled();const input=quoteInput(body);
     return this.db.transaction('REPEATABLE READ',async m=>{
       const lines=await this.price(m,input.items,input.locale,true),subtotalMinor=this.subtotal(lines);
-      const shipping=await this.orders.quoteInTransaction(m,input.governorate,subtotalMinor);
-      if(subtotalMinor+shipping.shippingMinor>MAX)throw new BadRequestException('Cart total is too large');
+      const affiliate=await resolveAffiliate(m,input.affiliateCode,subtotalMinor);
+      const discountMinor=affiliate?.discountMinor??0;
+      const shipping=await this.orders.quoteInTransaction(m,input.governorate,subtotalMinor-discountMinor);
+      if(subtotalMinor-discountMinor+shipping.shippingMinor>MAX)throw new BadRequestException('Cart total is too large');
       return {country:'EG',currency:'EGP',minorUnitExponent:2,taxInclusive:true,lines,governorate:shipping.governorate,
-        subtotalMinor,shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor+shipping.shippingMinor};
+        subtotalMinor,discountMinor,affiliateCode:affiliate?.code??null,shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor-discountMinor+shipping.shippingMinor};
     });
   }
   async create(authorization:unknown,body:unknown){
@@ -96,7 +99,7 @@ export class GuestCheckoutService {
         // Do not subtract the reservation we just created a second time.
         publicLines=await this.price(tx,input.items,input.locale,false);
         if(publicLines.some((l,i)=>l.unitPriceMinor!==input.items[i].expectedUnitPriceMinor))throw new ConflictException('Cart price changed; refresh the quote');
-      });
+      },input.affiliateCode?{code:input.affiliateCode,expectedDiscountMinor:input.expectedDiscountMinor!}:undefined);
       await m.query(`UPDATE commerce_guest_checkouts SET order_id=$2,request_hash=$3,public_lines=$4::jsonb,
         tracking_expires_at=clock_timestamp()+interval '90 days' WHERE request_key=$1`,[session.request_key,order.id,requestHash,JSON.stringify(publicLines)]);
       return this.tracking(m,order.id);
@@ -114,7 +117,7 @@ export class GuestCheckoutService {
     const [row]=await m.query(`SELECT 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
       CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END AS status,
       o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",o.currency,o.subtotal_minor AS "subtotalMinor",
-      o.shipping_minor AS "shippingMinor",o.total_minor AS "totalMinor",o.created_at AS "createdAt",
+      o.discount_minor AS "discountMinor",o.shipping_minor AS "shippingMinor",o.total_minor AS "totalMinor",o.created_at AS "createdAt",
       CASE WHEN r.status='held' THEN r.expires_at ELSE NULL END AS "reservationExpiresAt",
       s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
       g.tracking_expires_at AS "trackingExpiresAt"
@@ -124,8 +127,9 @@ export class GuestCheckoutService {
     if(!row)throw new NotFoundException('Checkout not found');
     // Explicit customer-facing allowlist. No contacts, address, internal notes, payments, reservations or numeric order IDs.
     return {orderNumber:row.orderNumber,status:row.status,paymentMethod:row.paymentMethod,paymentStatus:row.paymentStatus,currency:row.currency,
-      minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
+      minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
       createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
       shipmentStatus:row.shipmentStatus,courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
   }
 }
+

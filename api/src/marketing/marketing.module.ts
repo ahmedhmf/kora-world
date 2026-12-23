@@ -1,3 +1,5 @@
+import { AffiliateController } from './affiliates/affiliate.controller';
+import { AffiliateService } from './affiliates/affiliate.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
@@ -15,8 +17,8 @@ import { InfluencersService } from './influencers.service';
 
 @Module({
   imports: [AuthModule, WarehouseModule, TypeOrmModule.forFeature([Influencer, InfluencerProfile])],
-  controllers: [InfluencersController, ScoutController, QualificationController, CampaignController],
-  providers: [InfluencersService, ScoutProviders, ScoutService, QualificationService, CampaignService],
+  controllers: [AffiliateController, InfluencersController, ScoutController, QualificationController, CampaignController],
+  providers: [AffiliateService, InfluencersService, ScoutProviders, ScoutService, QualificationService, CampaignService],
   exports: [InfluencersService],
 })
 export class MarketingModule {}

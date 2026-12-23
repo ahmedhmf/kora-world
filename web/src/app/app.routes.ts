@@ -33,6 +33,8 @@ export const routes: Routes = [
         loadComponent: () => import('./features/marketing/scout.component').then(m => m.ScoutComponent) },
       { path: 'marketing/qualification', canActivate: [marketingGuard],
         loadComponent: () => import('./features/marketing/qualification.component').then(m => m.QualificationComponent) },
+      { path: 'marketing/affiliates', canActivate: [marketingGuard],
+        loadComponent: () => import('./features/marketing/affiliate.component').then(m => m.AffiliateComponent) },
       { path: 'marketing/campaigns', canActivate: [marketingGuard],
         loadComponent: () => import('./features/marketing/campaign.component').then(m => m.CampaignComponent) },
       { path: 'marketing/influencers', canActivate: [marketingGuard],

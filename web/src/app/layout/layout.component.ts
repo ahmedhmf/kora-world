@@ -151,7 +151,8 @@ export class LayoutComponent implements OnInit {
       subItems: [{ label: 'Influencer Database', route: '/marketing/influencers', icon: 'contact' },
         { label: 'Influencer Scout', route: '/marketing/scout', icon: 'search', roles: ['admin'] },
         { label: 'Qualification & Outreach', route: '/marketing/qualification', icon: 'clipboard-list' },
-        { label: 'Campaigns & Gifting', route: '/marketing/campaigns', icon: 'package' }] },
+        { label: 'Campaigns & Gifting', route: '/marketing/campaigns', icon: 'package' },
+        { label: 'Affiliate Performance', route: '/marketing/affiliates', icon: 'package' }] },
     { label: 'Employees', route: '/users', icon: 'users', roles: ['admin'] },
     { label: 'Dropdown Settings', route: '/settings/dropdowns', icon: 'settings', roles: ['admin'] },
   ];

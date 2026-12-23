@@ -36,7 +36,7 @@ export function permissionForRequest(controller: string, handler: string, method
     case 'EventReservationsController': return write ? 'warehouseModify' : 'warehouseView';
     case 'AcademyController': case 'AcademyLearningController': return 'academy';
     case 'AcademyAdminController': return 'systemSettings';
-    case 'CampaignController': case 'QualificationController': case 'InfluencersController': return 'marketing';
+    case 'AffiliateController': case 'CampaignController': case 'QualificationController': case 'InfluencersController': return 'marketing';
     case 'UsersController': return 'users';
     case 'DropdownOptionsController': return write ? 'systemSettings' : undefined;
     default: return undefined;
