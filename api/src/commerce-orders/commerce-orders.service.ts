@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
 import { CommerceReservationsService } from '../warehouse/commerce-reservations.service';
 import { PaymentProvider, PaymobPaymentProvider } from './payment-provider';
+import { egyptRegion, shippingRegionCatalog } from './shipping-regions';
 
 import { resolveAffiliate,recordAffiliate,priceAffiliate } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
@@ -161,22 +162,33 @@ export class CommerceOrdersService {
       return {outcome};
     });
   }
-  async shippingRates(){
-    return this.db.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
+  shippingRegions(){return shippingRegionCatalog();}
+  private async ratesWithRegions(m:Pick<EntityManager,'query'>){
+    const rates=await m.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
+    return rates.map((r:{governorate:string})=>({...r,country:'EG',regionName:egyptRegion(r.governorate)?.value??null}));
   }
+  async shippingRates(){return this.ratesWithRegions(this.db);}
   async saveShippingRate(body:unknown,userId:number){
-    const b=(body??{}) as {governorate?:unknown;rateMinor?:unknown;freeFromMinor?:unknown;active?:unknown;revision?:unknown};
+    const b=(body??{}) as {country?:unknown;governorate?:unknown;rateMinor?:unknown;freeFromMinor?:unknown;active?:unknown;revision?:unknown};
     const governorate=str(b.governorate,'governorate',100),key=governorate.toLowerCase().replace(/\s+/g,' ');
     const rate=integer(b.rateMinor,'shipping rate',0),free=b.freeFromMinor===null?null:integer(b.freeFromMinor,'free shipping threshold');
     const revision=integer(b.revision,'rate revision',0);
     if(typeof b.active!=='boolean')throw new BadRequestException('Invalid active flag');
+    if(b.country!==undefined&&b.country!=='EG')throw new BadRequestException('Only Egypt shipping is supported');
+    const region=egyptRegion(governorate);
+    // New structured clients choose a canonical governorate. Keep old API clients and existing rate identities compatible.
+    if(b.country==='EG'&&revision===0&&region?.value!==governorate)throw new BadRequestException('Select a governorate from the list');
     return this.db.transaction(async m=>{
-      await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-shipping:'||$1,0))",[key]);
+      await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-shipping:'||$1,0))",[region?.value.toLowerCase()??key]);
       const [old]=await m.query('SELECT id,revision FROM commerce_shipping_rates WHERE governorate_key=$1 FOR UPDATE',[key]);
       if((old?.revision??0)!==revision)throw new ConflictException('Shipping rate changed; refresh');
+      if(!old&&region){
+        const existing:{governorate:string}[]=await m.query('SELECT governorate FROM commerce_shipping_rates');
+        if(existing.some(r=>egyptRegion(r.governorate)?.value===region.value))throw new ConflictException('A shipping rate already exists for this governorate; edit the existing rate');
+      }
       if(old)await m.query('UPDATE commerce_shipping_rates SET governorate=$2,rate_minor=$3,free_from_minor=$4,active=$5,revision=revision+1,updated_by_id=$6,updated_at=NOW() WHERE id=$1',[old.id,governorate,rate,free,b.active,userId]);
       else await m.query('INSERT INTO commerce_shipping_rates(governorate,governorate_key,rate_minor,free_from_minor,active,updated_by_id) VALUES($1,$2,$3,$4,$5,$6)',[governorate,key,rate,free,b.active,userId]);
-      return m.query('SELECT id,governorate,rate_minor AS "rateMinor",free_from_minor AS "freeFromMinor",active,revision FROM commerce_shipping_rates ORDER BY governorate');
+      return this.ratesWithRegions(m);
     });
   }
   async quoteInTransaction(m:EntityManager,governorate:string,subtotal:number,lock=false){

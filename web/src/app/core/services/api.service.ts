@@ -1,5 +1,5 @@
 import { CommerceOverview, CommerceListingRow, CommerceInventoryRow, CommercePage } from '../models/commerce-workspace.model';
-import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingRate } from '../models/online-order.model';
+import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate } from '../models/online-order.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -71,6 +71,7 @@ export class ApiService {
   recordEquipment(id:number,dto:{equipmentId:number;locationId:number;toLocationId:number;quantity:number;action:string;reference:string;notes:string}) { return this.http.post<unknown>(`${this.base}/equipment/warehouse/${id}/movements`,dto); }
 
   getWarehouseReport(id:number){return this.http.get<{stock:{kind:string;itemId:number;code:string;name:string;locationCode:string;physical:number;reservedPeak:number;dispatched:number}[];events:{eventId:number;title:string;status:string;name:string;quantity:number;startsAt:string;endsAt:string;returned:number|null;damaged:number|null;missing:number|null;consumed:number|null;notes:string|null}[]}>(`${this.base}/warehouses/${id}/report`);}
+  getShippingRegions(){return this.http.get<ShippingCountry[]>(`${this.base}/online-orders/shipping/regions`);}
   getShippingRates(){return this.http.get<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`);}
   saveShippingRate(dto:Omit<ShippingRate,'id'>){return this.http.post<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`,dto);}
   getShippingQuote(governorate:string,subtotalMinor:number){return this.http.get<{shippingMinor:number;rateId:number;revision:number;governorate:string}>(`${this.base}/online-orders/shipping/quote`,{params:{governorate,subtotalMinor:String(subtotalMinor)}});}

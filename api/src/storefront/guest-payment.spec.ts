@@ -31,7 +31,7 @@ describe('guest Paymob sandbox', () => {
   });
   it('advertises COD only unless the sandbox is available',async()=>{
     query.mockResolvedValue([{governorate:'Cairo'}]);orders.guestPaymobAvailable.mockReturnValue(false);
-    expect(await guest.governorates()).toMatchObject({paymentMethods:['cod']});
+    expect(await guest.governorates()).toMatchObject({paymentMethods:['cod'],governorates:['Cairo'],regions:[{value:'Cairo',nameEn:'Cairo',nameAr:'القاهرة'}]});
     orders.guestPaymobAvailable.mockReturnValue(true);
     expect(await guest.governorates()).toMatchObject({paymentMethods:['cod','prepaid']});
   });

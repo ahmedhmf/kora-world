@@ -9,14 +9,20 @@
       <div class="flex justify-between"><h2 class="text-lg font-semibold">Egypt shipping rates</h2><button (click)="refreshRates()" [disabled]="rateBusy()" class="text-sm underline">Refresh</button></div>
       <p class="text-sm text-zinc-400">Configure your delivery fee per governorate. Optional free shipping applies to the tax-inclusive product subtotal.</p>
       @for(r of rates();track r.id){
-        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2 text-sm"><div><strong>{{r.governorate}}</strong><span class="text-zinc-400"> · {{r.active?'Active':'Inactive'}}</span></div><div>{{r.rateMinor/100 | currency:'EGP':'code'}} @if(r.freeFromMinor!==null){<span class="text-zinc-400"> · Free from {{r.freeFromMinor/100 | currency:'EGP':'code'}}</span>}</div><button (click)="editRate(r)" class="underline">Edit</button></div>
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-2 text-sm"><div><strong>{{r.governorate}}</strong><span class="text-zinc-400"> · Egypt · {{r.active?'Active':'Inactive'}}</span></div><div>{{r.rateMinor/100 | currency:'EGP':'code'}} @if(r.freeFromMinor!==null){<span class="text-zinc-400"> · Free from {{r.freeFromMinor/100 | currency:'EGP':'code'}}</span>}</div><button (click)="editRate(r)" class="underline">Edit</button></div>
       } @empty {<p class="text-sm text-zinc-400">No delivery rates configured. Manual shipping charges remain available.</p>}
-      <form (ngSubmit)="saveRate()" class="grid sm:grid-cols-3 gap-3 items-end">
-        <label class="text-sm">Governorate<input name="rateGovernorate" [disabled]="rateForm.revision>0||rateBusy()" [(ngModel)]="rateForm.governorate" required maxlength="100" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label>
+      <form (ngSubmit)="saveRate()" class="grid sm:grid-cols-2 gap-3 items-end">
+        <label class="text-sm">Country<select name="rateCountry" [(ngModel)]="rateCountry" [disabled]="rateForm.revision>0||rateBusy()" required class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2">
+          @for(country of shippingCountries();track country.code){<option [value]="country.code">{{country.nameEn}}</option>}
+        </select></label>
+        <label class="text-sm">Governorate / state<select name="rateGovernorate" [disabled]="rateForm.revision>0||rateBusy()||!rateRegions.length" [(ngModel)]="rateForm.governorate" required class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2">
+          @if(rateForm.revision>0){<option [value]="rateForm.governorate">{{rateForm.governorate}}</option>}
+          @else {<option value="">Select governorate</option>@for(region of rateRegions;track region.value){<option [value]="region.value" [disabled]="configuredRegions().has(region.value)">{{region.nameEn}}{{configuredRegions().has(region.value)?' — configured':''}}</option>}}
+        </select></label>
         <label class="text-sm">Rate (EGP)<input type="number" name="rateAmount" [(ngModel)]="rateForm.rate" min="0" step=".01" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label>
         <label class="text-sm">Free from (EGP, optional)<input type="number" name="freeFrom" [(ngModel)]="rateForm.free" min=".01" step=".01" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label>
         <label class="flex gap-2 items-center text-sm"><input type="checkbox" name="rateActive" [(ngModel)]="rateForm.active"> Active</label>
-        <div class="flex gap-2 sm:col-span-2 justify-end"><button type="button" (click)="clearRate()" class="border border-zinc-700 px-3 py-2 rounded text-sm">Clear</button><button type="submit" [disabled]="rateBusy()" class="bg-red-600 px-4 py-2 rounded text-sm">Save rate</button></div>
+        <div class="flex gap-2 justify-end"><button type="button" (click)="clearRate()" class="border border-zinc-700 px-3 py-2 rounded text-sm">Clear</button><button type="submit" [disabled]="rateBusy()||!rateForm.governorate" class="bg-red-600 px-4 py-2 rounded text-sm">Save rate</button></div>
       </form>
       @if(rateError()){<p role="alert" class="text-sm text-red-300">{{rateError()}}</p>}
     </section>
