@@ -8,12 +8,15 @@ import { ScoutProviders } from './scout/scout-provider';
 import { ScoutService } from './scout/scout.service';
 import { QualificationController } from './qualification/qualification.controller';
 import { QualificationService } from './qualification/qualification.service';
+import { WarehouseModule } from '../warehouse/warehouse.module';
+import { CampaignController } from './campaigns/campaign.controller';
+import { CampaignService } from './campaigns/campaign.service';
 import { InfluencersService } from './influencers.service';
 
 @Module({
-  imports: [AuthModule, TypeOrmModule.forFeature([Influencer, InfluencerProfile])],
-  controllers: [InfluencersController, ScoutController, QualificationController],
-  providers: [InfluencersService, ScoutProviders, ScoutService, QualificationService],
+  imports: [AuthModule, WarehouseModule, TypeOrmModule.forFeature([Influencer, InfluencerProfile])],
+  controllers: [InfluencersController, ScoutController, QualificationController, CampaignController],
+  providers: [InfluencersService, ScoutProviders, ScoutService, QualificationService, CampaignService],
   exports: [InfluencersService],
 })
 export class MarketingModule {}

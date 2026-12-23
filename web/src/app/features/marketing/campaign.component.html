@@ -1,0 +1,148 @@
+<div class="p-4 md:p-8 max-w-7xl mx-auto space-y-6">
+ <header class="flex flex-wrap justify-between items-start gap-3">
+  <div><p class="text-zinc-400 text-sm">Marketing</p><h1 class="text-2xl font-bold text-white mt-1">Campaigns & gifting</h1><p class="text-sm text-zinc-400 mt-1">Manage collaborations, track product costs and dispatch gifts from warehouse stock.</p></div>
+  @if(!detail()){<button class="px-5 py-2.5 bg-white text-black rounded-lg font-semibold text-sm" [disabled]="working()||busyForm" (click)="startCampaign()">+ New campaign</button>}
+ </header>
+ @if(error()){<p role="alert" class="p-3 bg-red-950/30 border border-red-800 text-red-200 rounded-lg">{{error()}}</p>}
+ @if(notice()){<p role="status" class="p-3 bg-emerald-950/30 border border-emerald-800 text-emerald-200 rounded-lg">{{notice()}}</p>}
+ @if(campaignForm();as form){
+  <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6 space-y-4">
+   <h2 class="text-white font-semibold">{{editingCampaign()===undefined?'New campaign':'Edit campaign'}}</h2>
+   <form #editor="ngForm" (ngSubmit)="saveCampaign(form)" class="space-y-4">
+    <fieldset [disabled]="working()" class="grid md:grid-cols-2 gap-3">
+     <label class="field">Campaign name<input class="control" required maxlength="150" name="name" [(ngModel)]="form.name"></label>
+     <label class="field">Gift budget (EGP)<input class="control" type="number" required min="0" max="10000000" step="0.01" name="budget" [(ngModel)]="form.budgetEGP"></label>
+     <label class="field">Start date<input class="control" type="date" name="start" [(ngModel)]="form.startDate"></label>
+     <label class="field">End date<input class="control" type="date" name="end" [(ngModel)]="form.endDate"></label>
+     <label class="field md:col-span-2">Objective<textarea class="control" required maxlength="500" name="objective" rows="2" [(ngModel)]="form.objective"></textarea></label>
+     <label class="field md:col-span-2">Notes<textarea class="control" maxlength="2000" name="notes" rows="2" [(ngModel)]="form.notes"></textarea></label>
+    </fieldset>
+    <div class="flex justify-end gap-2"><button type="button" class="secondary" [disabled]="working()" (click)="campaignForm.set(null)">Cancel</button><button type="submit" class="secondary bg-zinc-800" [disabled]="working()||editor.invalid">Save campaign</button></div>
+   </form>
+  </section>
+ }
+ @if(detail();as d){
+  <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6 space-y-4">
+   <div class="flex flex-wrap justify-between gap-3"><div><h2 class="text-xl font-semibold text-white">{{d.campaign.name}}</h2><p class="text-zinc-400 text-sm">{{label(d.campaign.status)}} · {{d.campaign.startDate||'No start date'}} – {{d.campaign.endDate||'No end date'}}</p><p class="text-zinc-300 text-sm mt-2 whitespace-pre-wrap">{{d.campaign.objective}}</p>@if(d.campaign.notes){<p class="text-zinc-400 text-sm mt-1 whitespace-pre-wrap">{{d.campaign.notes}}</p>}</div>
+    <div class="flex flex-wrap gap-2 items-start"><button class="secondary" [disabled]="working()||busyForm" (click)="close()">Back to campaigns</button>
+     @if(editable){<button class="secondary" [disabled]="working()||busyForm" (click)="startCampaign(d.campaign)">Edit campaign</button>}
+     @if(d.campaign.status==='draft'){<button class="secondary" [disabled]="working()||busyForm" (click)="askStatus('active')">Activate</button>}
+     @if(d.campaign.status==='active'){<button class="secondary" [disabled]="working()||busyForm" (click)="askStatus('completed')">Complete</button>}
+     @if(editable){<button class="secondary text-red-300" [disabled]="working()||busyForm" (click)="askStatus('cancelled')">Cancel campaign</button>}
+    </div>
+   </div>
+   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+    <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Gift budget</p><p class="text-white font-semibold text-lg mt-1">{{d.campaign.budgetMinor/100|currency:'EGP':'code'}}</p></div>
+    <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Committed</p><p class="text-white font-semibold text-lg mt-1">{{d.campaign.committedMinor/100|currency:'EGP':'code'}}</p></div>
+    <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Dispatched cost</p><p class="text-white font-semibold text-lg mt-1">{{d.campaign.dispatchedMinor/100|currency:'EGP':'code'}}</p></div>
+    <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Remaining</p><p class="text-emerald-300 font-semibold text-lg mt-1">{{(d.campaign.budgetMinor-d.campaign.committedMinor)/100|currency:'EGP':'code'}}</p></div>
+   </div>
+   <p class="text-xs text-zinc-400">Committed includes approved, dispatched and delivered gifts. Drafts don't reserve budget or stock. Costs are manually entered estimates, not accounting journal entries.</p>
+  </section>
+  @if(confirming();as c){
+   <section role="dialog" aria-label="Confirm campaign or gift action" class="fixed z-50 inset-0 flex items-center justify-center bg-black/70 p-4"><div class="w-full max-w-lg max-h-[90vh] overflow-y-auto border border-zinc-700 bg-zinc-900 rounded-xl p-5 space-y-3">
+    @if(c.kind==='campaign'){<p class="text-white text-sm">Confirm campaign status: {{label(c.status)}}?</p>}
+    @else{
+     <p class="text-white text-sm">{{label(c.action)}} gift #{{c.gift.id}} for {{c.gift.influencerName}}?</p>
+     @if(c.action==='approve'){<p class="text-zinc-400 text-sm">This commits {{c.gift.totalMinor/100|currency:'EGP':'code'}} against the campaign budget. No inventory is moved yet.</p>}
+     @if(c.action==='dispatch'){<p class="text-amber-300 text-sm">This permanently issues the listed quantities from warehouse inventory. Confirm only when the gift is leaving the warehouse.</p><label class="field">Courier / tracking reference (optional)<input class="control" maxlength="160" [(ngModel)]="trackingReference"></label>}
+     @if(c.action==='deliver'){<p class="text-zinc-400 text-sm">Confirm the recipient received the gift. Inventory was already issued at dispatch.</p>}
+     @if(c.action==='cancel'){<p class="text-zinc-400 text-sm">Cancelling releases the gift's budget commitment, without moving stock.</p>}
+    }
+    <div class="flex justify-end gap-2"><button class="secondary" [disabled]="working()" (click)="confirming.set(null)">Back</button><button class="secondary bg-zinc-800" [disabled]="working()" (click)="confirm()">Confirm</button></div>
+   </div></section>
+  }
+  <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6 space-y-4">
+   <div class="flex justify-between gap-2 items-center"><h2 class="text-lg font-semibold text-white">Participants ({{d.participants.length}})</h2>@if(editable){<button class="secondary" [disabled]="working()||busyForm" (click)="addParticipant()">+ Add creator</button>}</div>
+   @if(addingParticipant()){
+    <form #addForm="ngForm" (ngSubmit)="saveParticipant()" class="border border-zinc-700 rounded-lg p-4 space-y-3">
+     <div class="flex flex-wrap gap-2 items-end"><label class="field flex-1">Search influencer database<input class="control" name="creatorSearch" [(ngModel)]="creatorSearch"></label><button class="secondary" type="button" [disabled]="searchLoading()" (click)="searchCreators()">Search</button></div>
+     <fieldset [disabled]="working()" class="space-y-3">
+      <label class="field">Creator<select class="control" required name="creator" [(ngModel)]="participantAdd.influencerId"><option [ngValue]="null">Select creator</option>@for(creator of creators();track creator.id){<option [ngValue]="creator.id">{{creator.name}} · {{creator.country}}</option>}</select></label>
+      <label class="field">Expected deliverables<textarea class="control" name="deliverables" maxlength="1000" rows="2" [(ngModel)]="participantAdd.deliverables" placeholder="e.g. One honest ball review Reel"></textarea></label>
+      <label class="field">Notes<textarea class="control" name="notes" maxlength="2000" rows="2" [(ngModel)]="participantAdd.notes"></textarea></label>
+     </fieldset>
+     <div class="flex justify-end gap-2"><button type="button" class="secondary" [disabled]="working()" (click)="addingParticipant.set(false)">Cancel</button><button type="submit" class="secondary bg-zinc-800" [disabled]="working()||addForm.invalid">Add participant</button></div>
+    </form>
+   }
+   @if(participantForm();as form){
+    <form #participantEditor="ngForm" (ngSubmit)="saveParticipantEdit(form)" class="border border-zinc-700 rounded-lg p-4 space-y-3">
+     <p class="font-medium text-white">Edit {{form.original.influencerName}}</p>
+     <fieldset [disabled]="working()" class="grid md:grid-cols-2 gap-3">
+      <label class="field">Status<select class="control" name="status" [(ngModel)]="form.input.status"><option [value]="form.original.status">{{label(form.original.status)}}</option>@for(status of transitions[form.original.status];track status){<option [value]="status">{{label(status)}}</option>}</select></label>
+      <label class="field">Published content URL<input class="control" name="content" type="url" pattern="https?://.+" [required]="form.input.status==='content_published'" maxlength="2048" [(ngModel)]="form.input.contentUrl"></label>
+      <label class="field md:col-span-2">Deliverables<textarea class="control" rows="2" name="deliverables" maxlength="1000" [(ngModel)]="form.input.deliverables"></textarea></label>
+      <label class="field md:col-span-2">Notes<textarea class="control" rows="2" name="notes" maxlength="2000" [(ngModel)]="form.input.notes"></textarea></label>
+     </fieldset>
+     <div class="flex justify-end gap-2"><button type="button" class="secondary" [disabled]="working()" (click)="participantForm.set(null)">Cancel</button><button type="submit" class="secondary bg-zinc-800" [disabled]="working()||participantEditor.invalid">Save participant</button></div>
+    </form>
+   }
+   @for(person of d.participants;track person.id){
+    <article class="border border-zinc-800 rounded-lg p-3 flex flex-wrap justify-between gap-3 items-start"><div class="min-w-0 flex-1"><h3 class="font-medium text-white">{{person.influencerName}}</h3><p class="text-sm text-zinc-400">{{label(person.status)}} @if(person.influencerStatus==='rejected'){ · Creator rejected}</p>
+     @if(person.deliverables){<p class="text-sm text-zinc-300 whitespace-pre-wrap mt-1">{{person.deliverables}}</p>}@if(person.contentUrl){<a [href]="person.contentUrl" target="_blank" rel="noopener noreferrer" class="text-blue-300 text-sm underline">Published content</a>}</div>
+     @if(editable){<button class="secondary" [disabled]="working()||busyForm" (click)="editParticipant(person)">Edit</button>}
+    </article>
+   }@empty{<p class="text-zinc-400 text-sm">No participants. Add creators already in your influencer database.</p>}
+  </section>
+  <section class="bg-zinc-950 border border-zinc-800 rounded-xl p-4 md:p-6 space-y-4">
+   <div class="flex flex-wrap justify-between gap-2 items-start"><div><h2 class="text-lg font-semibold text-white">Product gifts ({{d.gifts.length}})</h2><p class="text-zinc-400 text-sm">Only admins approve and dispatch gifts. Enter actual estimated landed unit cost in EGP, not retail price.</p></div>
+    @if(editable&&canSeeStock){<button class="secondary" [disabled]="working()||busyForm||!d.participants.length" (click)="startGift()">+ Plan gift</button>}
+   </div>
+   @if(giftForm();as form){
+    <form #giftEditor="ngForm" (ngSubmit)="saveGift(form)" class="border border-zinc-700 rounded-lg p-4 space-y-4">
+     <h3 class="font-medium text-white">{{editingGift()===undefined?'Plan gift':'Edit gift draft'}}</h3>
+     <fieldset [disabled]="working()" class="space-y-4">
+      <div class="grid md:grid-cols-2 gap-3">
+       <label class="field">Participant<select class="control" name="participant" required [(ngModel)]="form.participantId"><option [ngValue]="null">Select participant</option>@for(person of d.participants;track person.id){@if(['planned','accepted','content_published'].includes(person.status)&&person.influencerStatus!=='rejected'){<option [ngValue]="person.id">{{person.influencerName}} · {{label(person.status)}}</option>}}</select></label>
+       <label class="field">Shipping estimate (EGP)<input class="control" name="shipping" type="number" min="0" max="10000000" step="0.01" required [(ngModel)]="form.shippingEGP"></label>
+      </div>
+      <div class="flex flex-wrap items-end gap-2"><label class="field flex-1">Search warehouse inventory<input class="control" name="stockSearch" [(ngModel)]="stockSearch" placeholder="Product, SKU, warehouse or location"></label><button type="button" class="secondary" [disabled]="searchLoading()" (click)="searchStock()">Search</button></div>
+      <div class="max-h-52 overflow-auto border border-zinc-800 rounded-lg divide-y divide-zinc-800">
+       @for(row of stock();track row.productId+':'+row.locationId){<div class="p-3 flex justify-between gap-2 items-center"><div><p class="text-zinc-200 text-sm">{{row.productName}} · {{row.articleNumber}}</p><p class="text-xs text-zinc-400">{{row.warehouseName}} / {{row.locationCode}} · {{row.locationFree}} unreserved at location</p></div><button type="button" class="secondary" [disabled]="hasLine(form,row)||form.lines.length>=20" (click)="addLine(form,row)">Add</button></div>}@empty{<p class="p-3 text-zinc-400 text-sm">No matching stock.</p>}
+      </div>
+      @for(line of form.lines;track line;let index=$index){
+       <div class="border border-zinc-800 rounded-lg p-3 grid md:grid-cols-3 gap-3 items-end">
+        <div><p class="text-white text-sm">{{line.productName}}</p><p class="text-zinc-400 text-xs">{{line.warehouseName}} / {{line.locationCode}}</p><button class="text-red-300 text-xs mt-1" type="button" (click)="removeLine(form,index)">Remove</button></div>
+        <label class="field">Quantity<input class="control" type="number" required min="1" max="1000" step="1" [name]="'qty'+index" [(ngModel)]="line.quantity"></label>
+        <label class="field">Unit cost (EGP)<input class="control" type="number" required min="0" max="10000000" step="0.01" [name]="'cost'+index" [(ngModel)]="line.unitCostEGP"></label>
+       </div>
+      }@empty{<p class="text-zinc-400 text-sm">Add at least one product/location line.</p>}
+      <label class="field">Notes<textarea class="control" name="giftNotes" rows="2" maxlength="2000" [(ngModel)]="form.notes"></textarea></label>
+     </fieldset>
+     <div class="flex flex-wrap justify-between gap-2 items-center"><p class="text-white font-medium">Gift total: {{estimated(form)===null?'Enter costs':(estimated(form)|currency:'EGP':'code')}}</p>
+      <div class="flex gap-2"><button type="button" class="secondary" [disabled]="working()" (click)="giftForm.set(null)">Cancel</button><button type="submit" class="secondary bg-zinc-800" [disabled]="working()||giftEditor.invalid||!form.lines.length||estimated(form)===null">Save draft</button></div></div>
+    </form>
+   }
+   @for(gift of d.gifts;track gift.id){
+    <article class="border border-zinc-800 rounded-lg p-4 space-y-3">
+     <div class="flex flex-wrap justify-between gap-2"><div><h3 class="font-semibold text-white">Gift #{{gift.id}} · {{gift.influencerName}}</h3><p class="text-zinc-400 text-sm">{{label(gift.status)}} · {{gift.createdAt|date:'mediumDate'}}</p></div><p class="font-semibold text-white">{{gift.totalMinor/100|currency:'EGP':'code'}}</p></div>
+     <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="text-zinc-400 border-b border-zinc-800"><tr><th class="p-2">Product / location</th><th class="p-2">Qty</th><th class="p-2">Unit cost</th><th class="p-2">Movement</th></tr></thead><tbody class="divide-y divide-zinc-800">
+      @for(line of gift.lines;track line.id){<tr><td class="p-2 text-zinc-200">{{line.productName}}<p class="text-xs text-zinc-400">{{line.warehouseName}} / {{line.locationCode}}</p></td><td class="p-2 text-zinc-200">{{line.quantity}}</td><td class="p-2 text-zinc-200">{{line.unitCostMinor/100|currency:'EGP':'code'}}</td><td class="p-2 text-zinc-400">{{line.movementId||'—'}}</td></tr>}
+     </tbody></table></div>
+     <p class="text-zinc-400 text-xs">Shipping {{gift.shippingMinor/100|currency:'EGP':'code'}} @if(gift.trackingReference){ · Tracking: {{gift.trackingReference}}} @if(gift.dispatchedAt){ · Dispatched {{gift.dispatchedAt|date:'medium'}}} @if(gift.deliveredAt){ · Delivered {{gift.deliveredAt|date:'medium'}}}</p>
+     @if(gift.notes){<p class="text-zinc-400 text-sm whitespace-pre-wrap">{{gift.notes}}</p>}
+     @if(editable){<div class="flex flex-wrap justify-end gap-2">
+      @if(gift.status==='draft'){<button class="secondary" [disabled]="working()||busyForm||!canSeeStock" (click)="startGift(gift)">Edit draft</button>@if(admin){<button class="secondary" [disabled]="working()||busyForm||d.campaign.status!=='active'" (click)="askGift(gift,'approve')">Approve</button>}}
+      @if(gift.status==='approved'&&admin){<button class="secondary bg-zinc-800" [disabled]="working()||busyForm||d.campaign.status!=='active'" (click)="askGift(gift,'dispatch')">Dispatch from warehouse</button>}
+      @if(gift.status==='dispatched'){<button class="secondary" [disabled]="working()||busyForm" (click)="askGift(gift,'deliver')">Mark delivered</button>}
+      @if(gift.status==='draft'||gift.status==='approved'){<button class="secondary text-red-300" [disabled]="working()||busyForm" (click)="askGift(gift,'cancel')">Cancel gift</button>}
+     </div>}
+    </article>
+   }@empty{<p class="text-sm text-zinc-400">No gifts planned.</p>}
+  </section>
+ }@else{
+  <section class="bg-zinc-950 border border-zinc-800 rounded-xl overflow-hidden">
+   <form (ngSubmit)="apply()" class="p-4 flex flex-wrap gap-3 items-end border-b border-zinc-800">
+    <label class="field flex-1 min-w-48">Search campaigns<input class="control" name="search" maxlength="150" [(ngModel)]="filters.search"></label>
+    <label class="field">Status<select class="control" name="status" [(ngModel)]="filters.status"><option value="">All statuses</option>@for(s of statuses;track s){<option [value]="s">{{label(s)}}</option>}</select></label>
+    <button class="secondary" type="submit" [disabled]="loading()">Filter</button>
+   </form>
+   @if(page();as result){
+    <div class="overflow-x-auto"><table class="w-full text-left text-sm"><thead class="bg-zinc-900 text-zinc-400"><tr><th class="p-3">Campaign</th><th class="p-3">Status</th><th class="p-3">Creators</th><th class="p-3">Committed / budget</th><th class="p-3">Action</th></tr></thead><tbody class="divide-y divide-zinc-800">
+     @for(c of result.items;track c.id){<tr><td class="p-3 text-white font-medium">{{c.name}}</td><td class="p-3 text-zinc-300">{{label(c.status)}}</td><td class="p-3 text-zinc-300">{{c.participantCount}}</td><td class="p-3 text-zinc-300 whitespace-nowrap">{{c.committedMinor/100|currency:'EGP':'code'}} / {{c.budgetMinor/100|currency:'EGP':'code'}}</td><td class="p-3"><button class="secondary" [disabled]="working()||busyForm" (click)="open(c)">Open</button></td></tr>}@empty{<tr><td colspan="5" class="p-6 text-zinc-400 text-center">No campaigns yet.</td></tr>}
+    </tbody></table></div>
+    <footer class="p-4 flex justify-between gap-2 text-sm text-zinc-400 items-center"><span>{{result.total}} campaigns</span><div class="flex gap-2"><button class="secondary" [disabled]="loading()||result.offset===0" (click)="load(result.offset-result.limit)">Previous</button><button class="secondary" [disabled]="loading()||result.offset+result.limit>=result.total" (click)="load(result.offset+result.limit)">Next</button></div></footer>
+   }@else{<p class="p-4 text-zinc-400">{{loading()?'Loading campaigns…':'Campaigns unavailable.'}}</p>}
+  </section>
+ }
+</div>

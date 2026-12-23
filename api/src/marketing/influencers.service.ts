@@ -96,7 +96,12 @@ export class InfluencersService {
   }
 
   async remove(id: number): Promise<void> {
-    const result = await this.db.getRepository(Influencer).delete(id);
-    if (!result.affected) throw new NotFoundException('Influencer not found');
+    try {
+      const result = await this.db.getRepository(Influencer).delete(id);
+      if (!result.affected) throw new NotFoundException('Influencer not found');
+    } catch (error) {
+      if ((error as {code?:string}).code === '23503') throw new ConflictException('Creator is linked to a campaign and cannot be deleted');
+      throw error;
+    }
   }
 }
