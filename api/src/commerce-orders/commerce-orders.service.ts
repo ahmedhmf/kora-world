@@ -1,3 +1,4 @@
+import {promotionLock,resolvePromotion,recordPromotion,PromoLine} from '../commerce-promotions/promotion-pricing';
 import {queueShippingEmail} from '../storefront/shipping-notification';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -237,22 +238,24 @@ export class CommerceOrdersService {
     const paymentEvents=await m.query('SELECT transaction_reference AS "reference",amount_minor AS "amountMinor",currency,outcome,received_at AS "receivedAt" FROM commerce_payment_events WHERE order_id=$1 ORDER BY id',[id]);
     const [confirmationEmail]=await m.query('SELECT status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_order_emails WHERE order_id=$1',[id]);
     const shippingEmails=await m.query('SELECT event,status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_shipping_emails WHERE order_id=$1 ORDER BY created_at,event',[id]);
+    const [promotion]=await m.query('SELECT name,code,discount_minor AS "discountMinor",shipping_discount_minor AS "shippingDiscountMinor" FROM commerce_promotion_redemptions WHERE order_id=$1',[id]);
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,testCheckoutAvailable};
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
     return this.db.transaction('READ COMMITTED',m=>this.createInTransaction(m,dto,userId));
   }
   // The guest workflow owns this transaction and validates the public catalog after the core locks.
-  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>,referral?:{code:string;expectedDiscountMinor:number}){
+  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>,referral?:{code:string;expectedDiscountMinor:number},promotion?:{code?:string;expectedKey:string|null;expectedDiscountMinor:number;lines:()=>PromoLine[]}){
       const input=parse(dto),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-order:'||$1,0))",[input.requestKey]);
       const [old]=await m.query('SELECT id,request_hash FROM commerce_orders WHERE request_key=$1',[input.requestKey]);
       if(old){if(guestValidate)throw new ConflictException('Checkout request already exists');if(old.request_hash!==hash)throw new ConflictException('Order request key already used for different details');return this.read(m,old.id);}
-      if(referral&&!guestValidate)throw new BadRequestException('Referral is only available in guest checkout');
+      if((referral||promotion)&&!guestValidate||referral&&promotion)throw new BadRequestException('Referral is only available in guest checkout');
       // Lock campaign terms before inventory, matching campaign gift lock order.
+      if(promotion)await promotionLock(m);
       const terms=await resolveAffiliate(m,referral?.code,1,true);
       const reference='order:'+input.requestKey;
       await this.reservations.reserveInTransaction(m,{reference,items:input.items.map(i=>({productId:i.productId,quantity:i.quantity}))},userId,true);
@@ -274,11 +277,14 @@ export class CommerceOrdersService {
         priced.push({item,article:p.article_number,name:p.name,size:p.size,color:p.color,amount:p.amount_minor,total});
       }
       const affiliate=terms?priceAffiliate(terms,subtotal):null;
-      const discount=affiliate?.discountMinor??0;
+      if(promotion&&guestValidate)await guestValidate(m);
+      const promo=promotion?await resolvePromotion(m,promotion.code,promotion.lines(),subtotal,input.customerPhone,n=>this.quoteInTransaction(m,input.shippingGovernorate,n,true)):null;
+      const discount=affiliate?.discountMinor??promo?.applied?.discountMinor??0;
+      if(promotion&&((promo?.applied?.key??null)!==promotion.expectedKey||discount!==promotion.expectedDiscountMinor))throw new ConflictException('Promotion changed; refresh the quote');
       if(referral&&discount!==referral.expectedDiscountMinor)throw new ConflictException('Referral discount changed; refresh the quote');
-      const rate=input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal-discount,true):null;
+      const rate=promo?.shipping??(input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal-discount,true):null);
       if(rate&&rate.shippingMinor!==input.shippingMinor)throw new ConflictException('Shipping quote changed; refresh');
-      if(guestValidate)await guestValidate(m);
+      if(!promotion&&guestValidate)await guestValidate(m);
       const cod=input.paymentMethod==='cod',confirmCod=cod;
       if(confirmCod)await this.reservations.transitionInTransaction(m,reference,'confirm',userId,true);
       const [order]=await m.query(`INSERT INTO commerce_orders(request_key,request_hash,reservation_reference,customer_name,customer_phone,customer_email,
@@ -288,6 +294,7 @@ export class CommerceOrdersService {
       for(const p of priced)await m.query(`INSERT INTO commerce_order_lines(order_id,product_id,article_number,product_name,size_label,color_label,quantity,unit_price_minor,line_total_minor,price_list_code)
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EG-RETAIL-EGP')`,[order.id,p.item.productId,p.article,p.name,p.size,p.color,p.item.quantity,p.amount,p.total]);
       await recordAffiliate(m,order.id,affiliate);
+      await recordPromotion(m,order.id,promo?.applied??null);
       await this.history(m,order.id,'created',userId);
       if(confirmCod)await this.history(m,order.id,'cod_confirmed',userId);
       return this.read(m,order.id);

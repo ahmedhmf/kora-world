@@ -272,6 +272,7 @@ export const routes: Routes = [
         data: { page },
         loadComponent: () => import('./features/ecommerce/commerce-workspace.component').then(m=>m.CommerceWorkspaceComponent),
       })),
+      {path:'ecommerce/promotions',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/promotions.component').then(m=>m.PromotionsComponent)},
       ...(['shipping','payments'] as const).map(queue => ({
         path: 'ecommerce/'+queue,
         canActivate: [commerceGuard],

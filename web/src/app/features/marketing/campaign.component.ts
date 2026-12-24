@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component,DestroyRef,inject,OnInit,signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute,RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -11,7 +11,7 @@ import { CampaignApiService } from './campaign-api.service';
 import { Campaign,CampaignDetail,CampaignForm,CampaignPage,CampaignStatus,campaignPayload,campaignStatuses,editCampaign,editGift,Gift,GiftForm,giftPayload,label,newCampaign,Participant,ParticipantUpdate,participantTransitions,StockOption } from './campaign.model';
 
 @Component({
- selector:'app-campaigns',standalone:true,imports:[CommonModule,FormsModule],
+ selector:'app-campaigns',standalone:true,imports:[CommonModule,FormsModule,RouterLink],
  templateUrl:'./campaign.component.html',
  styles:[`
  .field{display:flex;flex-direction:column;gap:.375rem;color:#d4d4d8;font-size:.875rem}
@@ -26,6 +26,7 @@ export class CampaignComponent implements OnInit{
  private readonly api=inject(CampaignApiService);
  private readonly marketing=inject(MarketingApiService);
  private readonly auth=inject(AuthService);
+ get commerceAccess(){return ['admin','employee'].includes(this.auth.currentUser()?.role??'');}
  private readonly destroy=inject(DestroyRef);
  private readonly route=inject(ActivatedRoute);
  readonly page=signal<CampaignPage|null>(null);

@@ -1,3 +1,4 @@
+import {promotionsEnabled,resolvePromotion,publicPromotion} from '../commerce-promotions/promotion-pricing';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
@@ -12,7 +13,7 @@ import { TurnstileVerifier } from './turnstile-verifier';
 import { resolveAffiliate } from '../marketing/affiliates/affiliate-pricing';
 const MAX=2147483647;
 const hash=(value:string)=>createHash('sha256').update(value).digest('hex');
-type PublicLine={slug:string;productId:number;name:string;size:string|null;color:string|null;quantity:number;unitPriceMinor:number;lineTotalMinor:number};
+type PublicLine={category:string|null;slug:string;productId:number;name:string;size:string|null;color:string|null;quantity:number;unitPriceMinor:number;lineTotalMinor:number};
 @Injectable()
 export class GuestCheckoutService {
   constructor(private readonly db:DataSource,private readonly orders:CommerceOrdersService,private readonly listings:CommerceListingsService,
@@ -23,7 +24,7 @@ export class GuestCheckoutService {
   async governorates(){
     this.enabled();
     const rows:{governorate:string}[]=await this.db.query('SELECT governorate FROM commerce_shipping_rates WHERE active ORDER BY governorate');
-    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod']};
+    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod'],promotionsAvailable:promotionsEnabled()};
   }
   async session(body:unknown){
     this.enabled();
@@ -45,7 +46,7 @@ export class GuestCheckoutService {
       const lineTotal=v.price.amountMinor*i.quantity;
       subtotal+=lineTotal;
       if(!Number.isSafeInteger(subtotal)||subtotal>MAX)throw new BadRequestException('Cart total is too large');
-      lines.push({slug:i.slug,productId:i.productId,name:p.name,size:v.size,color:v.color,quantity:i.quantity,unitPriceMinor:v.price.amountMinor,lineTotalMinor:lineTotal});
+      lines.push({category:p.category,slug:i.slug,productId:i.productId,name:p.name,size:v.size,color:v.color,quantity:i.quantity,unitPriceMinor:v.price.amountMinor,lineTotalMinor:lineTotal});
     }
     return lines;
   }
@@ -55,11 +56,12 @@ export class GuestCheckoutService {
     return this.db.transaction('REPEATABLE READ',async m=>{
       const lines=await this.price(m,input.items,input.locale,true),subtotalMinor=this.subtotal(lines);
       const affiliate=await resolveAffiliate(m,input.affiliateCode,subtotalMinor);
-      const discountMinor=affiliate?.discountMinor??0;
-      const shipping=await this.orders.quoteInTransaction(m,input.governorate,subtotalMinor-discountMinor);
+      const promo=input.promotionMode?await resolvePromotion(m,input.promotionCode,lines,subtotalMinor,undefined,n=>this.orders.quoteInTransaction(m,input.governorate,n)):null;
+      const discountMinor=affiliate?.discountMinor??promo?.applied?.discountMinor??0;
+      const shipping=promo?.shipping??await this.orders.quoteInTransaction(m,input.governorate,subtotalMinor-discountMinor);
       if(subtotalMinor-discountMinor+shipping.shippingMinor>MAX)throw new BadRequestException('Cart total is too large');
-      return {country:'EG',currency:'EGP',minorUnitExponent:2,taxInclusive:true,lines,governorate:shipping.governorate,
-        subtotalMinor,discountMinor,affiliateCode:affiliate?.code??null,shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor-discountMinor+shipping.shippingMinor};
+      return {country:'EG',currency:'EGP',minorUnitExponent:2,taxInclusive:true,lines:lines.map(({category,...line})=>line),governorate:shipping.governorate,
+        subtotalMinor,discountMinor,affiliateCode:affiliate?.code??null,...(input.promotionMode?{promotion:publicPromotion(promo?.applied??null)}:{}),shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor-discountMinor+shipping.shippingMinor};
     });
   }
   async create(authorization:unknown,body:unknown){
@@ -101,9 +103,10 @@ export class GuestCheckoutService {
         // Do not subtract the reservation we just created a second time.
         publicLines=await this.price(tx,input.items,input.locale,false);
         if(publicLines.some((l,i)=>l.unitPriceMinor!==input.items[i].expectedUnitPriceMinor))throw new ConflictException('Cart price changed; refresh the quote');
-      },input.affiliateCode?{code:input.affiliateCode,expectedDiscountMinor:input.expectedDiscountMinor!}:undefined);
+      },input.affiliateCode?{code:input.affiliateCode,expectedDiscountMinor:input.expectedDiscountMinor!}:undefined,
+      input.promotionMode?{code:input.promotionCode,expectedKey:input.expectedPromotionKey!,expectedDiscountMinor:input.expectedDiscountMinor!,lines:()=>publicLines}:undefined);
       await m.query(`UPDATE commerce_guest_checkouts SET order_id=$2,request_hash=$3,public_lines=$4::jsonb,
-        tracking_expires_at=clock_timestamp()+interval '90 days' WHERE request_key=$1`,[session.request_key,order.id,requestHash,JSON.stringify(publicLines)]);
+        tracking_expires_at=clock_timestamp()+interval '90 days' WHERE request_key=$1`,[session.request_key,order.id,requestHash,JSON.stringify(publicLines.map(({category,...line})=>line))]);
       if(process.env.COMMERCE_ORDER_EMAIL_ENABLED==='true'&&input.customerEmail)await m.query('INSERT INTO commerce_guest_order_emails(order_id,locale) VALUES($1,$2) ON CONFLICT DO NOTHING',[order.id,input.locale]);
       return this.tracking(m,order.id);
     });

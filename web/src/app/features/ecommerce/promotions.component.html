@@ -1,0 +1,47 @@
+<section class="space-y-5">
+  <header class="flex flex-wrap justify-between items-end gap-3">
+    <div><a routerLink="/ecommerce" class="text-sm text-zinc-400 hover:text-white">E-Commerce / Overview</a><h1 class="text-2xl font-bold mt-2">Promotions</h1><p class="text-sm text-zinc-400 mt-1">Egypt · EGP · One promotion or influencer referral per order</p></div>
+    @if(admin()){<button class="bg-red-700 px-4 py-2 rounded-lg font-semibold" (click)="create()">New promotion</button>}
+  </header>
+  <div class="grid gap-3 sm:grid-cols-3">
+    <div class="metric"><p class="text-xs text-zinc-400">Redemptions (all orders)</p><p class="stat">{{totals().uses}}</p></div>
+    <div class="metric"><p class="text-xs text-zinc-400">Delivered & paid merchandise revenue</p><p class="stat">{{totals().revenue/100|currency:'EGP':'code'}}</p></div>
+    <div class="metric"><p class="text-xs text-zinc-400">Delivered & paid savings</p><p class="stat">{{totals().discount/100|currency:'EGP':'code'}}</p></div>
+  </div>
+  @if(error()){<p role="alert" class="rounded-lg border border-red-800 bg-red-950/30 p-3 text-red-200">{{error()}}</p>}
+  @if(editing()){
+    <form class="rounded-xl border border-zinc-700 bg-zinc-900 p-4 sm:p-6 space-y-4" (ngSubmit)="save()">
+      <h2 class="text-lg font-semibold">{{form.id?'Edit promotion':'Create promotion'}}</h2>
+      <div class="grid gap-4 md:grid-cols-2">
+        <label>Internal promotion name<input class="input" name="name" [(ngModel)]="form.name" required maxlength="120"></label>
+        <label>Activation<select class="input" name="mode" [(ngModel)]="form.mode"><option value="code">Enter a code at checkout</option><option value="auto">Automatic offer</option></select></label>
+        @if(form.mode==='code'){<label>Code<input class="input uppercase" name="code" [(ngModel)]="form.code" required maxlength="24" placeholder="KORA10"></label>}
+        <label>Discount type<select class="input" name="kind" [(ngModel)]="form.kind"><option value="percent">Percentage</option><option value="fixed">Fixed EGP amount</option><option value="free_shipping">Free shipping</option></select></label>
+        @if(form.kind!=='free_shipping'){<label>{{form.kind==='percent'?'Discount (%)':'Discount (EGP)'}}<input class="input" type="number" step=".01" min=".01" [max]="form.kind==='percent'?100:21474836" name="value" [(ngModel)]="form.value" required></label>}
+        <label>Applies to<select class="input" name="scope" [(ngModel)]="form.scope"><option value="all">All products</option><option value="category">Category</option><option value="listing">Product listing (all variants)</option><option value="sku">Selected variants / SKUs</option></select></label>
+        @if(form.scope==='category'){<label>Category<select class="input" name="category" [(ngModel)]="form.category"><option value="football">Football</option><option value="handball">Handball</option><option value="lifestyle">Lifestyle</option></select></label>}
+        @if(form.scope==='listing'){<label>Product listing<select class="input" name="listing" [(ngModel)]="form.listingSlug" required><option value="">Select listing</option>@for(l of options().listings;track l.slug){<option [value]="l.slug">{{l.slug}}</option>}</select></label>}
+        @if(form.scope==='sku'){<label>Eligible variants (select multiple)<select multiple class="input min-h-32" name="skus" [(ngModel)]="form.skuIds" required>@for(p of options().products;track p.id){<option [ngValue]="p.id">{{p.name}} · {{p.articleNumber}}</option>}</select></label>}
+        <label>Minimum basket subtotal (EGP)<input class="input" type="number" name="minimum" min="0" step=".01" [(ngModel)]="form.minimum"></label>
+        @if(form.kind!=='free_shipping'){<label>Maximum merchandise discount (EGP, optional)<input class="input" type="number" name="cap" min=".01" step=".01" [(ngModel)]="form.cap"></label>}
+        <label>Starts (your browser's local time)<input class="input" type="datetime-local" name="start" [(ngModel)]="form.startsAt" required></label>
+        <label>Ends (your browser's local time)<input class="input" type="datetime-local" name="end" [(ngModel)]="form.endsAt" required></label>
+        <label>Total redemption limit (optional)<input class="input" type="number" min="1" step="1" name="limit" [(ngModel)]="form.maxUses"></label>
+        @if(form.mode==='code'){<label>Usage limit per phone (optional)<input class="input" type="number" min="1" step="1" name="phone" [(ngModel)]="form.perPhone"></label>}
+        <label>Marketing campaign (optional)<select class="input" name="campaign" [(ngModel)]="form.campaignId"><option [ngValue]="null">None</option>@for(c of options().campaigns;track c.id){<option [ngValue]="c.id">{{c.name}}</option>}</select></label>
+      </div>
+      <label class="flex items-center gap-2"><input type="checkbox" name="enabled" [(ngModel)]="form.enabled"> Enable promotion</label>
+      <p class="text-xs text-zinc-400">Limits count every committed redemption, including cancellations. Automatic offers select the best final total; phone limits apply to manual codes only.</p>
+      <div class="flex flex-wrap gap-2"><button class="bg-red-700 rounded-lg px-4 py-2" type="submit" [disabled]="saving()">{{saving()?'Saving…':'Save promotion'}}</button><button class="border border-zinc-700 rounded-lg px-4 py-2" type="button" [disabled]="saving()" (click)="editing.set(false)">Cancel</button></div>
+    </form>
+  }
+  <div class="flex flex-wrap gap-2 items-center"><select class="input max-w-xs" aria-label="Filter by campaign" [ngModel]="campaignFilter()" (ngModelChange)="campaignFilter.set($event)"><option [ngValue]="null">All campaigns</option>@for(c of options().campaigns;track c.id){<option [ngValue]="c.id">{{c.name}}</option>}</select><input class="input max-w-sm" aria-label="Search promotions" placeholder="Search name, code or campaign" [ngModel]="filter()" (ngModelChange)="filter.set($event)"><button class="border border-zinc-700 rounded-lg px-4 py-2" [disabled]="loading()" (click)="load()">Refresh</button></div>
+  @if(loading()){<p class="text-zinc-400">Loading…</p>}
+  @for(p of filtered();track p.id){
+    <article class="rounded-xl border border-zinc-700 bg-zinc-900 p-4 space-y-3">
+      <div class="flex flex-wrap justify-between gap-3"><div class="min-w-0"><h2 class="font-semibold break-words">{{p.name}}</h2><p class="text-sm text-zinc-400">{{p.code||'Automatic'}} · {{p.kind==='percent'?p.value/100+'%':p.kind==='fixed'?(p.value/100|currency:'EGP':'code'):'Free shipping'}} · {{p.scope}}</p></div><div class="flex items-center gap-2"><span class="pill">{{state(p)}}</span>@if(admin()){<button class="border border-zinc-700 rounded-lg px-3 py-1.5" (click)="edit(p)">Edit</button>}</div></div>
+      <div class="grid gap-2 sm:grid-cols-3 text-sm"><div>Redemptions <b>{{p.redemptions}} / {{p.maxUses??'Unlimited'}}</b></div><div>Delivered & paid <b>{{p.deliveredPaid}}</b></div><div>Revenue <b>{{(+p.deliveredRevenueMinor)/100|currency:'EGP':'code'}}</b></div><div>Customer savings <b>{{(+p.deliveredDiscountMinor)/100|currency:'EGP':'code'}}</b></div><div>Campaign <b>@if(p.campaignId){<a class="underline" routerLink="/marketing/campaigns" [queryParams]="{campaignId:p.campaignId}">{{p.campaignName}}</a>}@else{—}</b></div></div>
+      <p class="text-xs text-zinc-400">{{p.startsAt|date:'medium'}} – {{p.endsAt|date:'medium'}}</p>
+    </article>
+  } @empty { @if(!loading()){<p class="text-zinc-400 p-4">No promotions match.</p>} }
+</section>

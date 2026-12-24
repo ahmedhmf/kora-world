@@ -37,6 +37,7 @@
     <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Dispatched cost</p><p class="text-white font-semibold text-lg mt-1">{{d.campaign.dispatchedMinor/100|currency:'EGP':'code'}}</p></div>
     <div class="border border-zinc-800 rounded-lg p-3"><p class="text-xs text-zinc-400">Remaining</p><p class="text-emerald-300 font-semibold text-lg mt-1">{{(d.campaign.budgetMinor-d.campaign.committedMinor)/100|currency:'EGP':'code'}}</p></div>
    </div>
+   @if(commerceAccess){<a class="secondary inline-block" routerLink="/ecommerce/promotions" [queryParams]="{campaignId:d.campaign.id}">View linked e-commerce promotions</a>}
    <p class="text-xs text-zinc-400">Committed includes approved, dispatched and delivered gifts. Drafts don't reserve budget or stock. Costs are manually entered estimates, not accounting journal entries.</p>
   </section>
   @if(confirming();as c){

@@ -28,6 +28,13 @@ describe('Guest checkout input boundaries',()=>{
     expect(()=>orderInput({...order,expectedDiscountMinor:100})).toThrow();
     expect(()=>orderInput({...order,discountBps:1000})).toThrow();
   });
+  it('requires explicit promotion quote and prevents stacking with referral',()=>{
+    expect(quoteInput({items:[item],governorate:'Cairo',promotionMode:true,promotionCode:'launch'})).toMatchObject({promotionMode:true,promotionCode:'LAUNCH'});
+    expect(orderInput({...order,promotionMode:true,expectedPromotionKey:'1:2',expectedDiscountMinor:100})).toMatchObject({expectedPromotionKey:'1:2',expectedDiscountMinor:100});
+    expect(()=>orderInput({...order,promotionMode:true,expectedDiscountMinor:100})).toThrow();
+    expect(()=>orderInput({...order,promotionMode:true,affiliateCode:'DERBY',expectedPromotionKey:'1:2',expectedDiscountMinor:100})).toThrow();
+    expect(()=>quoteInput({items:[item],governorate:'Cairo',promotionCode:'LAUNCH'})).toThrow();
+  });
   it('accepts only a well-formed bearer token',()=>{
     expect(bearerToken('Bearer '+'a'.repeat(43))).toBe('a'.repeat(43));
     expect(()=>bearerToken('Bearer short')).toThrow();
