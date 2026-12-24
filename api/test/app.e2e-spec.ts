@@ -433,7 +433,7 @@ describe('AppController (e2e)', () => {
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
       const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
-      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED,oldShipping=process.env.COMMERCE_SHIPPING_EMAIL_ENABLED;
+      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED,oldShipping=process.env.COMMERCE_SHIPPING_EMAIL_ENABLED,oldPromotions=process.env.COMMERCE_PROMOTIONS_ENABLED;
       const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
       const sandbox=jest.spyOn(orderService,'guestPaymobAvailable').mockReturnValue(false);
       const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
@@ -445,6 +445,7 @@ describe('AppController (e2e)', () => {
         process.env.COMMERCE_CHECKOUT_ENABLED='true';
         process.env.COMMERCE_ORDER_EMAIL_ENABLED='true';
         process.env.COMMERCE_SHIPPING_EMAIL_ENABLED='true';
+        process.env.COMMERCE_PROMOTIONS_ENABLED='true';
         const governorate='Guest '+tag;
         await orderService.saveShippingRate({governorate,rateMinor:5000,freeFromMinor:600000,active:true,revision:0},actor.id);
         expect((await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(200)).body.governorates).toContain(governorate);
@@ -467,17 +468,26 @@ describe('AppController (e2e)', () => {
         await expect(guest.create(token,{...body,items:[{...body.items[0],expectedUnitPriceMinor:1}]})).rejects.toThrow('price changed');
         // On failed validation no reservation or order is retained.
         expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
-        const created=await request(app.getHttpServer()).post(checkoutPath+'/order').set('Authorization',token).send(body).expect(201).expect('Cache-Control','no-store');
-        expect(created.body).toMatchObject({status:'confirmed',paymentMethod:'cod',paymentStatus:'pending',totalMinor:324900,reservationExpiresAt:null});
+        const promoCode='TEST-'+tag.toUpperCase();
+        const [promotion]=await db.query(`INSERT INTO commerce_promotions(name,code,kind,value,scope,sku_ids,starts_at,ends_at,max_uses,per_phone,enabled)
+          VALUES('Fixture',''||$1,'percent',1000,'sku',ARRAY[$2::int],clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',1,1,true) RETURNING id`,[promoCode,sku]);
+        const offer=await guest.quote({...cart,promotionMode:true,promotionCode:promoCode});
+        expect(offer).toMatchObject({discountMinor:31990,totalMinor:292910,promotion:{key:promotion.id+':1',code:promoCode}});
+        const promoBody={...body,promotionMode:true,promotionCode:promoCode,expectedPromotionKey:promotion.id+':1',expectedDiscountMinor:31990};
+        await expect(guest.create(token,{...promoBody,expectedDiscountMinor:1})).rejects.toThrow('Promotion changed');
+        const created=await request(app.getHttpServer()).post(checkoutPath+'/order').set('Authorization',token).send(promoBody).expect(201).expect('Cache-Control','no-store');
+        expect(created.body).toMatchObject({status:'confirmed',paymentMethod:'cod',paymentStatus:'pending',totalMinor:292910,reservationExpiresAt:null});
         expect(created.body.lines[0]).toMatchObject({name:'Public English family',quantity:1});
         expect(created.body.customerPhone).toBeUndefined();expect(created.body.shippingAddress).toBeUndefined();expect(created.body.id).toBeUndefined();
-        const retry=await guest.create(token,body);
+        const retry=await guest.create(token,promoBody);
         expect(retry.orderNumber).toBe(created.body.orderNumber);
         expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(2);
         await expect(guest.create(token,{...body,customerName:'Changed'})).rejects.toThrow('different details');
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+'a'.repeat(43)).expect(404);
         const tracked=await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization',token).expect(200);
         expect(tracked.body.orderNumber).toBe(created.body.orderNumber);
+        expect(await db.query('SELECT discount_minor FROM commerce_promotion_redemptions WHERE promotion_id=$1',[promotion.id])).toEqual([{discount_minor:31990}]);
+        await expect(guest.quote({...cart,promotionMode:true,promotionCode:promoCode})).rejects.toThrow('Promotion unavailable');
         const [linked]=await db.query("SELECT o.id,o.created_by_id,o.reservation_reference,g.token_hash FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id WHERE o.customer_phone='+201098765432'");
         expect(created.body.confirmationEmailStatus).toBe('queued');
         const jobs=await db.query('SELECT status FROM commerce_guest_order_emails WHERE order_id=$1',[linked.id]);
@@ -530,6 +540,7 @@ describe('AppController (e2e)', () => {
         sandbox.mockRestore();
         if(oldEmail===undefined)delete process.env.COMMERCE_ORDER_EMAIL_ENABLED;else process.env.COMMERCE_ORDER_EMAIL_ENABLED=oldEmail;
         if(oldShipping===undefined)delete process.env.COMMERCE_SHIPPING_EMAIL_ENABLED;else process.env.COMMERCE_SHIPPING_EMAIL_ENABLED=oldShipping;
+        if(oldPromotions===undefined)delete process.env.COMMERCE_PROMOTIONS_ENABLED;else process.env.COMMERCE_PROMOTIONS_ENABLED=oldPromotions;
         if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
       }
       // A stale publication is hidden in all endpoints, even if its status still says published.
