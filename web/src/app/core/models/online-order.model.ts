@@ -8,10 +8,11 @@ export interface OnlineOrder extends OrderSummary {
   customerPhone:string;customerEmail:string|null;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingCountry:'EG';
   subtotalMinor:number;discountMinor?:number;shippingMinor:number;paymentReference:string|null;refundReference:string|null;cancelReason:string|null;
   reservationReference:string;updatedAt:string;shippingMode?:'manual'|'zone';shippingWorkflow?:boolean;
-  shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
+  shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;outForDeliveryAt?:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
   payments?:{id:number;kind:'capture'|'refund';provider:string;reference:string;amountMinor:number;currency:'EGP';source:string;recordedAt:string;actor:string|null}[];
   testCheckoutAvailable?:boolean;
   confirmationEmail?:{status:'queued'|'sending'|'sent'|'failed'|'review'|'cancelled';attempts:number;updatedAt:string;failureCode:string|null}|null;
+  shippingEmails?:{event:string;status:'queued'|'sending'|'sent'|'failed'|'review'|'cancelled';attempts:number;updatedAt:string;failureCode:string|null}[];
   paymentAttempt?:{provider:string;status:string;providerOrderId:string|null;createdAt:string}|null;
   paymentEvents?:{reference:string;amountMinor:number;currency:string;outcome:string;receivedAt:string}[];
   codSettlement?:{courier:string;reference:string;grossMinor:number;feeMinor:number;netMinor:number;recordedAt:string;actor:string|null}|null;
@@ -23,7 +24,7 @@ export interface OnlineOrderInput {
   requestKey:string;customerName:string;customerPhone:string;customerEmail?:string;shippingAddress:string;shippingCity:string;shippingGovernorate:string;
   shippingMinor:number;shippingMode?:'manual'|'zone';paymentMethod?:'prepaid'|'cod';items:{productId:number;quantity:number;expectedUnitPriceMinor:number}[];
 }
-export type OrderAction='cod-settlement'|'confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
+export type OrderAction='cod-settlement'|'confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'out-for-delivery'|'deliver'|'fail'|'return'|'refund-return';
 export interface ShippingRegion {value:string;nameEn:string;nameAr:string}
 export interface ShippingCountry {code:'EG';nameEn:string;nameAr:string;regions:ShippingRegion[]}
 export interface ShippingRate {country?:'EG';regionName?:string|null;id:number;governorate:string;rateMinor:number;freeFromMinor:number|null;active:boolean;revision:number}

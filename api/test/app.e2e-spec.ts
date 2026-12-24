@@ -287,6 +287,10 @@ describe('AppController (e2e)', () => {
     await expect(orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).rejects.toThrow('after delivery');
     await orders.transition(cod.id,'pack',{},actor.id);
     await orders.transition(cod.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-2'},actor.id);
+    expect((await orders.transition(cod.id,'out-for-delivery',{},actor.id)).shipmentStatus).toBe('out_for_delivery');
+    const inTransit=await orders.transition(cod.id,'out-for-delivery',{},actor.id);
+    expect(inTransit.history.filter((h:{action:string})=>h.action==='out_for_delivery')).toHaveLength(1);
+    expect(inTransit.shipment.outForDeliveryAt).toBeTruthy();
     expect((await orders.transition(cod.id,'deliver',{},actor.id)).shipmentStatus).toBe('delivered');
     expect((await orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).paymentStatus).toBe('paid');
     const settled={reference:tag+'-statement',grossMinor:cod.totalMinor,feeMinor:1200,netMinor:cod.totalMinor-1200};
@@ -429,7 +433,7 @@ describe('AppController (e2e)', () => {
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
       const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
-      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED;
+      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED,oldShipping=process.env.COMMERCE_SHIPPING_EMAIL_ENABLED;
       const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
       const sandbox=jest.spyOn(orderService,'guestPaymobAvailable').mockReturnValue(false);
       const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
@@ -440,6 +444,7 @@ describe('AppController (e2e)', () => {
         await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(404);
         process.env.COMMERCE_CHECKOUT_ENABLED='true';
         process.env.COMMERCE_ORDER_EMAIL_ENABLED='true';
+        process.env.COMMERCE_SHIPPING_EMAIL_ENABLED='true';
         const governorate='Guest '+tag;
         await orderService.saveShippingRate({governorate,rateMinor:5000,freeFromMinor:600000,active:true,revision:0},actor.id);
         expect((await request(app.getHttpServer()).get(checkoutPath+'/governorates').expect(200)).body.governorates).toContain(governorate);
@@ -490,7 +495,19 @@ describe('AppController (e2e)', () => {
         const secondSession=await guest.session({turnstileToken:'fixture-proof'});
         const token2='Bearer '+secondSession.checkoutToken;
         await expect(guest.create(token2,{...body,customerPhone:'+20 1098765432'})).rejects.toThrow('contact KORA');
+        await expect(orderService.transition(linked.id,'out-for-delivery',{},actor.id)).rejects.toThrow('Only dispatched');
+        await orderService.transition(linked.id,'pack',{},actor.id);
+        await orderService.transition(linked.id,'pack',{},actor.id);
+        const shippingJobs=await db.query('SELECT event,status FROM commerce_guest_shipping_emails WHERE order_id=$1',[linked.id]);
+        expect(shippingJobs).toEqual([{event:'packed',status:'queued'}]);
+        const shippingLink='t'.repeat(43);
+        await db.query("UPDATE commerce_guest_shipping_emails SET status='sent',recovery_hash=$2 WHERE order_id=$1 AND event='packed'",[linked.id,createHash('sha256').update(shippingLink).digest('hex')]);
+        const shipRecovered=await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+shippingLink).expect(200);
+        expect(shipRecovered.body).toMatchObject({orderNumber:created.body.orderNumber,shipmentStatus:'packed',paymentStartAvailable:false});
+        expect(shipRecovered.body.shipmentMilestones.packedAt).toBeTruthy();
+        expect(shipRecovered.body.customerEmail).toBeUndefined();
         await orderService.transition(linked.id,'cancel',{reason:'Fixture cancelled'},actor.id);
+        expect(await db.query("SELECT event FROM commerce_guest_shipping_emails WHERE order_id=$1 AND event='cancelled'",[linked.id])).toEqual([{event:'cancelled'}]);
         expect((await guest.get(token)).status).toBe('cancelled');
         await expect(guest.create(token2,{...body,paymentMethod:'prepaid'})).rejects.toThrow('Online payment is unavailable');
         sandbox.mockReturnValue(true);
@@ -504,6 +521,7 @@ describe('AppController (e2e)', () => {
         await db.query("UPDATE commerce_guest_checkouts SET tracking_expires_at=clock_timestamp()-interval '1 second' WHERE order_id=$1",[linked.id]);
         await expect(guest.get(token)).rejects.toThrow('Checkout not found');
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(404);
+        await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+shippingLink).expect(404);
         const unused=await guest.session({turnstileToken:'fixture-proof'});
         await db.query("UPDATE commerce_guest_checkouts SET expires_at=clock_timestamp()-interval '1 second' WHERE order_id IS NULL");
         await expect(guest.create('Bearer '+unused.checkoutToken,body)).rejects.toThrow('expired');
@@ -511,6 +529,7 @@ describe('AppController (e2e)', () => {
         verify.mockRestore();
         sandbox.mockRestore();
         if(oldEmail===undefined)delete process.env.COMMERCE_ORDER_EMAIL_ENABLED;else process.env.COMMERCE_ORDER_EMAIL_ENABLED=oldEmail;
+        if(oldShipping===undefined)delete process.env.COMMERCE_SHIPPING_EMAIL_ENABLED;else process.env.COMMERCE_SHIPPING_EMAIL_ENABLED=oldShipping;
         if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
       }
       // A stale publication is hidden in all endpoints, even if its status still says published.

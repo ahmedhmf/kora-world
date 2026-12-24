@@ -54,6 +54,7 @@ describe('order confirmation email',()=>{
     const guest=new GuestCheckoutService({transaction:(_level:any,fn:any)=>fn({query}),query:jest.fn().mockResolvedValue([])} as any,{guestPaymobAvailable:()=>true,startGuestCheckout:payment} as any,{} as any,{} as any,{} as any);
     expect(await guest.get('Bearer '+token)).toMatchObject({orderNumber:'KORA-0000012',paymentStartAvailable:false});
     expect(query.mock.calls[0][0]).toContain('e.recovery_hash=$1');
+    expect(query.mock.calls[0][0]).toContain('commerce_guest_shipping_emails se');
     await expect(guest.payment('Bearer '+token)).rejects.toThrow('Checkout not found');
     expect(payment).not.toHaveBeenCalled();
   });

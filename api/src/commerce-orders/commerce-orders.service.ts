@@ -1,3 +1,4 @@
+import {queueShippingEmail} from '../storefront/shipping-notification';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
@@ -10,7 +11,7 @@ const MAX=2147483647;
 const STATES=['awaiting_payment','confirmed','fulfilled','cancelled','expired'] as const;
 type LineInput={productId:number;quantity:number;expectedUnitPriceMinor:number};
 type CreateInput={requestKey:string;customerName:string;customerPhone:string;customerEmail?:string;shippingAddress:string;shippingCity:string;shippingGovernorate:string;shippingMinor:number;shippingMode?:'manual'|'zone';paymentMethod?:'prepaid'|'cod';items:LineInput[]};
-type Action='confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'deliver'|'fail'|'return'|'refund-return';
+type Action='confirm'|'cancel'|'refund-cancel'|'fulfill'|'pack'|'dispatch'|'out-for-delivery'|'deliver'|'fail'|'return'|'refund-return';
 const statusSql="CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END";
 const listSql=`SELECT o.id, 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
   o.customer_name AS "customerName", o.currency, o.total_minor AS "totalMinor", o.payment_status AS "paymentStatus",o.payment_method AS "paymentMethod",(SELECT status FROM commerce_shipments WHERE order_id=o.id) AS "shipmentStatus",
@@ -227,7 +228,7 @@ export class CommerceOrdersService {
       FROM commerce_stock_reservation_lines l JOIN warehouse_locations loc ON loc.id=l.location_id
       JOIN warehouse_sites w ON w.id=loc.warehouse_id WHERE l.reference=$1 ORDER BY l.product_id,l.location_id`,[detail.reservationReference]);
     const [shipment]=await m.query(`SELECT status,courier,tracking_number AS "trackingNumber",failure_reason AS "failureReason",return_note AS "returnNote",
-      restocked,packed_at AS "packedAt",dispatched_at AS "dispatchedAt",delivered_at AS "deliveredAt",returned_at AS "returnedAt" FROM commerce_shipments WHERE order_id=$1`,[id]);
+      restocked,packed_at AS "packedAt",dispatched_at AS "dispatchedAt",out_for_delivery_at AS "outForDeliveryAt",delivered_at AS "deliveredAt",returned_at AS "returnedAt" FROM commerce_shipments WHERE order_id=$1`,[id]);
     const payments=await m.query(`SELECT t.id,t.kind,t.provider,t.external_reference AS "reference",t.amount_minor AS "amountMinor",t.currency,t.source,
       t.recorded_at AS "recordedAt",u.name AS actor FROM commerce_payment_transactions t LEFT JOIN users u ON u.id=t.actor_id WHERE t.order_id=$1 ORDER BY t.id`,[id]);
     const [codSettlement]=await m.query(`SELECT s.courier,s.settlement_reference AS "reference",s.gross_minor AS "grossMinor",s.fee_minor AS "feeMinor",s.net_minor AS "netMinor",
@@ -235,9 +236,10 @@ export class CommerceOrdersService {
     const [paymentAttempt]=await m.query('SELECT provider,status,provider_order_id AS "providerOrderId",created_at AS "createdAt" FROM commerce_payment_attempts WHERE order_id=$1',[id]);
     const paymentEvents=await m.query('SELECT transaction_reference AS "reference",amount_minor AS "amountMinor",currency,outcome,received_at AS "receivedAt" FROM commerce_payment_events WHERE order_id=$1 ORDER BY id',[id]);
     const [confirmationEmail]=await m.query('SELECT status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_order_emails WHERE order_id=$1',[id]);
+    const shippingEmails=await m.query('SELECT event,status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_shipping_emails WHERE order_id=$1 ORDER BY created_at,event',[id]);
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,testCheckoutAvailable};
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
@@ -318,11 +320,16 @@ export class CommerceOrdersService {
         await m.query("UPDATE commerce_orders SET state='fulfilled',updated_at=clock_timestamp() WHERE id=$1",[id]);
         await m.query("UPDATE commerce_shipments SET status='dispatched',courier=$2,tracking_number=$3,dispatched_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id,courier,tracking]);
         await this.history(m,id,'dispatched',userId);
+      }else if(action==='out-for-delivery'){
+        if(shipment?.status==='out_for_delivery')return this.read(m,id);
+        if(shipment?.status!=='dispatched')throw new ConflictException('Only dispatched shipments can be out for delivery');
+        await m.query("UPDATE commerce_shipments SET status='out_for_delivery',out_for_delivery_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id]);
+        await this.history(m,id,'out_for_delivery',userId);
       }else if(action==='deliver'||action==='fail'){
         const target=action==='deliver'?'delivered':'failed';
         const failure=action==='fail'?str(input.reason,'delivery failure reason',500):null;
         if(shipment?.status===target&&shipment.failure_reason===failure)return this.read(m,id);
-        if(shipment?.status!=='dispatched')throw new ConflictException('Only dispatched shipments can be delivered or marked failed');
+        if(!['dispatched','out_for_delivery'].includes(shipment?.status))throw new ConflictException('Only dispatched or out-for-delivery shipments can be delivered or marked failed');
         await m.query("UPDATE commerce_shipments SET status=$2::varchar,failure_reason=$3,delivered_at=CASE WHEN $2::varchar='delivered' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp() WHERE order_id=$1",[id,target,failure]);
         await this.history(m,id,action==='deliver'?'delivered':'delivery_failed',userId);
       }else if(action==='return'){
@@ -388,6 +395,7 @@ export class CommerceOrdersService {
         if(action==='refund-cancel')await this.recordPayment(m,o,'refund',ref!,userId);
         await this.history(m,id,action==='refund-cancel'?'refund_recorded':'cancelled',userId);
       }
+      await queueShippingEmail(m,id,action);
       await m.query('UPDATE commerce_orders SET updated_at=clock_timestamp() WHERE id=$1',[id]);
       return this.read(m,id);
     });}catch(e){if((e as {code?:string})?.code==='23505')throw new ConflictException('External payment, refund or tracking reference already recorded');throw e;}

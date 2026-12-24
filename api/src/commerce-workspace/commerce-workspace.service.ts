@@ -66,7 +66,7 @@ export class CommerceWorkspaceService {
         SELECT COUNT(*) FILTER (WHERE o.created_at>=statement_timestamp()-interval '30 days')::int AS "recentOrders",
           COUNT(*) FILTER (WHERE o.state='awaiting_payment' AND r.status='held' AND r.expires_at>statement_timestamp())::int AS "awaitingPayment",
           COUNT(*) FILTER (WHERE o.state='confirmed' AND (s.status IS NULL OR s.status='packed'))::int AS "awaitingDispatch",
-          COUNT(*) FILTER (WHERE s.status='dispatched')::int AS "inTransit",
+          COUNT(*) FILTER (WHERE s.status IN ('dispatched','out_for_delivery'))::int AS "inTransit",
           COUNT(*) FILTER (WHERE s.status='failed')::int AS "failedDelivery",
           COUNT(*) FILTER (WHERE a.status='review')::int AS "paymentReview",
           COALESCE(SUM(o.total_minor) FILTER (WHERE o.payment_method='cod' AND o.payment_status='pending'

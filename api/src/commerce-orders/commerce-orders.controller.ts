@@ -28,6 +28,7 @@ export class CommerceOrdersController {
   refundCancel(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'refund-cancel',dto,req.user.sub);}
   @Post(':id/pack') pack(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'pack',dto,req.user.sub);}
   @Post(':id/dispatch') dispatch(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'dispatch',dto,req.user.sub);}
+  @Post(':id/out-for-delivery') outForDelivery(@Param('id',ParseIntPipe) id:number,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'out-for-delivery',{},req.user.sub);}
   @Post(':id/deliver') deliver(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'deliver',dto,req.user.sub);}
   @Post(':id/fail') fail(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'fail',dto,req.user.sub);}
   @Post(':id/return') return(@Param('id',ParseIntPipe) id:number,@Body() dto:unknown,@Req() req:AuthenticatedRequest){return this.orders.transition(id,'return',dto,req.user.sub);}
