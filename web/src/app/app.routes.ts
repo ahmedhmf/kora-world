@@ -272,6 +272,7 @@ export const routes: Routes = [
         data: { page },
         loadComponent: () => import('./features/ecommerce/commerce-workspace.component').then(m=>m.CommerceWorkspaceComponent),
       })),
+      {path:'ecommerce/returns',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/returns.component').then(m=>m.ReturnsComponent)},
       {path:'ecommerce/shipping-providers',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/shipping-providers.component').then(m=>m.ShippingProvidersComponent)},
       {path:'ecommerce/promotions',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/promotions.component').then(m=>m.PromotionsComponent)},
       ...(['shipping','payments'] as const).map(queue => ({

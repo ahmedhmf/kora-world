@@ -1,3 +1,4 @@
+import {ReturnsModule} from './commerce-returns/returns.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { Influencer, InfluencerProfile } from './marketing/influencer.entity';
 import { Module } from '@nestjs/common';
@@ -166,6 +167,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     CommerceOrdersModule,
     CommerceWorkspaceModule,
     StorefrontModule,
+    ReturnsModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60000,

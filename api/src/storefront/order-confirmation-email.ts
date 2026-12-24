@@ -28,7 +28,7 @@ export function orderEmail(order:EmailOrder,link:string,sender:string){
   const payment=order.payment_method==='cod'?t('Pay on delivery','الدفع عند الاستلام'):t('Payment verified','تم التحقق من الدفع');
   const lines=order.public_lines.map(l=>({name:[l.name,l.size,l.color].filter(Boolean).join(' · '),quantity:l.quantity,total:money(l.lineTotalMinor)}));
   const totals=[[t('Subtotal','الإجمالي الفرعي'),money(order.subtotal_minor)],...(order.discount_minor?[[t('Discount','الخصم'),'−'+money(order.discount_minor)]]:[]),[t('Delivery','الشحن'),money(order.shipping_minor)],[t('Total (tax included)','الإجمالي شامل الضريبة'),money(order.total_minor)]];
-  const note=t('Keep this private link. Anyone with it can view the order summary and delivery status until it expires.','احتفظ بهذا الرابط الخاص. يمكن لأي شخص لديه الرابط عرض ملخص الطلب وحالة التوصيل حتى انتهاء صلاحيته.');
+  const note=t('Keep this private link. Anyone with it can view the order summary, delivery status and request returns until it expires.','احتفظ بهذا الرابط الخاص. يمكن لأي شخص لديه الرابط عرض ملخص الطلب وحالة التوصيل وطلب الإرجاع حتى انتهاء صلاحيته.');
   const until=new Intl.DateTimeFormat(ar?'ar-EG':'en-EG',{dateStyle:'long',timeZone:'Africa/Cairo'}).format(new Date(order.tracking_expires_at));
   const expires=t('Tracking available until: ','التتبع متاح حتى: ')+until;
   const textContent=[subject,t('Thank you for choosing KORA.','شكراً لاختيارك كورا.'),payment,...lines.map(l=>l.name+' × '+l.quantity+' — '+l.total),...totals.map(([a,b])=>a+': '+b),t('Track your order','تتبع طلبك')+': '+link,note,expires].join('\n');

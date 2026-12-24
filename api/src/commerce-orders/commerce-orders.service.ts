@@ -1,3 +1,4 @@
+import {assertNoReturnCase} from '../commerce-returns/returns.service';
 import {activeBooking,bookingEvent} from '../commerce-shipping/shipping-operations.service';
 import {promotionLock,resolvePromotion,recordPromotion,PromoLine} from '../commerce-promotions/promotion-pricing';
 import {queueShippingEmail} from '../storefront/shipping-notification';
@@ -241,10 +242,11 @@ export class CommerceOrdersService {
     const shippingEmails=await m.query('SELECT event,status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_shipping_emails WHERE order_id=$1 ORDER BY created_at,event',[id]);
     const [promotion]=await m.query('SELECT name,code,discount_minor AS "discountMinor",shipping_discount_minor AS "shippingDiscountMinor" FROM commerce_promotion_redemptions WHERE order_id=$1',[id]);
     const booking=await activeBooking(m,id);
+    const [returnState]=await m.query("SELECT EXISTS(SELECT 1 FROM commerce_return_cases WHERE order_id=$1 AND status<>'rejected') AS managed",[id]);
     const shippingBooking=booking?{id:booking.id,providerName:booking.provider_name,trackingNumber:booking.tracking_number,status:booking.status}:null;
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,shippingBooking,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,shippingBooking,returnsManaged:returnState.managed,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
@@ -346,6 +348,7 @@ export class CommerceOrdersService {
         await m.query("UPDATE commerce_shipments SET status=$2::varchar,failure_reason=$3,delivered_at=CASE WHEN $2::varchar='delivered' THEN clock_timestamp() ELSE NULL END,updated_at=clock_timestamp() WHERE order_id=$1",[id,target,failure]);
         await this.history(m,id,action==='deliver'?'delivered':'delivery_failed',userId);
       }else if(action==='return'){
+        await assertNoReturnCase(m,id);
         const note=str(input.reason,'return inspection note',500);
         if(typeof input.restock!=='boolean')throw new BadRequestException('Explicit restock decision required');
         if(shipment?.status==='returned'&&shipment.restocked===input.restock&&shipment.return_note===note)return this.read(m,id);
@@ -366,6 +369,7 @@ export class CommerceOrdersService {
         await m.query("UPDATE commerce_shipments SET status='returned',return_note=$2,restocked=$3,returned_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id,note,input.restock]);
         await this.history(m,id,'returned',userId);
       }else if(action==='refund-return'){
+        await assertNoReturnCase(m,id);
         if(o.payment_status==='refunded'&&o.refund_reference===ref&&shipment?.status==='returned')return this.read(m,id);
         if(shipment?.status!=='returned'||o.payment_status!=='paid')throw new ConflictException('Only paid returned shipments can have a refund recorded');
         await m.query("UPDATE commerce_orders SET payment_status='refunded',refund_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
@@ -374,7 +378,9 @@ export class CommerceOrdersService {
       }else if(action==='confirm'){
         if(o.payment_status==='paid'&&o.payment_reference===ref)return this.read(m,id);
         if(o.payment_method==='cod'){
-          if(shipment?.status!=='delivered'||o.payment_status!=='pending')throw new ConflictException('COD payment can only be recorded after delivery');
+          const [closedUnpaid]=await m.query("SELECT 1 FROM commerce_return_cases r WHERE r.order_id=$1 AND r.status='completed' AND NOT EXISTS(SELECT 1 FROM commerce_payment_transactions t WHERE t.return_case_id=r.id) LIMIT 1",[id]);
+          if(closedUnpaid)throw new ConflictException('Return closed without payment; review settlement manually');
+          if((shipment?.status!=='delivered'&&!(shipment?.status==='returned'&&shipment.delivered_at&&(await m.query("SELECT 1 FROM commerce_return_cases WHERE order_id=$1 AND status='inspected' LIMIT 1",[id])).length))||o.payment_status!=='pending')throw new ConflictException('COD payment can only be recorded after delivery');
           await m.query("UPDATE commerce_orders SET payment_status='paid',payment_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[id,ref]);
           await this.recordPayment(m,o,'capture',ref!,userId);
         await this.history(m,id,'payment_recorded',userId);
