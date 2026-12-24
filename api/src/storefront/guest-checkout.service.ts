@@ -120,7 +120,7 @@ export class GuestCheckoutService {
     this.enabled();const tokenHash=hash(bearerToken(authorization));
     return this.db.transaction('REPEATABLE READ',async m=>{
       const [row]=await m.query(`SELECT g.order_id,g.token_hash=$1 AS original FROM commerce_guest_checkouts g LEFT JOIN commerce_guest_order_emails e ON e.order_id=g.order_id
-        WHERE (g.token_hash=$1 OR e.recovery_hash=$1) AND g.order_id IS NOT NULL AND g.tracking_expires_at>clock_timestamp()`,[tokenHash]);
+        WHERE (g.token_hash=$1 OR e.recovery_hash=$1 OR EXISTS(SELECT 1 FROM commerce_guest_shipping_emails se WHERE se.order_id=g.order_id AND se.recovery_hash=$1)) AND g.order_id IS NOT NULL AND g.tracking_expires_at>clock_timestamp()`,[tokenHash]);
       if(!row)throw new NotFoundException('Checkout not found');
       return this.tracking(m,row.order_id,!row.original);
     });
@@ -132,6 +132,7 @@ export class GuestCheckoutService {
       o.discount_minor AS "discountMinor",o.shipping_minor AS "shippingMinor",o.total_minor AS "totalMinor",o.created_at AS "createdAt",
       CASE WHEN r.status='held' THEN r.expires_at ELSE NULL END AS "reservationExpiresAt",
       e.status AS "confirmationEmailStatus",a.status AS "paymentAttemptStatus",s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
+      s.packed_at AS "packedAt",s.dispatched_at AS "dispatchedAt",s.out_for_delivery_at AS "outForDeliveryAt",s.delivered_at AS "deliveredAt",s.returned_at AS "returnedAt",
       g.tracking_expires_at AS "trackingExpiresAt"
       FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
       JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference
@@ -142,7 +143,7 @@ export class GuestCheckoutService {
       minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
       createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
       confirmationEmailStatus:row.confirmationEmailStatus??null,paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:!readOnly&&this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
-      shipmentStatus:row.shipmentStatus,courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
+      shipmentStatus:row.shipmentStatus,shipmentMilestones:{packedAt:row.packedAt??null,dispatchedAt:row.dispatchedAt??null,outForDeliveryAt:row.outForDeliveryAt??null,deliveredAt:row.deliveredAt??null,returnedAt:row.returnedAt??null},courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
   }
 }
 

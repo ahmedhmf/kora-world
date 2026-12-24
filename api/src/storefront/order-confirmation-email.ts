@@ -36,6 +36,21 @@ export function orderEmail(order:EmailOrder,link:string,sender:string){
   return {sender:{name:'KORA',email:sender},to:[{email:order.customer_email}],subject,htmlContent,textContent};
 }
 
+// Shared by the two durable queues. Never report raw provider bodies or credentials.
+export async function sendOrderEmail(key:string,payload:unknown,attempts:number){
+      let status='review',code='uncertain',messageId:string|null=null;
+      try{
+        const res=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':key,'Content-Type':'application/json'},
+          redirect:'error',signal:AbortSignal.timeout(10000),body:JSON.stringify(payload)});
+        if(res.ok){
+          const body=await res.json() as {messageId?:unknown};
+          if(typeof body.messageId==='string'&&body.messageId.length<=255&&body.messageId.length>0){status='sent';code='';messageId=body.messageId;}
+        }else if(res.status===429){status=attempts<4?'queued':'failed';code='rate_limited';}
+        else if(res.status>=400&&res.status<500&&res.status!==408){status='failed';code='provider_rejected';}
+      }catch{/* Unknown outcome: no auto retry. Never log response/request or credentials. */}
+  return {status,code,messageId};
+}
+
 @Injectable()
 export class OrderConfirmationEmail implements OnModuleInit,OnModuleDestroy {
   private readonly logger=new Logger(OrderConfirmationEmail.name);
@@ -74,16 +89,7 @@ export class OrderConfirmationEmail implements OnModuleInit,OnModuleDestroy {
         FROM claim c JOIN commerce_orders o ON o.id=c.order_id JOIN commerce_guest_checkouts g ON g.order_id=c.order_id`,[hash(token)]);
       if(!order)return;
       const link=config.origin+'/track-order.html#'+order.locale+'.'+token;
-      let status='review',code='uncertain',messageId:string|null=null;
-      try{
-        const res=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':config.key,'Content-Type':'application/json'},
-          redirect:'error',signal:AbortSignal.timeout(10000),body:JSON.stringify(orderEmail(order,link,config.sender))});
-        if(res.ok){
-          const body=await res.json() as {messageId?:unknown};
-          if(typeof body.messageId==='string'&&body.messageId.length<=255&&body.messageId.length>0){status='sent';code='';messageId=body.messageId;}
-        }else if(res.status===429){status=order.attempts<4?'queued':'failed';code='rate_limited';}
-        else if(res.status>=400&&res.status<500&&res.status!==408){status='failed';code='provider_rejected';}
-      }catch{/* Unknown outcome: no auto retry. Never log response/request or credentials. */}
+      const {status,code,messageId}=await sendOrderEmail(config.key,orderEmail(order,link,config.sender),order.attempts);
       await this.db.query(`UPDATE commerce_guest_order_emails SET status=$2,failure_code=NULLIF($3,''),provider_message_id=$4,
         recovery_hash=CASE WHEN $2 IN ('queued','failed') THEN NULL ELSE recovery_hash END,
         next_attempt_at=clock_timestamp()+interval '5 minutes',updated_at=clock_timestamp() WHERE order_id=$1 AND status='sending'`,
