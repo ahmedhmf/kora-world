@@ -1,3 +1,4 @@
+import {ShippingOperationsService} from '../src/commerce-shipping/shipping-operations.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -286,7 +287,27 @@ describe('AppController (e2e)', () => {
     expect((await commerce.get(cod.reservationReference)).status).toBe('confirmed');
     await expect(orders.transition(cod.id,'confirm',{reference:tag+'-COD',amountMinor:cod.totalMinor},actor.id)).rejects.toThrow('after delivery');
     await orders.transition(cod.id,'pack',{},actor.id);
-    await orders.transition(cod.id,'dispatch',{courier:'Fixture',trackingNumber:tag+'-2'},actor.id);
+    // S10: operate on packed orders without issuing stock until verified handoff.
+    const shippingOps=app.get(ShippingOperationsService),providerCode='fixture-'+randomUUID().slice(0,8);
+    await request(app.getHttpServer()).get('/commerce-shipping/providers').expect(401);
+    await shippingOps.saveProvider({code:providerCode,name:'Fixture '+tag,mode:'external_manual',active:true,revision:0},actor.id);
+    const external={providerCode,verified:true,trackingNumber:tag+'-external',bookingReference:tag+'-book'};
+    await expect(shippingOps.book(cod.id,{...external,verified:false},actor.id)).rejects.toThrow('Confirm');
+    const beforeBooking=(await warehouse.productAvailability(sku)).totals.physical;
+    const [externalBooking]=await shippingOps.book(cod.id,external,actor.id);
+    expect((await shippingOps.book(cod.id,external,actor.id))[0].id).toBe(externalBooking.id);
+    await expect(orders.transition(cod.id,'cancel',{reason:'cancel'},actor.id)).rejects.toThrow('Cancel the active shipping booking');
+    await shippingOps.update(cod.id,externalBooking.id,{action:'cancel',revision:externalBooking.revision,reference:'Portal cancelled',verified:true},actor.id,true);
+    const [internal]=await shippingOps.book(cod.id,{providerCode:'kora-direct'},actor.id);
+    expect(internal.trackingNumber).toMatch(/^KORA-D-/);
+    expect((await warehouse.productAvailability(sku)).totals.physical).toBe(beforeBooking);
+    await expect(orders.transition(cod.id,'dispatch',{courier:'Wrong',trackingNumber:tag+'-wrong'},actor.id)).rejects.toThrow('match the active');
+    await orders.transition(cod.id,'dispatch',{courier:internal.providerName,trackingNumber:internal.trackingNumber},actor.id);
+    const [handedOff]=await shippingOps.bookings(cod.id);
+    expect(handedOff.status).toBe('handed_off');
+    await expect(shippingOps.update(cod.id,handedOff.id,{action:'cost',revision:handedOff.revision,amountMinor:1000,reference:tag+'-cost',verified:true},actor.id,false)).rejects.toThrow('administrators');
+    const [costed]=await shippingOps.update(cod.id,handedOff.id,{action:'cost',revision:handedOff.revision,amountMinor:1000,reference:tag+'-cost',verified:true},actor.id,true);
+    expect(costed.actualCostMinor).toBe(1000);
     expect((await orders.transition(cod.id,'out-for-delivery',{},actor.id)).shipmentStatus).toBe('out_for_delivery');
     const inTransit=await orders.transition(cod.id,'out-for-delivery',{},actor.id);
     expect(inTransit.history.filter((h:{action:string})=>h.action==='out_for_delivery')).toHaveLength(1);

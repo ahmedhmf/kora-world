@@ -1,3 +1,4 @@
+import {activeBooking,bookingEvent} from '../commerce-shipping/shipping-operations.service';
 import {promotionLock,resolvePromotion,recordPromotion,PromoLine} from '../commerce-promotions/promotion-pricing';
 import {queueShippingEmail} from '../storefront/shipping-notification';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
@@ -239,9 +240,11 @@ export class CommerceOrdersService {
     const [confirmationEmail]=await m.query('SELECT status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_order_emails WHERE order_id=$1',[id]);
     const shippingEmails=await m.query('SELECT event,status,attempts,updated_at AS "updatedAt",failure_code AS "failureCode" FROM commerce_guest_shipping_emails WHERE order_id=$1 ORDER BY created_at,event',[id]);
     const [promotion]=await m.query('SELECT name,code,discount_minor AS "discountMinor",shipping_discount_minor AS "shippingDiscountMinor" FROM commerce_promotion_redemptions WHERE order_id=$1',[id]);
+    const booking=await activeBooking(m,id);
+    const shippingBooking=booking?{id:booking.id,providerName:booking.provider_name,trackingNumber:booking.tracking_number,status:booking.status}:null;
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,shippingBooking,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
@@ -321,11 +324,14 @@ export class CommerceOrdersService {
         await this.history(m,id,'packed',userId);
       }else if(action==='dispatch'){
         const courier=str(input.courier,'courier',100),tracking=str(input.trackingNumber,'tracking number',120);
+        const booking=await activeBooking(m,id,true);
+        if(booking&&(booking.provider_name!==courier||booking.tracking_number!==tracking))throw new ConflictException('Dispatch must match the active shipping booking');
         if(shipment?.status==='dispatched'&&shipment.courier===courier&&shipment.tracking_number===tracking)return this.read(m,id);
         if(shipment?.status!=='packed'||o.state!=='confirmed')throw new ConflictException('Pack the confirmed order before dispatch');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'fulfill',userId,true);
         await m.query("UPDATE commerce_orders SET state='fulfilled',updated_at=clock_timestamp() WHERE id=$1",[id]);
         await m.query("UPDATE commerce_shipments SET status='dispatched',courier=$2,tracking_number=$3,dispatched_at=clock_timestamp(),updated_at=clock_timestamp() WHERE order_id=$1",[id,courier,tracking]);
+        if(booking){await m.query("UPDATE commerce_shipping_bookings SET status='handed_off',revision=revision+1,updated_at=clock_timestamp() WHERE id=$1",[booking.id]);await bookingEvent(m,booking.id,'handed_off',userId);}
         await this.history(m,id,'dispatched',userId);
       }else if(action==='out-for-delivery'){
         if(shipment?.status==='out_for_delivery')return this.read(m,id);
@@ -395,6 +401,7 @@ export class CommerceOrdersService {
         }
         if(action==='cancel'&&(o.payment_status!=='pending'||!(o.state==='awaiting_payment'||(o.state==='confirmed'&&o.payment_method==='cod'))))throw new ConflictException('Paid orders require recorded refund before cancellation');
         if(action==='refund-cancel'&&(o.state!=='confirmed'||o.payment_status!=='paid'))throw new ConflictException('Only an unfulfilled paid order can be refund-cancelled');
+        if(await activeBooking(m,id,true))throw new ConflictException('Cancel the active shipping booking before cancelling the order');
         await this.reservations.transitionInTransaction(m,o.reservation_reference,'cancel',userId,true);
         await m.query("UPDATE commerce_orders SET state='cancelled',payment_status=$2,refund_reference=$3,cancel_reason=$4,updated_at=clock_timestamp() WHERE id=$1",
           [id,action==='refund-cancel'?'refunded':'pending',ref,reason]);

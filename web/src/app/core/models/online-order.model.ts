@@ -9,6 +9,7 @@ export interface OnlineOrder extends OrderSummary {
   subtotalMinor:number;discountMinor?:number;shippingMinor:number;paymentReference:string|null;refundReference:string|null;cancelReason:string|null;
   reservationReference:string;updatedAt:string;shippingMode?:'manual'|'zone';shippingWorkflow?:boolean;
   shipment?:{status:string;courier:string|null;trackingNumber:string|null;failureReason:string|null;returnNote:string|null;restocked:boolean|null;packedAt:string;dispatchedAt:string|null;outForDeliveryAt?:string|null;deliveredAt:string|null;returnedAt:string|null}|null;
+  shippingBooking?:{id:string;providerName:string;trackingNumber:string;status:string}|null;
   payments?:{id:number;kind:'capture'|'refund';provider:string;reference:string;amountMinor:number;currency:'EGP';source:string;recordedAt:string;actor:string|null}[];
   testCheckoutAvailable?:boolean;
   confirmationEmail?:{status:'queued'|'sending'|'sent'|'failed'|'review'|'cancelled';attempts:number;updatedAt:string;failureCode:string|null}|null;
@@ -29,3 +30,7 @@ export type OrderAction='cod-settlement'|'confirm'|'cancel'|'refund-cancel'|'ful
 export interface ShippingRegion {value:string;nameEn:string;nameAr:string}
 export interface ShippingCountry {code:'EG';nameEn:string;nameAr:string;regions:ShippingRegion[]}
 export interface ShippingRate {country?:'EG';regionName?:string|null;id:number;governorate:string;rateMinor:number;freeFromMinor:number|null;active:boolean;revision:number}
+
+export type ShippingMode='internal'|'external_manual';
+export interface ShippingProvider {code:string;name:string;mode:ShippingMode;active:boolean;revision:number}
+export interface ShippingBooking {id:string;orderId:number;providerCode:string;providerName:string;mode:ShippingMode;trackingNumber:string;bookingReference:string|null;status:'booked'|'handed_off'|'cancelled';estimatedDelivery:string|null;pickupStatus:'not_requested'|'requested'|'scheduled';pickupDate:string|null;pickupReference:string|null;cancelReference:string|null;actualCostMinor:number|null;costReference:string|null;revision:number;createdAt:string;updatedAt:string}

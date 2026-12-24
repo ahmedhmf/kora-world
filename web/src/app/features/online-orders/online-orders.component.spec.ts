@@ -49,6 +49,14 @@ describe('Online Orders screen',()=>{
     expect(api.transitionOnlineOrder).toHaveBeenLastCalledWith(1,'return',{reason:'Inspected',restock:true});
     fixture.destroy();
   });
+  it('pre-fills dispatch with the active booking references',()=>{
+    const fixture=TestBed.createComponent(OnlineOrdersComponent);
+    const c=fixture.componentInstance;
+    c.selected.set({...order,status:'confirmed',shipmentStatus:'packed',shippingBooking:{id:'booking',providerName:'KORA Delivery',trackingNumber:'KORA-D-1-ABC',status:'booked'}});
+    c.begin('dispatch');c.acknowledged=true;c.submitAction();
+    expect(api.transitionOnlineOrder).toHaveBeenLastCalledWith(1,'dispatch',{courier:'KORA Delivery',trackingNumber:'KORA-D-1-ABC'});
+    fixture.destroy();
+  });
   it('offers country and governorate selects, disables configured aliases and preserves legacy rate editing',async()=>{
     const fixture=TestBed.createComponent(OnlineOrdersComponent);fixture.detectChanges();
     const c=fixture.componentInstance;c.toggleRates();fixture.detectChanges();await fixture.whenStable();fixture.detectChanges();

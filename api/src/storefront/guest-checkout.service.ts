@@ -136,17 +136,18 @@ export class GuestCheckoutService {
       CASE WHEN r.status='held' THEN r.expires_at ELSE NULL END AS "reservationExpiresAt",
       e.status AS "confirmationEmailStatus",a.status AS "paymentAttemptStatus",s.status AS "shipmentStatus",s.courier,s.tracking_number AS "trackingNumber",g.public_lines AS lines,
       s.packed_at AS "packedAt",s.dispatched_at AS "dispatchedAt",s.out_for_delivery_at AS "outForDeliveryAt",s.delivered_at AS "deliveredAt",s.returned_at AS "returnedAt",
-      g.tracking_expires_at AS "trackingExpiresAt"
+      g.tracking_expires_at AS "trackingExpiresAt",
+      CASE WHEN s.status IN ('dispatched','out_for_delivery') THEN b.estimated_delivery::text ELSE NULL END AS "estimatedDelivery"
       FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
       JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference
-      LEFT JOIN commerce_guest_order_emails e ON e.order_id=o.id LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id WHERE o.id=$1`,[id]);
+      LEFT JOIN commerce_guest_order_emails e ON e.order_id=o.id LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id LEFT JOIN commerce_shipping_bookings b ON b.order_id=o.id AND b.status='handed_off' WHERE o.id=$1`,[id]);
     if(!row)throw new NotFoundException('Checkout not found');
     // Explicit customer-facing allowlist. No contacts, address, internal notes, payments, reservations or numeric order IDs.
     return {orderNumber:row.orderNumber,status:row.status,paymentMethod:row.paymentMethod,paymentStatus:row.paymentStatus,currency:row.currency,
       minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
       createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
       confirmationEmailStatus:row.confirmationEmailStatus??null,paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:!readOnly&&this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
-      shipmentStatus:row.shipmentStatus,shipmentMilestones:{packedAt:row.packedAt??null,dispatchedAt:row.dispatchedAt??null,outForDeliveryAt:row.outForDeliveryAt??null,deliveredAt:row.deliveredAt??null,returnedAt:row.returnedAt??null},courier:row.courier,trackingNumber:row.trackingNumber,lines:row.lines};
+      shipmentStatus:row.shipmentStatus,shipmentMilestones:{packedAt:row.packedAt??null,dispatchedAt:row.dispatchedAt??null,outForDeliveryAt:row.outForDeliveryAt??null,deliveredAt:row.deliveredAt??null,returnedAt:row.returnedAt??null},courier:row.courier,trackingNumber:row.trackingNumber,estimatedDelivery:row.estimatedDelivery??null,lines:row.lines};
   }
 }
 

@@ -1,3 +1,4 @@
+import {ShippingBookingPanel} from './shipping-booking-panel';
 import { Component, DestroyRef, OnInit, inject, signal, computed } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CurrencyPipe, DatePipe } from '@angular/common';
@@ -18,7 +19,7 @@ const money=(value:number|null):number|null=>{
 };
 const message=(err:{error?:{message?:unknown}})=>typeof err?.error?.message==='string'?err.error.message:'Request failed. Refresh and retry.';
 @Component({
-  selector:'app-online-orders',standalone:true,imports:[FormsModule,CurrencyPipe,DatePipe,RouterLink],
+  selector:'app-online-orders',standalone:true,imports:[FormsModule,CurrencyPipe,DatePipe,RouterLink,ShippingBookingPanel],
   templateUrl:'./online-orders.component.html',
 })
 export class OnlineOrdersComponent implements OnInit {
@@ -184,7 +185,7 @@ export class OnlineOrdersComponent implements OnInit {
       error:e=>{this.busy.set(false);this.formError.set(message(e));}
     });
   }
-  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.settlementFee=null;this.settlementNet=null;this.actionReason='';this.courier='';this.trackingNumber='';this.restockChoice='';this.acknowledged=false;this.detailError.set('');}
+  begin(action:OrderAction){this.action.set(action);this.actionReference='';this.actionAmount=null;this.settlementFee=null;this.settlementNet=null;this.actionReason='';this.courier=action==='dispatch'?(this.selected()?.shippingBooking?.providerName??''):'';this.trackingNumber=action==='dispatch'?(this.selected()?.shippingBooking?.trackingNumber??''):'';this.restockChoice='';this.acknowledged=false;this.detailError.set('');}
   submitAction(){
     const o=this.selected(),action=this.action();
     if(!o||!action||!this.acknowledged||this.busy())return;
