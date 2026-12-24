@@ -1,3 +1,4 @@
+import {cartRecoveryAvailable,markCartReminderOrder} from './cart-recovery';
 import {promotionsEnabled,resolvePromotion,publicPromotion} from '../commerce-promotions/promotion-pricing';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -24,7 +25,7 @@ export class GuestCheckoutService {
   async governorates(){
     this.enabled();
     const rows:{governorate:string}[]=await this.db.query('SELECT governorate FROM commerce_shipping_rates WHERE active ORDER BY governorate');
-    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod'],promotionsAvailable:promotionsEnabled()};
+    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod'],promotionsAvailable:promotionsEnabled(),cartRecoveryAvailable:cartRecoveryAvailable()};
   }
   async session(body:unknown){
     this.enabled();
@@ -107,6 +108,7 @@ export class GuestCheckoutService {
       input.promotionMode?{code:input.promotionCode,expectedKey:input.expectedPromotionKey!,expectedDiscountMinor:input.expectedDiscountMinor!,lines:()=>publicLines}:undefined);
       await m.query(`UPDATE commerce_guest_checkouts SET order_id=$2,request_hash=$3,public_lines=$4::jsonb,
         tracking_expires_at=clock_timestamp()+interval '90 days' WHERE request_key=$1`,[session.request_key,order.id,requestHash,JSON.stringify(publicLines.map(({category,...line})=>line))]);
+      await markCartReminderOrder(m,order.id,input.cartReminderToken,input.customerEmail);
       if(process.env.COMMERCE_ORDER_EMAIL_ENABLED==='true'&&input.customerEmail)await m.query('INSERT INTO commerce_guest_order_emails(order_id,locale) VALUES($1,$2) ON CONFLICT DO NOTHING',[order.id,input.locale]);
       return this.tracking(m,order.id);
     });

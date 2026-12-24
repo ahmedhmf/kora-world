@@ -123,6 +123,7 @@ export class LayoutComponent implements OnInit {
         { label: 'Online Inventory', route: '/ecommerce/inventory', icon: 'package' },
         { label: 'Shipping & Fulfillment', route: '/ecommerce/shipping', icon: 'truck' },
         { label: 'Payments', route: '/ecommerce/payments', icon: 'wallet' },
+        { label: 'Cart Recovery', route: '/ecommerce/cart-recovery', icon: 'shopping-cart' },
         { label: 'Promotions', route: '/ecommerce/promotions', icon: 'tag' },
         { label: 'Store Settings', route: '/ecommerce/settings', icon: 'settings' },
       ],
