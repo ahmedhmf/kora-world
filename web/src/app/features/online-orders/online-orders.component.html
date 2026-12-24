@@ -116,6 +116,7 @@
             @if(sh.status==='returned'&&o.paymentStatus==='paid'){<p class="text-amber-300">Refund requires external verification.</p>}
           } @else {<p class="text-zinc-400">No shipment created.</p>}
         </div>
+        @if(o.shipment){<app-shipping-booking-panel [order]="o" [disabled]="busy() || !!action()" (changed)="select(o.id)" />}
         @if(o.shippingEmails?.length){
           <div class="rounded-lg border border-zinc-700 p-3 space-y-2 text-sm">
             <h3 class="font-semibold">Shipping notification emails</h3>
@@ -156,7 +157,7 @@
                 <label class="block text-sm">Verified amount (EGP)<input required type="number" min="0" step="0.01" name="amount" [(ngModel)]="actionAmount" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></label>
               }
               @if(a==='cancel'||a==='refund-cancel'||a==='fail'||a==='return'){<label class="block text-sm">Reason<textarea required maxlength="500" name="reason" [(ngModel)]="actionReason" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-2"></textarea></label>}
-              @if(a==='dispatch'){<label class="block text-sm">Courier<input name="courier" [(ngModel)]="courier" required maxlength="100" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label><label class="block text-sm">Tracking number<input name="tracking" [(ngModel)]="trackingNumber" required maxlength="120" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label>}
+              @if(a==='dispatch'){<label class="block text-sm">Courier<input name="courier" [(ngModel)]="courier" [readonly]="!!o.shippingBooking" required maxlength="100" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label><label class="block text-sm">Tracking number<input name="tracking" [(ngModel)]="trackingNumber" [readonly]="!!o.shippingBooking" required maxlength="120" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"></label>}
               @if(a==='return'){<label class="block text-sm">Inspection outcome<select name="restock" [(ngModel)]="restockChoice" class="mt-1 w-full bg-zinc-950 border border-zinc-700 rounded px-3 py-2"><option value="">Select outcome</option><option value="yes">All units serviceable — restock</option><option value="no">Do not restock any units</option></select></label>}
               <label class="flex items-start gap-2 text-sm"><input type="checkbox" name="ack" [(ngModel)]="acknowledged" class="mt-1">{{actionAcknowledgement(a)}}</label>
               <div class="flex gap-2 justify-end"><button type="button" (click)="action.set(null)" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Back</button><button type="submit" [disabled]="!acknowledged||busy()" class="rounded-lg bg-red-600 px-3 py-2 text-sm font-semibold disabled:opacity-40">Confirm action</button></div>

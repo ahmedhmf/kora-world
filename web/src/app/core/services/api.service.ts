@@ -1,5 +1,5 @@
 import { CommerceOverview, CommerceListingRow, CommerceInventoryRow, CommercePage } from '../models/commerce-workspace.model';
-import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate } from '../models/online-order.model';
+import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate, ShippingProvider, ShippingBooking } from '../models/online-order.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -71,6 +71,11 @@ export class ApiService {
   recordEquipment(id:number,dto:{equipmentId:number;locationId:number;toLocationId:number;quantity:number;action:string;reference:string;notes:string}) { return this.http.post<unknown>(`${this.base}/equipment/warehouse/${id}/movements`,dto); }
 
   getWarehouseReport(id:number){return this.http.get<{stock:{kind:string;itemId:number;code:string;name:string;locationCode:string;physical:number;reservedPeak:number;dispatched:number}[];events:{eventId:number;title:string;status:string;name:string;quantity:number;startsAt:string;endsAt:string;returned:number|null;damaged:number|null;missing:number|null;consumed:number|null;notes:string|null}[]}>(`${this.base}/warehouses/${id}/report`);}
+  getShippingProviders(){return this.http.get<ShippingProvider[]>(`${this.base}/commerce-shipping/providers`);}
+  saveShippingProvider(dto:ShippingProvider){return this.http.post<ShippingProvider[]>(`${this.base}/commerce-shipping/providers`,dto);}
+  getShippingBookings(id:number){return this.http.get<ShippingBooking[]>(`${this.base}/commerce-shipping/orders/${id}/bookings`);}
+  createShippingBooking(id:number,body:object){return this.http.post<ShippingBooking[]>(`${this.base}/commerce-shipping/orders/${id}/bookings`,body);}
+  updateShippingBooking(id:number,bookingId:string,body:object){return this.http.post<ShippingBooking[]>(`${this.base}/commerce-shipping/orders/${id}/bookings/${encodeURIComponent(bookingId)}`,body);}
   getShippingRegions(){return this.http.get<ShippingCountry[]>(`${this.base}/online-orders/shipping/regions`);}
   getShippingRates(){return this.http.get<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`);}
   saveShippingRate(dto:Omit<ShippingRate,'id'>){return this.http.post<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`,dto);}
