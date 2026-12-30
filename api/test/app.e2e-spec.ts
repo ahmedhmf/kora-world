@@ -598,6 +598,43 @@ describe('AppController (e2e)', () => {
         expect(linked.created_by_id).toBeNull();expect(linked.token_hash).not.toBe(session.body.checkoutToken);
         expect((await orderService.get(linked.id)).guestOrder).toBe(true);
         expect((await reservations.get(linked.reservation_reference)).status).toBe('confirmed');
+        // S16: ownership requires both verified email and the private guest credential.
+        const accountPath='/storefront/v1/account',oldAccounts=process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED;
+        process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED='true';
+        const postAccount=(path:string,cookie?:string)=>{const r=request(app.getHttpServer()).post(accountPath+path).set('Origin','https://korafc.com');return cookie?r.set('Cookie',cookie):r;};
+        const seedLink=async(email:string,kind='register')=>{const secret=randomUUID().replace(/-/g,'')+'a'.repeat(11);await db.query("INSERT INTO commerce_customer_challenges(id,email,kind,locale,status,token_hash,expires_at) VALUES($1,$2,$3,'en','sent',$4,clock_timestamp()+interval '30 minutes')",[randomUUID(),email,kind,createHash('sha256').update(secret).digest('hex')]);return secret;};
+        const customerPassword='fixture password 123!';
+        let ownerCookie='';
+        try{
+          const secret=await seedLink('guest@example.invalid');
+          await request(app.getHttpServer()).post(accountPath+'/complete').set('Origin','https://wrong.example').send({kind:'register',token:secret,password:customerPassword,name:'Guest'}).expect(403);
+          const reg=await postAccount('/complete').send({kind:'register',token:secret,password:customerPassword,name:'Guest'}).expect(201);
+          ownerCookie=String(reg.headers['set-cookie'][0]).split(';')[0];
+          expect(reg.headers['set-cookie'][0]).toContain('HttpOnly');
+          expect(reg.body.profile.email).toBe('guest@example.invalid');
+          expect(reg.body.token).toBeUndefined();
+          await postAccount('/complete').send({kind:'register',token:secret,password:customerPassword,name:'Guest'}).expect(400);
+          await postAccount('/orders/claim',ownerCookie).send({orderToken:'x'.repeat(43)}).expect(404);
+          await postAccount('/orders/claim',ownerCookie).send({orderToken:recovery}).expect(201);
+          await postAccount('/orders/claim',ownerCookie).send({orderToken:recovery}).expect(201);
+          const customerOrders=await request(app.getHttpServer()).get(accountPath+'/orders').set('Cookie',ownerCookie).expect(200);
+          expect(customerOrders.body.items).toEqual([expect.objectContaining({id:linked.id,orderNumber:created.body.orderNumber})]);
+          const other=await seedLink('other@example.invalid');
+          const otherReg=await postAccount('/complete').send({kind:'register',token:other,password:customerPassword,name:'Other'}).expect(201);
+          const otherCookie=String(otherReg.headers['set-cookie'][0]).split(';')[0];
+          await postAccount('/orders/claim',otherCookie).send({orderToken:recovery}).expect(404);
+          await request(app.getHttpServer()).get(accountPath+'/orders/'+linked.id).set('Cookie',otherCookie).expect(404);
+          await request(app.getHttpServer()).get(accountPath+'/orders/'+linked.id).expect(401);
+          const address=await postAccount('/addresses',ownerCookie).send({label:'Home',recipientName:'Guest',phone:'01098765432',governorate,city:'Cairo',address:'123 Fixture Street'}).expect(201);
+          expect(address.body[0]).toMatchObject({label:'Home',governorate,revision:1});
+          await postAccount('/addresses/remove',otherCookie).send({id:address.body[0].id,revision:1}).expect(409);
+          await postAccount('/addresses/remove',ownerCookie).send({id:address.body[0].id,revision:1}).expect(201);
+          const reset=await seedLink('other@example.invalid','reset');
+          await postAccount('/complete').send({kind:'reset',token:reset,password:'new fixture password 123'}).expect(201);
+          await request(app.getHttpServer()).get(accountPath+'/orders').set('Cookie',otherCookie).expect(401);
+          await postAccount('/login').send({email:'other@example.invalid',password:customerPassword}).expect(401);
+          await postAccount('/login').send({email:'other@example.invalid',password:'new fixture password 123'}).expect(201);
+        }finally{if(oldAccounts===undefined)delete process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED;else process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED=oldAccounts;}
         const secondSession=await guest.session({turnstileToken:'fixture-proof'});
         const token2='Bearer '+secondSession.checkoutToken;
         await expect(guest.create(token2,{...body,customerPhone:'+20 1098765432'})).rejects.toThrow('contact KORA');
@@ -626,6 +663,10 @@ describe('AppController (e2e)', () => {
         expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
         await db.query("UPDATE commerce_guest_checkouts SET tracking_expires_at=clock_timestamp()-interval '1 second' WHERE order_id=$1",[linked.id]);
         await expect(guest.get(token)).rejects.toThrow('Checkout not found');
+        process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED='true';
+        try{await request(app.getHttpServer()).get(accountPath+'/orders/'+linked.id).set('Cookie',ownerCookie).expect(200);}
+        finally{if(oldAccounts===undefined)delete process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED;else process.env.COMMERCE_CUSTOMER_ACCOUNTS_ENABLED=oldAccounts;}
+
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(404);
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+shippingLink).expect(404);
         const unused=await guest.session({turnstileToken:'fixture-proof'});

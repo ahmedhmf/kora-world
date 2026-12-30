@@ -128,7 +128,7 @@ export class GuestCheckoutService {
       return this.tracking(m,row.order_id,!row.original);
     });
   }
-  private async tracking(m:EntityManager,id:number,readOnly=false){
+  async tracking(m:EntityManager,id:number,readOnly=false){
     const [row]=await m.query(`SELECT 'KORA-'||lpad(o.id::text,GREATEST(7,length(o.id::text)),'0') AS "orderNumber",
       CASE WHEN o.state='awaiting_payment' AND r.status='held' AND r.expires_at<=statement_timestamp() THEN 'expired' ELSE o.state END AS status,
       o.payment_method AS "paymentMethod",o.payment_status AS "paymentStatus",o.currency,o.subtotal_minor AS "subtotalMinor",

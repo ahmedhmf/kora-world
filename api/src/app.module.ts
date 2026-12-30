@@ -1,3 +1,4 @@
+import {CustomerModule} from './commerce-customers/customer.module';
 import {CommerceAnalyticsModule} from './commerce-analytics/analytics.module';
 import {ReturnsModule} from './commerce-returns/returns.module';
 import { MarketingModule } from './marketing/marketing.module';
@@ -169,6 +170,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     CommerceWorkspaceModule,
     StorefrontModule,
     ReturnsModule,
+    CustomerModule,
     CommerceAnalyticsModule,
     ThrottlerModule.forRoot([
       {
