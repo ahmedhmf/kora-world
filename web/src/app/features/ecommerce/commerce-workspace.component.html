@@ -7,7 +7,7 @@
     </div>
     <div class="flex flex-wrap gap-2">
       <button type="button" class="border border-zinc-700 hover:bg-zinc-800 rounded-lg px-4 py-2 text-sm disabled:opacity-50" (click)="load()" [disabled]="loading()">Refresh</button>
-      @if(page==='overview'){<a routerLink="/online-orders" class="bg-red-600 hover:bg-red-500 rounded-lg px-4 py-2 text-sm font-semibold">Manage orders</a>}
+      @if(page==='overview'){<a routerLink="/ecommerce/analytics" class="border border-zinc-700 hover:bg-zinc-800 rounded-lg px-4 py-2 text-sm font-medium">Analytics & reports</a><a routerLink="/online-orders" class="bg-red-600 hover:bg-red-500 rounded-lg px-4 py-2 text-sm font-semibold">Manage orders</a>}
     </div>
   </header>
   @if(error()){<p role="alert" class="border border-red-900 bg-red-950/30 rounded-lg px-4 py-3 text-red-300 text-sm">{{error()}}</p>}

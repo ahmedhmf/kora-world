@@ -1,3 +1,4 @@
+import {CommerceAnalyticsModule} from './commerce-analytics/analytics.module';
 import {ReturnsModule} from './commerce-returns/returns.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { Influencer, InfluencerProfile } from './marketing/influencer.entity';
@@ -168,6 +169,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     CommerceWorkspaceModule,
     StorefrontModule,
     ReturnsModule,
+    CommerceAnalyticsModule,
     ThrottlerModule.forRoot([
       {
         ttl: 60000,

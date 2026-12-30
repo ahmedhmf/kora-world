@@ -1,3 +1,4 @@
+import { AnalyticsReport, AnalyticsFilters, AnalyticsCosts, AnalyticsCostInput } from '../models/commerce-analytics.model';
 import { CommerceOverview, CommerceListingRow, CommerceInventoryRow, CommercePage } from '../models/commerce-workspace.model';
 import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate, ShippingProvider, ShippingBooking } from '../models/online-order.model';
 import { Injectable, inject } from '@angular/core';
@@ -80,6 +81,10 @@ export class ApiService {
   getShippingRates(){return this.http.get<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`);}
   saveShippingRate(dto:Omit<ShippingRate,'id'>){return this.http.post<ShippingRate[]>(`${this.base}/online-orders/shipping/rates`,dto);}
   getShippingQuote(governorate:string,subtotalMinor:number){return this.http.get<{shippingMinor:number;rateId:number;revision:number;governorate:string}>(`${this.base}/online-orders/shipping/quote`,{params:{governorate,subtotalMinor:String(subtotalMinor)}});}
+  getCommerceAnalytics(filters:AnalyticsFilters){return this.http.get<AnalyticsReport>(`${this.base}/commerce-analytics`,{params:{...filters}});}
+  exportCommerceAnalytics(filters:AnalyticsFilters){return this.http.get(`${this.base}/commerce-analytics/export`,{params:{...filters},responseType:'blob'});}
+  getCommerceAnalyticsCosts(){return this.http.get<AnalyticsCosts>(`${this.base}/commerce-analytics/costs`);}
+  saveCommerceAnalyticsCosts(input:AnalyticsCostInput){return this.http.post<AnalyticsCosts>(`${this.base}/commerce-analytics/costs`,input);}
   getCommerceOverview(){return this.http.get<CommerceOverview>(`${this.base}/commerce-workspace/overview`);}
   getCommerceListings(search='',filter='',offset=0){
     return this.http.get<CommercePage<CommerceListingRow>>(`${this.base}/commerce-workspace/listings`,{params:{search,filter,offset:String(offset)}});
