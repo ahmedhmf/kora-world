@@ -278,6 +278,7 @@ export const routes: Routes = [
       {path:'ecommerce/returns',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/returns.component').then(m=>m.ReturnsComponent)},
       {path:'ecommerce/shipping-providers',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/shipping-providers.component').then(m=>m.ShippingProvidersComponent)},
       {path:'ecommerce/promotions',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/promotions.component').then(m=>m.PromotionsComponent)},
+      {path:'ecommerce/bundles',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/bundles.component').then(m=>m.BundlesComponent)},
       ...(['shipping','payments'] as const).map(queue => ({
         path: 'ecommerce/'+queue,
         canActivate: [commerceGuard],

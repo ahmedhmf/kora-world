@@ -10,7 +10,7 @@ export type AppliedPromotion={promotion:Promotion;key:string;discountMinor:numbe
 export function promotionCode(input:unknown){return normalizeAffiliateCode(input);}
 export function promotionKey(value:unknown){
   if(value===null)return null;
-  if(typeof value!=='string'||!/^\d{1,10}:\d{1,10}$/.test(value))throw new BadRequestException('Invalid promotion quote');
+  if(typeof value!=='string'||! /^(?:\d{1,10}:\d{1,10}|b:\d{1,10}:\d{1,10}:(?:[1-9]|1\d|20))$/.test(value))throw new BadRequestException('Invalid promotion quote');
   return value;
 }
 export function discountFor(p:Promotion,lines:PromoLine[],subtotal:number):number|null{

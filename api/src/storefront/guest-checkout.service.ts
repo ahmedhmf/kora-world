@@ -1,4 +1,5 @@
-import {promotionsEnabled,resolvePromotion,publicPromotion} from '../commerce-promotions/promotion-pricing';
+import {promotionsEnabled} from '../commerce-promotions/promotion-pricing';
+import {bundlesEnabled,resolveCheckoutOffer,publicCheckoutOffer} from '../commerce-bundles/bundle-pricing';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
@@ -24,7 +25,7 @@ export class GuestCheckoutService {
   async governorates(){
     this.enabled();
     const rows:{governorate:string}[]=await this.db.query('SELECT governorate FROM commerce_shipping_rates WHERE active ORDER BY governorate');
-    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod'],promotionsAvailable:promotionsEnabled()};
+    return {country:'EG',governorates:rows.map(r=>r.governorate),regions:rows.map(r=>shippingRegionLabel(r.governorate)),paymentMethods:this.orders.guestPaymobAvailable()?['cod','prepaid']:['cod'],promotionsAvailable:promotionsEnabled(),bundlesAvailable:bundlesEnabled()};
   }
   async session(body:unknown){
     this.enabled();
@@ -56,12 +57,12 @@ export class GuestCheckoutService {
     return this.db.transaction('REPEATABLE READ',async m=>{
       const lines=await this.price(m,input.items,input.locale,true),subtotalMinor=this.subtotal(lines);
       const affiliate=await resolveAffiliate(m,input.affiliateCode,subtotalMinor);
-      const promo=input.promotionMode?await resolvePromotion(m,input.promotionCode,lines,subtotalMinor,undefined,n=>this.orders.quoteInTransaction(m,input.governorate,n)):null;
-      const discountMinor=affiliate?.discountMinor??promo?.applied?.discountMinor??0;
+      const promo=input.promotionMode?await resolveCheckoutOffer(m,input.promotionCode,lines,subtotalMinor,undefined,n=>this.orders.quoteInTransaction(m,input.governorate,n)):null;
+      const discountMinor=affiliate?.discountMinor??promo?.applied?.discountMinor??promo?.bundle?.discountMinor??0;
       const shipping=promo?.shipping??await this.orders.quoteInTransaction(m,input.governorate,subtotalMinor-discountMinor);
       if(subtotalMinor-discountMinor+shipping.shippingMinor>MAX)throw new BadRequestException('Cart total is too large');
       return {country:'EG',currency:'EGP',minorUnitExponent:2,taxInclusive:true,lines:lines.map(({category,...line})=>line),governorate:shipping.governorate,
-        subtotalMinor,discountMinor,affiliateCode:affiliate?.code??null,...(input.promotionMode?{promotion:publicPromotion(promo?.applied??null)}:{}),shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor-discountMinor+shipping.shippingMinor};
+        subtotalMinor,discountMinor,affiliateCode:affiliate?.code??null,...(input.promotionMode?{promotion:promo?publicCheckoutOffer(promo):null}:{}),shippingMinor:shipping.shippingMinor,totalMinor:subtotalMinor-discountMinor+shipping.shippingMinor};
     });
   }
   async create(authorization:unknown,body:unknown){
@@ -140,15 +141,15 @@ export class GuestCheckoutService {
       (SELECT COALESCE(sum(t.amount_minor),0)::int FROM commerce_payment_transactions t WHERE t.order_id=o.id AND t.kind='refund') AS "refundedMinor",
       (SELECT enabled FROM commerce_return_settings WHERE id=1) AS "returnsEnabled",
       EXISTS(SELECT 1 FROM commerce_return_cases rc WHERE rc.order_id=o.id) AS "hasReturnCases",
-      CASE WHEN s.status IN ('dispatched','out_for_delivery') THEN b.estimated_delivery::text ELSE NULL END AS "estimatedDelivery"
+      CASE WHEN s.status IN ('dispatched','out_for_delivery') THEN b.estimated_delivery::text ELSE NULL END AS "estimatedDelivery",br.name_en AS "bundleNameEn",br.name_ar AS "bundleNameAr",br.sets AS "bundleSets"
       FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
       JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference
-      LEFT JOIN commerce_guest_order_emails e ON e.order_id=o.id LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id LEFT JOIN commerce_shipping_bookings b ON b.order_id=o.id AND b.status='handed_off' WHERE o.id=$1`,[id]);
+      LEFT JOIN commerce_bundle_redemptions br ON br.order_id=o.id LEFT JOIN commerce_guest_order_emails e ON e.order_id=o.id LEFT JOIN commerce_shipments s ON s.order_id=o.id LEFT JOIN commerce_payment_attempts a ON a.order_id=o.id LEFT JOIN commerce_shipping_bookings b ON b.order_id=o.id AND b.status='handed_off' WHERE o.id=$1`,[id]);
     if(!row)throw new NotFoundException('Checkout not found');
     // Explicit customer-facing allowlist. No contacts, address, internal notes, payments, reservations or numeric order IDs.
     return {orderNumber:row.orderNumber,status:row.status,paymentMethod:row.paymentMethod,paymentStatus:row.paymentStatus,currency:row.currency,
       minorUnitExponent:2,taxInclusive:true,subtotalMinor:row.subtotalMinor,discountMinor:row.discountMinor,shippingMinor:row.shippingMinor,totalMinor:row.totalMinor,
-      createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
+      ...(row.bundleSets?{bundle:{nameEn:row.bundleNameEn,nameAr:row.bundleNameAr,sets:row.bundleSets}}:{}),createdAt:row.createdAt,reservationExpiresAt:row.reservationExpiresAt,trackingExpiresAt:row.trackingExpiresAt,
       confirmationEmailStatus:row.confirmationEmailStatus??null,paymentAttemptStatus:row.paymentAttemptStatus??null,paymentStartAvailable:!readOnly&&this.orders.guestPaymobAvailable()&&row.paymentMethod==='prepaid'&&row.status==='awaiting_payment'&&row.paymentStatus==='pending'&&!row.paymentAttemptStatus,
       refundedMinor:row.refundedMinor??0,returnsAvailable:row.returnsEnabled===true||row.hasReturnCases===true,shipmentStatus:row.shipmentStatus,shipmentMilestones:{packedAt:row.packedAt??null,dispatchedAt:row.dispatchedAt??null,outForDeliveryAt:row.outForDeliveryAt??null,deliveredAt:row.deliveredAt??null,returnedAt:row.returnedAt??null},courier:row.courier,trackingNumber:row.trackingNumber,estimatedDelivery:row.estimatedDelivery??null,lines:row.lines};
   }
