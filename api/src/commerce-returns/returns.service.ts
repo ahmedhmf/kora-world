@@ -154,10 +154,10 @@ export class ReturnsService{
      if(amount+totals.refunded===paid.amount_minor)await m.query("UPDATE commerce_orders SET payment_status='refunded',refund_reference=$2,updated_at=clock_timestamp() WHERE id=$1",[o.id,reference]);
     }
     await m.query('UPDATE commerce_return_cases SET shipping_refund_minor=$2,replacement_order_id=$3 WHERE id=$1',[id,shipping,replacement]);
-    // A zero-value completion is a verified no-payment/no-refund resolution; preserve its reference in the staff note.
-    next='completed';await m.query('UPDATE commerce_return_cases SET staff_note=$2,resolution_reference=$3 WHERE id=$1',[id,staffNote,reference]);
+    // Preserve the independently verified refund/no-collection reference.
+    next='completed';await m.query('UPDATE commerce_return_cases SET resolution_reference=$2 WHERE id=$1',[id,reference]);
    }else throw new BadRequestException('Invalid return action');
-   await m.query('UPDATE commerce_return_cases SET status=$2,revision=revision+1,staff_note=CASE WHEN $2=\'completed\' THEN staff_note ELSE $3 END,customer_message=$4,updated_at=clock_timestamp() WHERE id=$1',[id,next,staffNote,message||null]);
+   await m.query('UPDATE commerce_return_cases SET status=$2,revision=revision+1,staff_note=$3,customer_message=$4,updated_at=clock_timestamp() WHERE id=$1',[id,next,staffNote,message||null]);
    await returnEvent(m,id,next,actor,staffNote,message||null);
   });}catch(e){if((e as {code?:string})?.code==='23505')throw new ConflictException('Refund reference or replacement order already used');throw e;}
   return this.detail(id);
