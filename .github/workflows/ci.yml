@@ -26,6 +26,8 @@ jobs:
           cache-dependency-path: api/package-lock.json
       - name: Install API dependencies
         run: npm ci
+      - name: Audit production API dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Build NestJS API
         run: npm run build
       - name: Run API unit tests
@@ -46,6 +48,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install frontend dependencies
         run: npm ci --legacy-peer-deps
+      - name: Audit production frontend dependencies
+        run: npm audit --omit=dev --audit-level=high
       - name: Build Angular production app
         run: npx ng build --configuration production
       - name: Run complete Angular regression suite

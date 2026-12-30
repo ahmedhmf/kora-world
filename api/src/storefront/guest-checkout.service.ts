@@ -36,12 +36,11 @@ export class GuestCheckoutService {
     return {checkoutToken:token,expiresAt:row.expiresAt};
   }
   private async price(m:EntityManager,items:CartLine[],locale:Locale,stockCheck:boolean):Promise<PublicLine[]>{
-    const projections=new Map<string,Awaited<ReturnType<CommerceListingsService['publishedProjectionInTransaction']>>>();
+    const projections=await this.listings.publishedProjectionsInTransaction(m,items.map(i=>i.slug),locale);
     const flags=stockCheck?await this.warehouse.onlineStockQuantities(m,items.map(i=>i.productId)):null;
     const lines:PublicLine[]=[];
     let subtotal=0;
     for(const i of items){
-      if(!projections.has(i.slug))projections.set(i.slug,await this.listings.publishedProjectionInTransaction(m,i.slug,locale));
       const p=projections.get(i.slug),v=p?.variants.find(x=>x.productId===i.productId);
       if(!p||!v||(flags&&(flags.get(i.productId)??0)<i.quantity))throw new ConflictException('A cart item is unavailable; refresh your cart');
       const lineTotal=v.price.amountMinor*i.quantity;
@@ -83,7 +82,7 @@ export class GuestCheckoutService {
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('guest-phone:'||$1,0))",[input.customerPhone]);
       const [active]=await m.query(`SELECT 1 FROM commerce_guest_checkouts g JOIN commerce_orders o ON o.id=g.order_id
         JOIN commerce_stock_reservations r ON r.reference=o.reservation_reference WHERE o.customer_phone=$1
-        AND ((o.state='awaiting_payment' AND r.status='held' AND r.expires_at>statement_timestamp())
+        AND o.state IN ('awaiting_payment','confirmed') AND ((o.state='awaiting_payment' AND r.status='held' AND r.expires_at>statement_timestamp())
           OR (o.state='confirmed' AND o.payment_method='cod' AND r.status='confirmed')) LIMIT 1`,[input.customerPhone]);
       if(active)throw new ConflictException('Checkout cannot be completed; contact KORA for assistance');
       // Preflight is not a reservation. The existing order service rechecks prices, shipping and

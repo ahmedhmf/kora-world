@@ -31,6 +31,7 @@ services:
       MARKETING_OPENAI_API_KEY: ${MARKETING_OPENAI_API_KEY:-}
       MARKETING_YOUTUBE_API_KEY: ${MARKETING_YOUTUBE_API_KEY:-}
       NODE_ENV: production
+      API_TRUST_PROXY_HOPS: ${API_TRUST_PROXY_HOPS:-0}
       CORS_ORIGINS: ${CORS_ORIGINS}
       # Explicitly forward the public catalog opt-in; Compose's .env is not a container env file.
       COMMERCE_STOREFRONT_ENABLED: ${COMMERCE_STOREFRONT_ENABLED:-false}
@@ -56,6 +57,12 @@ services:
       - '127.0.0.1:3010:3000'
     volumes:
       - /opt/kora-world-data/uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready',{signal:AbortSignal.timeout(2500)}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
     depends_on:
       - postgres
     networks:

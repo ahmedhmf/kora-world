@@ -52,3 +52,43 @@ npm test -- --runInBand commerce-pricing.integration.spec.ts commerce-groups.int
 # Exercise the real application startup and HTTP contract tests against the local fixture DB.
 export JWT_SECRET="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
 npm run test:e2e -- --runInBand
+
+# Cold backup & restore of synthetic fixture DB only. Never reads the VPS or Drive backup.
+# The same cluster is stopped before copying so WAL and data files have a consistent state.
+fingerprint() {
+  node <<'JS'
+const {Client}=require('pg');
+(async()=>{
+ const client=new Client({host:process.env.DATABASE_HOST,port:Number(process.env.DATABASE_PORT),database:'kora_test',user:process.env.DATABASE_USER,password:process.env.DATABASE_PASSWORD});
+ await client.connect();
+ try {
+  const {rows:[r]}=await client.query(`SELECT
+   (SELECT count(*) FROM migrations) AS migrations,
+   (SELECT count(*) FROM commerce_orders) AS orders,
+   (SELECT coalesce(sum(total_minor),0) FROM commerce_orders) AS order_total,
+   (SELECT coalesce(sum(discount_minor),0) FROM commerce_orders) AS discounts,
+   (SELECT count(*) FROM commerce_bundle_redemptions) AS bundles,
+   (SELECT count(*) FROM commerce_stock_reservation_lines) AS reservation_lines,
+   (SELECT count(*) FROM commerce_customers) AS customers,
+   (SELECT count(*) FROM catalog_media_files) AS media,
+   (SELECT md5(coalesce(string_agg(md5(data),',' ORDER BY media_id),'')) FROM catalog_media_files) AS media_checksum`);
+  if(Number(r.orders)<1||Number(r.media)<1||Number(r.bundles)<1)throw Error('Missing fixture records');
+  process.stdout.write(JSON.stringify(r));
+ } finally {await client.end();}
+})().catch(err=>{console.error(err.message);process.exitCode=1;});
+JS
+}
+before="$(fingerprint)"
+"$pg/pg_ctl" -D "$tmp/data" -m fast -w stop
+started=0
+tar -czf "$tmp/rehearsal-backup.tar.gz" -C "$tmp" data
+mkdir "$tmp/restore"
+tar -xzf "$tmp/rehearsal-backup.tar.gz" -C "$tmp/restore"
+# Original cluster stays stopped; move the restored copy to the existing test-only path.
+mv "$tmp/data" "$tmp/original-data"
+mv "$tmp/restore/data" "$tmp/data"
+"$pg/pg_ctl" -D "$tmp/data" -l "$tmp/restore.log" -o "-h 127.0.0.1 -p $DATABASE_PORT -c unix_socket_directories=''" -w start
+started=1
+after="$(fingerprint)"
+test "$before" = "$after"
+echo 'Disposable PostgreSQL backup/restore verified: migrations, order totals, discounts, reservation lines, accounts, bundles and catalog media checksum match.'

@@ -92,11 +92,9 @@ export class StorefrontService {
           AND ($3::int IS NULL OR (CASE WHEN featured THEN 0 ELSE 1 END,sort_order,id)>($3::int,$4::int,$5::int))
         ORDER BY featured_rank,sort_order,id LIMIT $6
       `,[q.category,q.featured,q.cursor?.featuredRank??null,q.cursor?.sortOrder??null,q.cursor?.id??null,q.limit+1]);
-      const candidates=rows.slice(0,q.limit),projections:CatalogProjection[]=[];
-      for(const row of candidates){
-        const p=await this.listings.publishedProjectionInTransaction(m,row.slug,q.locale);
-        if(p)projections.push(p);
-      }
+      const candidates=rows.slice(0,q.limit);
+      const bySlug=await this.listings.publishedProjectionsInTransaction(m,candidates.map(row=>row.slug),q.locale);
+      const projections=candidates.flatMap(row=>{const p=bySlug.get(row.slug);return p?[p]:[];});
       const flags=await this.warehouse.onlineStockFlags(m,projections.flatMap(p=>p.variants.map(v=>v.productId)));
       return {market:'EG',locale:q.locale,items:projections.map(p=>this.summary(p,flags)),
         nextCursor:rows.length>q.limit?cursorEncode(candidates[candidates.length-1]):null};
@@ -122,11 +120,15 @@ export class StorefrontService {
     const image: {data:Buffer;width:number} = await this.db.transaction('REPEATABLE READ',async m=>{
       const p=await this.getProjection(m,slug,'en');
       if(!p.media.some(i=>i.id===id))throw new NotFoundException('Image not found');
-      const [row]=await m.query(`SELECT f.data,f.width FROM catalog_media_files f JOIN catalog_media cm ON cm.id=f.media_id
+      const [row]=await m.query(`SELECT f.width FROM catalog_media_files f JOIN catalog_media cm ON cm.id=f.media_id
         JOIN store_listings sl ON sl.id=cm.listing_id WHERE sl.slug=$1 AND sl.market_code='EG' AND sl.state='published'
           AND f.media_id=$2 AND cm.approved AND f.approved_at IS NOT NULL AND f.content_type='image/webp'`,[slug,id]);
       if(!row)throw new NotFoundException('Image not found');
-      return row;
+      const cached=width&&width<row.width?this.imageVariants.cached(id,width):undefined;
+      if(cached)return {data:cached,width:0}; // already resized; do not load the original bytes
+      const [original]=await m.query('SELECT data FROM catalog_media_files WHERE media_id=$1',[id]);
+      if(!original)throw new NotFoundException('Image not found');
+      return {data:original.data,width:row.width};
     });
     // Always check publication/approval before reading a cached derivative.
     return width && width < image.width ? this.imageVariants.get(id,width,image.data) : image.data;
