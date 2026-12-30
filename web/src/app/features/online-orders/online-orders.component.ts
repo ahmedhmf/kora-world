@@ -120,6 +120,7 @@ export class OnlineOrdersComponent implements OnInit {
   acknowledged=false;
   ngOnInit(){
     this.load();
+    const linkedOrder=Number(this.route?.snapshot?.queryParamMap.get('orderId'));if(Number.isSafeInteger(linkedOrder)&&linkedOrder>0)this.select(linkedOrder);
     if(this.queue==='shipping' && this.route?.snapshot?.queryParamMap.get('rates')==='true' && this.isAdmin())this.toggleRates();
   }
   statusLabel(value:string){return this.statuses.find(s=>s.value===value)?.label??value;}

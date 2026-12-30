@@ -1,7 +1,7 @@
 import {Component,computed,inject,signal} from '@angular/core';
 import {CommonModule} from '@angular/common';
 import {FormsModule} from '@angular/forms';
-import {RouterLink} from '@angular/router';
+import {RouterLink,ActivatedRoute} from '@angular/router';
 import {firstValueFrom,timeout} from 'rxjs';
 import {ApiService} from '../../core/services/api.service';
 import {AuthService} from '../../core/services/auth.service';
@@ -18,7 +18,7 @@ import {CommerceCustomer,CustomerOrderSummary} from '../../core/models/commerce-
  </div>`,styles:[`.btn{border:1px solid #52525b;border-radius:8px;padding:.55rem .85rem;font-size:.875rem;cursor:pointer}.btn:disabled{opacity:.5;cursor:not-allowed}`]})
 export class CustomersComponent{
  private api=inject(ApiService);private auth=inject(AuthService);readonly admin=computed(()=>this.auth.currentUser()?.role==='admin');
- readonly customers=signal<CommerceCustomer[]>([]);readonly next=signal<number|null>(null);readonly selected=signal<CommerceCustomer|null>(null);readonly history=signal<CustomerOrderSummary[]>([]);readonly orderNext=signal<number|null>(null);readonly busy=signal(false);readonly error=signal('');search='';private applied='';
+ readonly customers=signal<CommerceCustomer[]>([]);readonly next=signal<number|null>(null);readonly selected=signal<CommerceCustomer|null>(null);readonly history=signal<CustomerOrderSummary[]>([]);readonly orderNext=signal<number|null>(null);readonly busy=signal(false);readonly error=signal('');search=inject(ActivatedRoute).snapshot.queryParamMap.get('search')??'';private applied='';
  constructor(){void this.load();}
  private async run(fn:()=>Promise<void>){if(this.busy())return;this.busy.set(true);this.error.set('');try{await fn();}catch{this.error.set('Could not complete the request. Refresh and retry.');}finally{this.busy.set(false);}}
  private async fetch(offset:number){if(!offset)this.applied=this.search.trim();const r=await firstValueFrom(this.api.getCommerceCustomers(this.applied,offset).pipe(timeout(15000)));this.customers.set(offset?[...this.customers(),...r.items]:r.items);this.next.set(r.nextOffset);}

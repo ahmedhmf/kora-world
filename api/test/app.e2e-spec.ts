@@ -1,3 +1,5 @@
+import * as supportMailer from '../src/storefront/order-confirmation-email';
+import {SupportNotification} from '../src/commerce-support/support-notification';
 import {CommerceAnalyticsService} from '../src/commerce-analytics/analytics.service';
 import {parseAnalyticsFilters} from '../src/commerce-analytics/analytics-policy';
 import {signJwt} from '../src/auth/crypto-auth.helper';
@@ -629,6 +631,57 @@ describe('AppController (e2e)', () => {
           expect(address.body[0]).toMatchObject({label:'Home',governorate,revision:1});
           await postAccount('/addresses/remove',otherCookie).send({id:address.body[0].id,revision:1}).expect(409);
           await postAccount('/addresses/remove',ownerCookie).send({id:address.body[0].id,revision:1}).expect(201);
+          // S13: authenticated and guest support ownership, staff workflow and note privacy.
+          const supportEnv=['COMMERCE_SUPPORT_ENABLED','COMMERCE_BREVO_API_KEY','COMMERCE_ORDER_EMAIL_SENDER','COMMERCE_ORDER_EMAIL_ORIGIN','COMMERCE_ORDER_EMAIL_LINK_TRACKING_DISABLED','COMMERCE_CHECKOUT_TURNSTILE_SECRET'];
+          const savedSupportEnv=Object.fromEntries(supportEnv.map(k=>[k,process.env[k]]));
+          const worker=jest.spyOn(app.get(SupportNotification),'tick').mockResolvedValue(undefined);
+          try{
+            Object.assign(process.env,{COMMERCE_SUPPORT_ENABLED:'true',COMMERCE_BREVO_API_KEY:'fixture-no-network',COMMERCE_ORDER_EMAIL_SENDER:'fixture@example.invalid',COMMERCE_ORDER_EMAIL_ORIGIN:'https://test.example.invalid',COMMERCE_ORDER_EMAIL_LINK_TRACKING_DISABLED:'true',COMMERCE_CHECKOUT_TURNSTILE_SECRET:'fixture'});
+            const sp='/storefront/v1/support',staff='/commerce-support';
+            const adminToken='Bearer '+signJwt({sub:actor.id,email:tag+'@storefront.example.invalid',name:'Fixture',role:'admin',supplierId:null},process.env.JWT_SECRET||'kora_super_secret_jwt_key_2026',120);
+            const payload={requestKey:randomUUID(),locale:'en',category:'warranty',subject:'Fixture manufacturing defect',message:'A manufacturing issue',orderId:linked.id};
+            await postAccount('/support/tickets',otherCookie).send({...payload,requestKey:randomUUID()}).expect(404);
+            const ticket=(await postAccount('/support/tickets',ownerCookie).send(payload).expect(201)).body;
+            expect((await postAccount('/support/tickets',ownerCookie).send(payload).expect(201)).body.id).toBe(ticket.id);
+            await request(app.getHttpServer()).get(accountPath+'/support/tickets/'+ticket.id).set('Cookie',otherCookie).expect(404);
+            await request(app.getHttpServer()).get(staff).expect(401);
+            let d=(await request(app.getHttpServer()).get(staff+'/'+ticket.id).set('Authorization',adminToken).expect(200)).body;
+            expect(d).toMatchObject({orderId:linked.id,status:'open',category:'warranty'});
+            d=(await request(app.getHttpServer()).post(staff+'/'+ticket.id).set('Authorization',adminToken).send({revision:d.revision,assignedTo:actor.id,priority:'high',message:'Private internal investigation',kind:'note',status:'in_progress'}).expect(201)).body;
+            const publicTicket=(await request(app.getHttpServer()).get(accountPath+'/support/tickets/'+ticket.id).set('Cookie',ownerCookie).expect(200)).body;
+            expect(JSON.stringify(publicTicket)).not.toContain('Private internal investigation');
+            expect(publicTicket.assignedTo).toBeUndefined();
+            await request(app.getHttpServer()).post(staff+'/'+ticket.id).set('Authorization',adminToken).send({revision:1,status:'resolved'}).expect(409);
+            d=(await request(app.getHttpServer()).post(staff+'/'+ticket.id).set('Authorization',adminToken).send({revision:d.revision,message:'Please describe the defect',kind:'staff',status:'waiting_customer'}).expect(201)).body;
+            expect(d.firstResponseAt).toBeTruthy();expect(d.emails.some((e:any)=>e.kind==='reply')).toBe(true);
+            const reply=(await postAccount('/support/tickets/'+ticket.id+'/reply',ownerCookie).send({message:'More details'}).expect(201)).body;
+            expect(reply.status).toBe('open');expect(reply.messages.map((m:any)=>m.kind)).toEqual(['customer','staff','customer']);
+            const guestBody={requestKey:randomUUID(),locale:'ar',category:'shipping',subject:'Guest delivery',message:'Where is my order?',name:'Fixture',email:'guest@example.invalid',phone:'01098765432',orderToken:recovery,turnstileToken:'fixture-proof'};
+            await request(app.getHttpServer()).post(sp+'/tickets').set('Origin','https://bad.example').send(guestBody).expect(403);
+            await request(app.getHttpServer()).post(sp+'/tickets').set('Origin','https://korafc.com').send({...guestBody,email:'wrong@example.invalid'}).expect(404);
+            const gt=(await request(app.getHttpServer()).post(sp+'/tickets').set('Origin','https://korafc.com').send(guestBody).expect(201)).body;
+            let gd=(await request(app.getHttpServer()).get(staff+'/'+gt.id).set('Authorization',adminToken).expect(200)).body;
+            expect(gd).toMatchObject({status:'pending_verification',orderId:linked.id});
+            await request(app.getHttpServer()).post(staff+'/'+gt.id).set('Authorization',adminToken).send({revision:gd.revision,message:'Do not send yet',kind:'staff'}).expect(409);
+            // Run the real durable email worker with provider I/O mocked; private credential is stored hashed.
+            const send=jest.spyOn(supportMailer,'sendOrderEmail').mockResolvedValue({status:'sent',code:'',messageId:'fixture-email'});
+            let supportKey:string;
+            try{
+              for(let i=0;i<6;i++)await SupportNotification.prototype.tick.call(app.get(SupportNotification));
+              const verifyMail=send.mock.calls.map(c=>c[1] as {textContent:string}).find(p=>p.textContent.includes('/support-link.html#'));
+              expect(verifyMail).toBeDefined();
+              supportKey=verifyMail!.textContent.match(/support-link\.html#ar\.([A-Za-z0-9_-]{43})/)![1];
+              const [stored]=await db.query('SELECT guest_hash FROM commerce_support_tickets WHERE id=$1',[gt.id]);
+              expect(stored.guest_hash).toBe(createHash('sha256').update(supportKey).digest('hex'));
+            }finally{send.mockRestore();}
+            await request(app.getHttpServer()).post(staff+'/'+gt.id+'/resend-verification').set('Authorization',adminToken).send({}).expect(409);
+            await request(app.getHttpServer()).get(sp+'/ticket').set('Authorization','Bearer '+supportKey).expect(403);
+            await request(app.getHttpServer()).post(sp+'/verify').set('Origin','https://korafc.com').set('Authorization','Bearer '+supportKey).send({}).expect(201);
+            const guestView=(await request(app.getHttpServer()).get(sp+'/ticket').set('Authorization','Bearer '+supportKey).expect(200)).body;expect(guestView.status).toBe('open');expect(guestView.email).toBeUndefined();
+            await request(app.getHttpServer()).get(sp+'/ticket').set('Authorization','Bearer '+'x'.repeat(43)).expect(404);
+            await request(app.getHttpServer()).get(staff+'/stats').set('Authorization',adminToken).expect(200);
+            await request(app.getHttpServer()).get(staff+'?category=warranty').set('Authorization',adminToken).expect(200);
+          }finally{worker.mockRestore();for(const k of supportEnv){if(savedSupportEnv[k]===undefined)delete process.env[k];else process.env[k]=savedSupportEnv[k];}}
           const reset=await seedLink('other@example.invalid','reset');
           await postAccount('/complete').send({kind:'reset',token:reset,password:'new fixture password 123'}).expect(201);
           await request(app.getHttpServer()).get(accountPath+'/orders').set('Cookie',otherCookie).expect(401);

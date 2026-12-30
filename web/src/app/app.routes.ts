@@ -272,6 +272,7 @@ export const routes: Routes = [
         data: { page },
         loadComponent: () => import('./features/ecommerce/commerce-workspace.component').then(m=>m.CommerceWorkspaceComponent),
       })),
+      {path:'ecommerce/support',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/support.component').then(m=>m.SupportComponent)},
       {path:'ecommerce/customers',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/customers.component').then(m=>m.CustomersComponent)},
       {path:'ecommerce/analytics',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/analytics.component').then(m=>m.AnalyticsComponent)},
       {path:'ecommerce/returns',canActivate:[commerceGuard],loadComponent:()=>import('./features/ecommerce/returns.component').then(m=>m.ReturnsComponent)},
