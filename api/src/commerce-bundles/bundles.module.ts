@@ -62,11 +62,9 @@ export class BundlesService{
  if(!bundlesEnabled())return {enabled:false,bundles:[],related:[]};
  return this.db.transaction('REPEATABLE READ',async m=>{
  const candidates=(await activeBundles(m)).filter(b=>!slugs.length||b.components.some(c=>slugs.includes(c.slug))).slice(0,30);
- const cache=new Map<string,Awaited<ReturnType<CommerceListingsService['publishedProjectionInTransaction']>>>();
- const projection=async(slug:string)=>{if(!cache.has(slug))cache.set(slug,await this.listings.publishedProjectionInTransaction(m,slug,locale));return cache.get(slug);};
- const image=(p:NonNullable<Awaited<ReturnType<typeof projection>>>)=>{const i=p.media.find(i=>i.primary);return i?{path:'/storefront/v1/products/'+p.slug+'/media/'+i.id,alt:i.alt}:null;};
  const relatedRows:{slug:string}[]=slugs.length?await m.query(`SELECT t.slug FROM commerce_related_products r JOIN store_listings s ON s.id=r.source_id JOIN store_listings t ON t.id=r.target_id WHERE r.enabled AND s.slug=ANY($1::text[]) AND NOT(t.slug=ANY($1::text[])) AND s.state='published' AND t.state='published' GROUP BY t.slug ORDER BY min(r.sort_order),t.slug LIMIT 12`,[slugs]):[];
- for(const slug of new Set([...candidates.flatMap(b=>b.components.map(c=>c.slug)),...relatedRows.map(r=>r.slug)]))await projection(slug);
+ const cache=await this.listings.publishedProjectionsInTransaction(m,[...candidates.flatMap(b=>b.components.map(c=>c.slug)),...relatedRows.map(r=>r.slug)],locale);
+ const image=(p:NonNullable<ReturnType<typeof cache.get>>)=>{const i=p.media.find(i=>i.primary);return i?{path:'/storefront/v1/products/'+p.slug+'/media/'+i.id,alt:i.alt}:null;};
  const quantities=await this.warehouse.onlineStockQuantities(m,[...new Set([...cache.values()].flatMap(p=>p?.variants.map(v=>v.productId)??[]))]);
  const bundles=candidates.flatMap(b=>{
  const components=b.components.flatMap(c=>{const p=cache.get(c.slug),v=p?.variants.find(v=>v.productId===c.productId);if(!p||!v)return [];return [{slug:c.slug,productId:c.productId,quantity:c.quantity,name:p.name,size:v.size,color:v.color,unitPriceMinor:v.price.amountMinor,maxOrderQuantity:Math.min(20,quantities.get(c.productId)??0),image:image(p)}];});

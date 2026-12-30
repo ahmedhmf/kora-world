@@ -167,12 +167,50 @@ export class CommerceListingsService {
 
   // Public storefront shares the same readiness policy as the staff publication workflow.
   // Caller owns the repeatable-read snapshot, including availability and media.
-  async publishedProjectionInTransaction(m:EntityManager,slug:string,locale:Locale) {
+  // Bounded bulk reader: the public policy needs only selected variants, including
+  // stale selections for the exact same readiness checks as the staff editor.
+  async publishedProjectionsInTransaction(m:EntityManager,slugs:string[],locale:Locale) {
     if(locale!=='en'&&locale!=='ar')throw new BadRequestException('Invalid locale');
-    const [row]=await m.query("SELECT id,group_id,product_id FROM store_listings WHERE market_code='EG' AND slug=$1 AND state='published'",[slug]);
-    if(!row)return null;
-    const view=await this.read(m,await this.target(m,row.group_id===null?'sku':'group',row.group_id??row.product_id));
-    return view.listing?.id===row.id&&view.listing.state==='published'&&!view.issues.length?project(view.listing,view.variants,view.media,locale):null;
+    const unique=[...new Set(slugs)];
+    if(unique.length>400)throw new BadRequestException('Too many listings');
+    const result=new Map<string,ReturnType<typeof project>>();
+    if(!unique.length)return result;
+    const listings:ListingRecord[]=await m.query(LISTING_SQL+" WHERE market_code='EG' AND state='published' AND slug=ANY($1::text[])",[unique]);
+    if(!listings.length)return result;
+    const ids=listings.map(l=>l.id);
+    const variants:(ListingVariant&{listingId:number;validTarget:boolean})[]=await m.query(`
+      SELECT s.listing_id AS "listingId",p.id AS "productId",p.article_number AS "articleNumber",
+        CASE WHEN v.group_id IS NULL THEN p.size ELSE v.size_label END AS "sizeLabel",
+        v.color_label AS "colorLabel",p.is_active AS "isActive",pp.amount_minor AS "amountMinor",true AS selected,
+        COALESCE((sl.group_id IS NOT NULL AND v.group_id=sl.group_id) OR
+          (sl.product_id=p.id AND v.group_id IS NULL),false) AS "validTarget"
+      FROM store_listing_variants s JOIN store_listings sl ON sl.id=s.listing_id JOIN products p ON p.id=s.product_id
+      LEFT JOIN product_group_variants v ON v.product_id=p.id
+      LEFT JOIN price_lists l ON l.code='EG-RETAIL-EGP' AND l.is_active AND l.channel='retail'
+        AND l.market_code='EG' AND l.currency='EGP' AND l.tax_treatment='inclusive' AND l.minor_unit_exponent=2
+      LEFT JOIN product_prices pp ON pp.product_id=p.id AND pp.price_list_id=l.id
+      WHERE s.listing_id=ANY($1::int[]) ORDER BY s.listing_id,p.id`,[ids]);
+    const media:(CatalogMedia&{listingId:number})[]=await m.query(`
+      SELECT m.listing_id AS "listingId",m.id,(m.approved AND f.approved_at IS NOT NULL AND f.media_id IS NOT NULL) AS approved,
+        m.is_primary AS "isPrimary",m.position,m.alt_en AS "altEn",m.alt_ar AS "altAr",
+        (f.media_id IS NOT NULL) AS "hasFile",f.width,f.height
+      FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
+      WHERE m.listing_id=ANY($1::int[]) ORDER BY m.listing_id,m.position`,[ids]);
+    const byListing=<T extends {listingId:number}>(rows:T[])=>{
+      const grouped=new Map<number,T[]>();
+      for(const row of rows){const list=grouped.get(row.listingId);if(list)list.push(row);else grouped.set(row.listingId,[row]);}
+      return grouped;
+    };
+    const byVariant=byListing(variants),byMedia=byListing(media);
+    for(const listing of listings){
+      const selected=byVariant.get(listing.id)??[],valid=selected.filter(v=>v.validTarget),images=byMedia.get(listing.id)??[];
+      if(listing.slug&&!readiness(listing,valid,images,selected.length-valid.length).length)
+        result.set(listing.slug,project(listing,valid,images,locale));
+    }
+    return result;
+  }
+  async publishedProjectionInTransaction(m:EntityManager,slug:string,locale:Locale) {
+    return (await this.publishedProjectionsInTransaction(m,[slug],locale)).get(slug)??null;
   }
   async publishedProjection(slug:string,locale:Locale) {
     return this.db.transaction('REPEATABLE READ',m=>this.publishedProjectionInTransaction(m,slug,locale));

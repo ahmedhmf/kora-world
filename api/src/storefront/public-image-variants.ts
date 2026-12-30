@@ -16,11 +16,16 @@ export class PublicImageVariants {
   private readonly pending=new Map<string,Promise<Buffer>>();
   private bytes=0;
   private readonly maxBytes=24*1024*1024;
+  cached(id:string,width:number):Buffer|undefined{
+    const key=id+':'+width,cached=this.cache.get(key);
+    if(cached){this.cache.delete(key);this.cache.set(key,cached);}
+    return cached;
+  }
   async get(id:string,width:number,source:Buffer):Promise<Buffer>{
     if(!PUBLIC_IMAGE_WIDTHS.some(w=>w===width))throw new BadRequestException('Unsupported image width');
     const key=id+':'+width;
-    const cached=this.cache.get(key);
-    if(cached){this.cache.delete(key);this.cache.set(key,cached);return cached;}
+    const cached=this.cached(id,width);
+    if(cached)return cached;
     const current=this.pending.get(key);
     if(current)return current;
     if(this.pending.size>=4)throw new ServiceUnavailableException('Image resizing busy; retry the original image');

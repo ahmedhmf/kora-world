@@ -12,6 +12,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
+import {HealthController} from './production-readiness/health.controller';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { Supplier } from './suppliers/entities/supplier.entity';
@@ -183,7 +184,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
       },
     ]),
   ],
-  controllers: [AppController],
+  controllers: [AppController,HealthController],
   providers: [
     AppService,
     {

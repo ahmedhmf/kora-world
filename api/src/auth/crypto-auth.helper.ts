@@ -82,7 +82,7 @@ export function signJwt(
 export function verifyJwt(token: string, secret: string): ActiveUser | null {
   try {
     const parts = token.split('.');
-    if (parts.length !== 3) return null;
+    if (token.length>8192||parts.length !== 3) return null;
     const [header, payload, signature] = parts;
 
     const expectedSignature = crypto
@@ -91,14 +91,14 @@ export function verifyJwt(token: string, secret: string): ActiveUser | null {
       .digest('base64url');
 
     if (!timingSafeCompare(signature, expectedSignature)) return null;
+    const decodedHeader=JSON.parse(Buffer.from(header,'base64url').toString('utf8'));
+    if(decodedHeader?.alg!=='HS256'||decodedHeader?.typ!=='JWT')return null;
 
     const decodedPayload = JSON.parse(
       Buffer.from(payload, 'base64').toString(),
     ) as ActiveUser;
-    if (
-      decodedPayload.exp &&
-      decodedPayload.exp < Math.floor(Date.now() / 1000)
-    ) {
+    if (!decodedPayload||!Number.isSafeInteger(decodedPayload.sub)||decodedPayload.sub<=0||
+      typeof decodedPayload.exp!=="number"||!Number.isSafeInteger(decodedPayload.exp)||decodedPayload.exp <= Math.floor(Date.now() / 1000)) {
       return null; // Expired
     }
     return decodedPayload;

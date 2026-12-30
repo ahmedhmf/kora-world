@@ -44,6 +44,11 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('exposes minimal liveness and readiness without private details',async()=>{
+    await request(app.getHttpServer()).get('/health/live').expect(200).expect('Cache-Control','no-store').expect({status:'ok'});
+    await request(app.getHttpServer()).get('/health/ready').expect(200).expect({status:'ok'});
+  });
+
   const rehearsal = process.env.COMMERCE_PRICING_INTEGRATION_TEST === '1' &&
     process.env.DATABASE_NAME === 'kora_test' && ['localhost','127.0.0.1','::1'].includes(process.env.DATABASE_HOST ?? '');
 
@@ -500,6 +505,23 @@ describe('AppController (e2e)', () => {
       expect(JSON.stringify(detail.body)).not.toContain('Private');
       const ar=await request(app.getHttpServer()).get(path+'/'+a.slug+'?locale=ar').expect(200);
       expect(ar.body.name).toBe('اسم عربي family');
+      await db.transaction('REPEATABLE READ',async m=>{
+        const spy=jest.spyOn(m,'query');
+        const projections=await listings.publishedProjectionsInTransaction(m,[a.slug,b.slug,hidden.slug],'ar');
+        expect([...projections.keys()].sort()).toEqual([a.slug,b.slug].sort());
+        expect(projections.get(a.slug)).toMatchObject({name:'اسم عربي family'});
+        expect(spy).toHaveBeenCalledTimes(3);
+        spy.mockRestore();
+      });
+      // A small bounded concurrent catalog burst checks consistency on the real fixture DB.
+      const timings=await Promise.all(Array.from({length:12},async(_,i)=>{
+        const start=performance.now(),locale=i%2?'ar':'en';
+        const r=await request(app.getHttpServer()).get(path+'?locale='+locale+'&limit=12').expect(200);
+        expect(r.body.items.some((x:{slug:string})=>x.slug===a.slug)).toBe(true);
+        return performance.now()-start;
+      }));
+      timings.sort((a,b)=>a-b);
+      console.log('S19 local catalog burst: '+timings.length+' requests, p95 '+Math.round(timings[Math.ceil(timings.length*.95)-1])+'ms (synthetic fixture only)');
       const page=await request(app.getHttpServer()).get(path+'?category=lifestyle&limit=1').expect(200);
       expect(page.body.items[0]).toMatchObject({slug:a.slug,price:{minAmountMinor:299900,maxAmountMinor:319900},availability:'in_stock'});
       expect(page.body.nextCursor).toBeTruthy();
@@ -722,6 +744,19 @@ describe('AppController (e2e)', () => {
 
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(404);
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+shippingLink).expect(404);
+        // S19: two distinct guest sessions compete for three available units.
+        const concurrentTokens=await Promise.all([guest.session({turnstileToken:'fixture-proof'}),guest.session({turnstileToken:'fixture-proof'})]);
+        const concurrentBodies=['01098765435','01098765436'].map(customerPhone=>({...body,customerPhone,items:[{...body.items[0],quantity:2}],expectedShippingMinor:0}));
+        const concurrent=await Promise.allSettled(concurrentTokens.map((s,i)=>guest.create('Bearer '+s.checkoutToken,concurrentBodies[i])));
+        expect(concurrent.filter(r=>r.status==='fulfilled')).toHaveLength(1);
+        expect(concurrent.filter(r=>r.status==='rejected')).toHaveLength(1);
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(1);
+        const winner=concurrent.findIndex(r=>r.status==='fulfilled');
+        const replay=await Promise.all([guest.create('Bearer '+concurrentTokens[winner].checkoutToken,concurrentBodies[winner]),guest.create('Bearer '+concurrentTokens[winner].checkoutToken,concurrentBodies[winner])]);
+        expect(replay[0].orderNumber).toBe(replay[1].orderNumber);
+        const [winningOrder]=await db.query('SELECT id FROM commerce_orders WHERE request_key=(SELECT request_key FROM commerce_guest_checkouts WHERE token_hash=$1)',[createHash('sha256').update(concurrentTokens[winner].checkoutToken).digest('hex')]);
+        await orderService.transition(winningOrder.id,'cancel',{reason:'Concurrent order rehearsal'},actor.id);
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
         // S15: exact SKU bundle, current pricing, atomic inventory and immutable redemption.
         process.env.COMMERCE_BUNDLES_ENABLED='true';
         const bundlePath='/commerce-bundles',merch='/storefront/v1/merchandising';
