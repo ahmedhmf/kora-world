@@ -36,6 +36,7 @@ import { ProductsModule } from './products/products.module';
 import { CommercePricingModule } from './commerce-pricing/commerce-pricing.module';
 import { CommerceMediaModule } from './commerce-media/commerce-media.module';
 import { CommerceListingsModule } from './commerce-listings/commerce-listings.module';
+import { BundlesModule } from './commerce-bundles/bundles.module';
 import { CommerceGroupsModule } from './commerce-groups/commerce-groups.module';
 import { SamplesModule } from './samples/samples.module';
 import { PurchaseOrdersModule } from './purchase-orders/purchase-orders.module';
@@ -148,6 +149,7 @@ import { DropdownOptionsModule } from './dropdown-options/dropdown-options.modul
     CommercePricingModule,
     CommerceGroupsModule,
     CommerceListingsModule,
+    BundlesModule,
     CommerceMediaModule,
     SamplesModule,
     PurchaseOrdersModule,

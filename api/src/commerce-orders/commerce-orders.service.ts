@@ -1,6 +1,7 @@
 import {assertNoReturnCase} from '../commerce-returns/returns.service';
 import {activeBooking,bookingEvent} from '../commerce-shipping/shipping-operations.service';
-import {promotionLock,resolvePromotion,recordPromotion,PromoLine} from '../commerce-promotions/promotion-pricing';
+import {resolveCheckoutOffer,recordBundle,BundleLine} from '../commerce-bundles/bundle-pricing';
+import {promotionLock,recordPromotion} from '../commerce-promotions/promotion-pricing';
 import {queueShippingEmail} from '../storefront/shipping-notification';
 import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -246,14 +247,15 @@ export class CommerceOrdersService {
     const shippingBooking=booking?{id:booking.id,providerName:booking.provider_name,trackingNumber:booking.tracking_number,status:booking.status}:null;
     let testCheckoutAvailable=false;
     try{this.provider.assertReady();testCheckoutAvailable=true;}catch{/* disabled by default */}
-    return {...summary,...detail,lines,history,locations,shipment:shipment??null,shippingBooking,returnsManaged:returnState.managed,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,testCheckoutAvailable};
+    const [bundle]=await m.query('SELECT name_en AS "nameEn",name_ar AS "nameAr",sets,discount_minor AS "discountMinor" FROM commerce_bundle_redemptions WHERE order_id=$1',[id]);
+    return {...summary,...detail,lines,history,locations,shipment:shipment??null,shippingBooking,returnsManaged:returnState.managed,payments,codSettlement:codSettlement??null,paymentAttempt:paymentAttempt??null,paymentEvents,confirmationEmail:confirmationEmail??null,shippingEmails,promotion:promotion??null,bundle:bundle??null,testCheckoutAvailable};
   }
   get(id:number){integer(id,'order ID');return this.db.transaction('REPEATABLE READ',m=>this.read(m,id));}
   async create(dto:CreateInput,userId:number){
     return this.db.transaction('READ COMMITTED',m=>this.createInTransaction(m,dto,userId));
   }
   // The guest workflow owns this transaction and validates the public catalog after the core locks.
-  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>,referral?:{code:string;expectedDiscountMinor:number},promotion?:{code?:string;expectedKey:string|null;expectedDiscountMinor:number;lines:()=>PromoLine[]}){
+  async createInTransaction(m:EntityManager,dto:CreateInput,userId:number|null,guestValidate?:(m:EntityManager)=>Promise<void>,referral?:{code:string;expectedDiscountMinor:number},promotion?:{code?:string;expectedKey:string|null;expectedDiscountMinor:number;lines:()=>BundleLine[]}){
       const input=parse(dto),hash=createHash('sha256').update(JSON.stringify(input)).digest('hex');
       await m.query("SELECT pg_advisory_xact_lock(hashtextextended('commerce-order:'||$1,0))",[input.requestKey]);
       const [old]=await m.query('SELECT id,request_hash FROM commerce_orders WHERE request_key=$1',[input.requestKey]);
@@ -283,9 +285,9 @@ export class CommerceOrdersService {
       }
       const affiliate=terms?priceAffiliate(terms,subtotal):null;
       if(promotion&&guestValidate)await guestValidate(m);
-      const promo=promotion?await resolvePromotion(m,promotion.code,promotion.lines(),subtotal,input.customerPhone,n=>this.quoteInTransaction(m,input.shippingGovernorate,n,true)):null;
-      const discount=affiliate?.discountMinor??promo?.applied?.discountMinor??0;
-      if(promotion&&((promo?.applied?.key??null)!==promotion.expectedKey||discount!==promotion.expectedDiscountMinor))throw new ConflictException('Promotion changed; refresh the quote');
+      const promo=promotion?await resolveCheckoutOffer(m,promotion.code,promotion.lines(),subtotal,input.customerPhone,n=>this.quoteInTransaction(m,input.shippingGovernorate,n,true)):null;
+      const discount=affiliate?.discountMinor??promo?.applied?.discountMinor??promo?.bundle?.discountMinor??0;
+      if(promotion&&((promo?.applied?.key??promo?.bundle?.key??null)!==promotion.expectedKey||discount!==promotion.expectedDiscountMinor))throw new ConflictException('Promotion changed; refresh the quote');
       if(referral&&discount!==referral.expectedDiscountMinor)throw new ConflictException('Referral discount changed; refresh the quote');
       const rate=promo?.shipping??(input.shippingMode==='zone'?await this.quoteInTransaction(m,input.shippingGovernorate,subtotal-discount,true):null);
       if(rate&&rate.shippingMinor!==input.shippingMinor)throw new ConflictException('Shipping quote changed; refresh');
@@ -300,6 +302,7 @@ export class CommerceOrdersService {
         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'EG-RETAIL-EGP')`,[order.id,p.item.productId,p.article,p.name,p.size,p.color,p.item.quantity,p.amount,p.total]);
       await recordAffiliate(m,order.id,affiliate);
       await recordPromotion(m,order.id,promo?.applied??null);
+      await recordBundle(m,order.id,promo?.bundle??null);
       await this.history(m,order.id,'created',userId);
       if(confirmCod)await this.history(m,order.id,'cod_confirmed',userId);
       return this.read(m,order.id);

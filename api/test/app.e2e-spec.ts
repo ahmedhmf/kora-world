@@ -531,7 +531,7 @@ describe('AppController (e2e)', () => {
       expect((await warehouse.productAvailability(other)).reservation.onlineAvailable).toBe(0);
       // Phase 2.8: guest checkout uses the same published SKUs, price list and stock allocation.
       const checkoutPath='/storefront/v1/checkout',oldCheckout=process.env.COMMERCE_CHECKOUT_ENABLED;
-      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED,oldShipping=process.env.COMMERCE_SHIPPING_EMAIL_ENABLED,oldPromotions=process.env.COMMERCE_PROMOTIONS_ENABLED;
+      const oldEmail=process.env.COMMERCE_ORDER_EMAIL_ENABLED,oldShipping=process.env.COMMERCE_SHIPPING_EMAIL_ENABLED,oldPromotions=process.env.COMMERCE_PROMOTIONS_ENABLED,oldBundles=process.env.COMMERCE_BUNDLES_ENABLED;
       const guest=app.get(GuestCheckoutService),orderService=app.get(CommerceOrdersService);
       const sandbox=jest.spyOn(orderService,'guestPaymobAvailable').mockReturnValue(false);
       const verify=jest.spyOn(app.get(TurnstileVerifier),'verify').mockImplementation(async token=>{
@@ -722,6 +722,37 @@ describe('AppController (e2e)', () => {
 
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+recovery).expect(404);
         await request(app.getHttpServer()).get(checkoutPath+'/order').set('Authorization','Bearer '+shippingLink).expect(404);
+        // S15: exact SKU bundle, current pricing, atomic inventory and immutable redemption.
+        process.env.COMMERCE_BUNDLES_ENABLED='true';
+        const bundlePath='/commerce-bundles',merch='/storefront/v1/merchandising';
+        const bundleAdmin='Bearer '+signJwt({sub:actor.id,email:tag+'@storefront.example.invalid',name:'Fixture',role:'admin',supplierId:null},process.env.JWT_SECRET||'kora_super_secret_jwt_key_2026',120);
+        const config={nameEn:'Two-ball set',nameAr:'مجموعة كرتين',kind:'fixed_price',value:550000,enabled:true,revision:0,components:[{listingId:a.listingId,productId:sku,quantity:2}]};
+        await request(app.getHttpServer()).post(bundlePath).send(config).expect(401);
+        const bundle=(await request(app.getHttpServer()).post(bundlePath).set('Authorization',bundleAdmin).send(config).expect(201)).body;
+        const merchResult=await request(app.getHttpServer()).get(merch+'?locale=ar&slugs='+a.slug).expect(200).expect('Cache-Control','no-store');
+        expect(merchResult.body.bundles).toContainEqual(expect.objectContaining({id:bundle.id,name:config.nameAr,priceMinor:550000,maxSets:1,discountMinor:89800}));
+        await request(app.getHttpServer()).post(bundlePath+'/related').set('Authorization',bundleAdmin).send({sourceId:a.listingId,targetId:b.listingId,sortOrder:0,enabled:true,revision:0}).expect(201);
+        expect((await request(app.getHttpServer()).get(merch+'?slugs='+a.slug).expect(200)).body.related).toEqual([]);
+        await db.query('INSERT INTO warehouse_stock(location_id,product_id,quantity) VALUES($1,$2,2)',[location.id,second]);
+        await warehouse.setChannelAllocation(second,{expectedRevision:0,online:2,b2b:0,retail:0,buffer:0},actor.id);
+        expect((await request(app.getHttpServer()).get(merch+'?slugs='+a.slug).expect(200)).body.related).toMatchObject([{slug:b.slug,priceMinor:109900,quickAdd:{productId:second,maxOrderQuantity:2}}]);
+        const bundleCart={...cart,items:[{...item,quantity:2}],promotionMode:true};
+        const bundleQuote=await guest.quote(bundleCart);
+        expect(bundleQuote).toMatchObject({discountMinor:89800,totalMinor:555000,promotion:{key:'b:'+bundle.id+':1:1',bundle:{sets:1,id:bundle.id}}});
+        const bs=await guest.session({turnstileToken:'fixture-proof'}),bt='Bearer '+bs.checkoutToken;
+        const bo={...body,customerPhone:'01098765433',items:[{...body.items[0],quantity:2}],promotionMode:true,expectedPromotionKey:bundleQuote.promotion!.key,expectedDiscountMinor:89800};
+        await expect(guest.create(bt,{...bo,expectedDiscountMinor:1})).rejects.toThrow('Promotion changed');
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
+        const bundleOrder=await guest.create(bt,bo);
+        expect(bundleOrder).toMatchObject({totalMinor:555000,bundle:{nameEn:config.nameEn,sets:1}});
+        const [redemption]=await db.query('SELECT order_id,discount_minor,sets FROM commerce_bundle_redemptions WHERE bundle_id=$1',[bundle.id]);
+        expect(redemption).toMatchObject({discount_minor:89800,sets:1});
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(1);
+        await orderService.transition(redemption.order_id,'cancel',{reason:'Bundle fixture cancelled'},actor.id);
+        expect((await warehouse.productAvailability(sku)).reservation.onlineAvailable).toBe(3);
+        await request(app.getHttpServer()).put(bundlePath+'/'+bundle.id).set('Authorization',bundleAdmin).send({...config,revision:1,enabled:false}).expect(200);
+        expect((await guest.quote(bundleCart)).discountMinor).toBe(0);
+        expect((await guest.get(bt)).bundle).toMatchObject({nameEn:config.nameEn,sets:1});
         const unused=await guest.session({turnstileToken:'fixture-proof'});
         await db.query("UPDATE commerce_guest_checkouts SET expires_at=clock_timestamp()-interval '1 second' WHERE order_id IS NULL");
         await expect(guest.create('Bearer '+unused.checkoutToken,body)).rejects.toThrow('expired');
@@ -730,6 +761,7 @@ describe('AppController (e2e)', () => {
         sandbox.mockRestore();
         if(oldEmail===undefined)delete process.env.COMMERCE_ORDER_EMAIL_ENABLED;else process.env.COMMERCE_ORDER_EMAIL_ENABLED=oldEmail;
         if(oldShipping===undefined)delete process.env.COMMERCE_SHIPPING_EMAIL_ENABLED;else process.env.COMMERCE_SHIPPING_EMAIL_ENABLED=oldShipping;
+        if(oldBundles===undefined)delete process.env.COMMERCE_BUNDLES_ENABLED;else process.env.COMMERCE_BUNDLES_ENABLED=oldBundles;
         if(oldPromotions===undefined)delete process.env.COMMERCE_PROMOTIONS_ENABLED;else process.env.COMMERCE_PROMOTIONS_ENABLED=oldPromotions;
         if(oldCheckout===undefined)delete process.env.COMMERCE_CHECKOUT_ENABLED;else process.env.COMMERCE_CHECKOUT_ENABLED=oldCheckout;
       }
