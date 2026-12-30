@@ -38,7 +38,7 @@ export function shippingEmail(job:ShippingJob,link:string,sender:string){
   if(job.courier&&job.tracking_number&&['dispatched','out_for_delivery','delivered','failed','returned'].includes(job.event)){
     fields.push(t('Courier: ','شركة الشحن: ')+job.courier,t('Tracking number: ','رقم التتبع: ')+job.tracking_number);
   }
-  const note=t('Keep this link private. It grants read-only access to your order until the original tracking period expires.','احتفظ بهذا الرابط الخاص. يتيح عرض الطلب فقط حتى انتهاء فترة التتبع الأصلية.');
+  const note=t('Keep this link private. It grants access to your order status and return requests until the original tracking period expires.','احتفظ بهذا الرابط الخاص. يتيح عرض حالة الطلب وطلبات الإرجاع حتى انتهاء فترة التتبع الأصلية.');
   const cta=t('Track your order','تتبع طلبك');
   return {sender:{name:'KORA',email:sender},to:[{email:job.customer_email}],subject,
     textContent:[subject,description,...fields,cta+': '+link,note].join('\n'),

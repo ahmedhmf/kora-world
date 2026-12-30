@@ -129,16 +129,17 @@
           </div>
         }
         <div class="flex flex-wrap gap-2">
-          @if(((o.status==='awaiting_payment'&&!o.paymentAttempt)||(o.paymentMethod==='cod'&&o.shipmentStatus==='delivered'&&o.paymentStatus==='pending'))&&isAdmin()){<button type="button" (click)="begin('confirm')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Record payment</button>}
+          @if(((o.status==='awaiting_payment'&&!o.paymentAttempt)||(o.paymentMethod==='cod'&&(o.shipmentStatus==='delivered'||(o.shipmentStatus==='returned'&&o.returnsManaged))&&o.paymentStatus==='pending'))&&isAdmin()){<button type="button" (click)="begin('confirm')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Record payment</button>}
           @if(o.status==='confirmed'&&!o.shipment){<button type="button" (click)="begin('pack')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Pack order</button>}
           @if(o.status==='confirmed'&&o.shipmentStatus==='packed'){<button type="button" (click)="begin('dispatch')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Dispatch</button>}
           @if(o.status==='confirmed'&&!o.shippingWorkflow&&!o.shipment&&o.paymentStatus==='paid'){<button type="button" (click)="begin('fulfill')" [disabled]="busy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Legacy fulfillment</button>}
           @if(o.shipmentStatus==='dispatched'){<button type="button" (click)="begin('out-for-delivery')" [disabled]="busy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Out for delivery</button>}
           @if(o.shipmentStatus==='dispatched'||o.shipmentStatus==='out_for_delivery'){<button type="button" (click)="begin('deliver')" [disabled]="busy()" class="rounded-lg bg-emerald-700 px-3 py-2 text-sm">Delivered</button><button type="button" (click)="begin('fail')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Delivery failed</button>}
-          @if(o.shipmentStatus==='failed'||o.shipmentStatus==='delivered'){<button type="button" (click)="begin('return')" [disabled]="busy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Receive full return</button>}
+          @if(o.shipmentStatus==='delivered'||o.returnsManaged){<a routerLink="/ecommerce/returns" [queryParams]="{orderId:o.id}" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Returns & exchanges</a>}
+          @if(!o.returnsManaged&&(o.shipmentStatus==='failed'||o.shipmentStatus==='delivered')){<button type="button" (click)="begin('return')" [disabled]="busy()" class="rounded-lg border border-zinc-700 px-3 py-2 text-sm">Receive full return</button>}
           @if(o.status==='awaiting_payment'||o.status==='expired'||(o.status==='confirmed'&&o.paymentMethod==='cod'&&o.paymentStatus==='pending')){<button type="button" (click)="begin('cancel')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Cancel order</button>}
           @if(o.status==='confirmed'&&o.paymentStatus==='paid'&&isAdmin()){<button type="button" (click)="begin('refund-cancel')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Record refund & cancel</button>}
-          @if(o.shipmentStatus==='returned'&&o.paymentStatus==='paid'&&isAdmin()){<button type="button" (click)="begin('refund-return')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Record return refund</button>}
+          @if(!o.returnsManaged&&o.shipmentStatus==='returned'&&o.paymentStatus==='paid'&&isAdmin()){<button type="button" (click)="begin('refund-return')" [disabled]="busy()" class="rounded-lg border border-red-900 text-red-300 px-3 py-2 text-sm">Record return refund</button>}
         </div>
         @if(action();as a){
           <form (ngSubmit)="submitAction()" class="rounded-lg border border-zinc-700 p-3 space-y-3">
