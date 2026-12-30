@@ -8,7 +8,7 @@ import {Roles} from '../auth/roles.decorator';
 import {CustomerService} from './customer.service';
 import {storefrontCorsOptions} from '../storefront/storefront-cors';
 const COOKIE='kora_customer_session',path='/storefront/v1/account';
-function token(req:Request){const found=(req.headers.cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+'='));return found.length===1?found[0].slice(COOKIE.length+1):undefined;}
+export function token(req:Request){const found=(req.headers.cookie??'').split(';').map(s=>s.trim()).filter(s=>s.startsWith(COOKIE+'='));return found.length===1?found[0].slice(COOKIE.length+1):undefined;}
 function origin(req:Request){if(!req.headers.origin||storefrontCorsOptions(path,req.headers.origin,process.env)?.origin!==true)throw new ForbiddenException('Invalid storefront origin');}
 const cookieOptions=()=>({httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax' as const,path:process.env.NODE_ENV==='production'?'/api'+path:path});
 function set(res:Response,t:string|null){if(t)res.cookie(COOKIE,t,{...cookieOptions(),maxAge:7*86400000});else res.clearCookie(COOKIE,cookieOptions());}
