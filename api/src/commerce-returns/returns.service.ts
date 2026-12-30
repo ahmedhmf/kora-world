@@ -39,8 +39,9 @@ export class ReturnsService{
    FROM commerce_order_lines l WHERE l.order_id=$1 ORDER BY l.product_id`,[id]);
  }
  async guestStatus(authorization:unknown){
-  return this.db.transaction('REPEATABLE READ',async m=>{
-   const id=await this.guest(m,authorization);
+  return this.db.transaction('REPEATABLE READ',async m=>this.statusForOrder(m,await this.guest(m,authorization)));
+ }
+ async statusForOrder(m:EntityManager,id:number){
    const [s]=await m.query(`SELECT sh.status,st.enabled,st.request_days AS "requestDays",(st.request_days IS NULL OR sh.delivered_at+st.request_days*interval '1 day'>=clock_timestamp()) AS within_window FROM commerce_return_settings st LEFT JOIN commerce_shipments sh ON sh.order_id=$1 WHERE st.id=1`,[id]);
    const rows=await m.query(`SELECT r.id,r.kind,r.reason,r.status,r.customer_message AS "message",r.created_at AS "createdAt",r.merchandise_minor AS "merchandiseMinor",r.shipping_refund_minor AS "shippingRefundMinor",
      COALESCE(t.amount_minor,0) AS "refundedMinor",(SELECT count(*)::int FROM commerce_return_photos p WHERE p.case_id=r.id) AS "photoCount",
@@ -48,7 +49,6 @@ export class ReturnsService{
      FROM commerce_return_cases r LEFT JOIN commerce_payment_transactions t ON t.return_case_id=r.id WHERE r.order_id=$1 ORDER BY r.created_at DESC`,[id]);
    const items=await this.available(m,id);
    return {available:s?.enabled===true&&s.status==='delivered'&&s.within_window===true&&items.some((i:{quantity:number})=>i.quantity>0),requestDays:s?.requestDays??null,items:items.filter((i:{quantity:number})=>i.quantity>0),cases:rows};
-  });
  }
  async createGuest(auth:unknown,raw:unknown){return this.create(await this.guest(this.db,auth),raw,null,true);}
  async create(id:number,raw:unknown,actor:number|null,customer=false){
@@ -163,7 +163,10 @@ export class ReturnsService{
   return this.detail(id);
  }
  async upload(auth:unknown,id:string,file:{buffer:Buffer;size:number;mimetype:string}|undefined){
-  uuid(id);const orderId=await this.guest(this.db,auth);
+  return this.uploadForOrder(await this.guest(this.db,auth),id,file);
+ }
+ async uploadForOrder(orderId:number,id:string,file:{buffer:Buffer;size:number;mimetype:string}|undefined){
+  uuid(id);
   if(!file||!Buffer.isBuffer(file.buffer)||file.size!==file.buffer.length||file.size<1||file.size>3*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.mimetype))throw new BadRequestException('Use JPEG, PNG or WebP up to 3 MB');
   const [eligible]=await this.db.query("SELECT id FROM commerce_return_cases WHERE id=$1 AND order_id=$2 AND status='requested'",[id,orderId]);if(!eligible)throw new NotFoundException('Return unavailable');
   let data:Buffer;try{const source=sharp(file.buffer,{limitInputPixels:12_000_000,failOn:'warning'});const meta=await source.metadata();if(!['jpeg','png','webp'].includes(meta.format??'')||(meta.pages??1)!==1||file.mimetype!=='image/'+(meta.format==='jpeg'?'jpeg':meta.format))throw Error();data=await source.rotate().resize({width:1200,height:1200,fit:'inside',withoutEnlargement:true}).webp({quality:72}).toBuffer();if(data.length>1048576)throw Error();}catch{throw new BadRequestException('Invalid image');}

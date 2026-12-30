@@ -1,3 +1,4 @@
+import {CommerceCustomer,CustomerOrderSummary,CustomerPage} from '../models/commerce-customer.model';
 import { AnalyticsReport, AnalyticsFilters, AnalyticsCosts, AnalyticsCostInput } from '../models/commerce-analytics.model';
 import { CommerceOverview, CommerceListingRow, CommerceInventoryRow, CommercePage } from '../models/commerce-workspace.model';
 import { OnlineOrder, OnlineOrderInput, OrderAction, OrderSummary, ShippingCountry, ShippingRate, ShippingProvider, ShippingBooking } from '../models/online-order.model';
@@ -72,6 +73,9 @@ export class ApiService {
   recordEquipment(id:number,dto:{equipmentId:number;locationId:number;toLocationId:number;quantity:number;action:string;reference:string;notes:string}) { return this.http.post<unknown>(`${this.base}/equipment/warehouse/${id}/movements`,dto); }
 
   getWarehouseReport(id:number){return this.http.get<{stock:{kind:string;itemId:number;code:string;name:string;locationCode:string;physical:number;reservedPeak:number;dispatched:number}[];events:{eventId:number;title:string;status:string;name:string;quantity:number;startsAt:string;endsAt:string;returned:number|null;damaged:number|null;missing:number|null;consumed:number|null;notes:string|null}[]}>(`${this.base}/warehouses/${id}/report`);}
+  getCommerceCustomers(search:string,offset:number){return this.http.get<CustomerPage<CommerceCustomer>>(`${this.base}/commerce-customers`,{params:{search,offset}});}
+  getCommerceCustomerOrders(id:string,offset:number){return this.http.get<CustomerPage<CustomerOrderSummary>>(`${this.base}/commerce-customers/${encodeURIComponent(id)}/orders`,{params:{offset}});}
+  setCommerceCustomerStatus(id:string,active:boolean,revision:number){return this.http.post(`${this.base}/commerce-customers/${encodeURIComponent(id)}/status`,{active,revision});}
   getShippingProviders(){return this.http.get<ShippingProvider[]>(`${this.base}/commerce-shipping/providers`);}
   saveShippingProvider(dto:ShippingProvider){return this.http.post<ShippingProvider[]>(`${this.base}/commerce-shipping/providers`,dto);}
   getShippingBookings(id:number){return this.http.get<ShippingBooking[]>(`${this.base}/commerce-shipping/orders/${id}/bookings`);}

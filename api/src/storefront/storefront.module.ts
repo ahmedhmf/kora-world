@@ -10,5 +10,5 @@ import { ShippingNotification } from './shipping-notification';
 import { OrderConfirmationEmail } from './order-confirmation-email';
 import { StorefrontService } from './storefront.service';
 
-@Module({imports:[CommerceListingsModule,WarehouseModule,CommerceOrdersModule],controllers:[StorefrontController,GuestCheckoutController],providers:[StorefrontService,GuestCheckoutService,TurnstileVerifier,OrderConfirmationEmail,ShippingNotification]})
+@Module({imports:[CommerceListingsModule,WarehouseModule,CommerceOrdersModule],controllers:[StorefrontController,GuestCheckoutController],providers:[StorefrontService,GuestCheckoutService,TurnstileVerifier,OrderConfirmationEmail,ShippingNotification],exports:[GuestCheckoutService,TurnstileVerifier]})
 export class StorefrontModule {}
