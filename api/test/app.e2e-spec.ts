@@ -1,3 +1,6 @@
+import {CommerceAnalyticsService} from '../src/commerce-analytics/analytics.service';
+import {parseAnalyticsFilters} from '../src/commerce-analytics/analytics-policy';
+import {signJwt} from '../src/auth/crypto-auth.helper';
 import {ReturnsService} from '../src/commerce-returns/returns.service';
 import {ShippingOperationsService} from '../src/commerce-shipping/shipping-operations.service';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -294,6 +297,45 @@ describe('AppController (e2e)', () => {
     expect((await orders.get(order.id)).shipmentStatus).toBe('returned');
     expect((await returns.update(remaining.id,{...refund,revision:remainingDetail.revision,amountMinor:474800,shippingRefundMinor:5000,reference:tag+'-REMAINING'},actor.id,true)).refundedMinor).toBe(474800);
     expect((await orders.get(order.id)).paymentStatus).toBe('refunded');
+    // S12: the same real ledger must yield zero net collections after two refunds.
+    const analytics=app.get(CommerceAnalyticsService);
+    const filters=parseAnalyticsFilters({governorate:'Cairo'});
+    const adminToken='Bearer '+signJwt({sub:actor.id,email:tag+'@reservation.example.invalid',name:'Fixture',role:'admin',supplierId:null},process.env.JWT_SECRET||'kora_super_secret_jwt_key_2026',120);
+    const [employee]=await db.query('INSERT INTO users(email,password,name,role) VALUES($1,$2,$3,$4) RETURNING id',[tag+'@analytics.example.invalid','fixture','Analytics fixture','employee']);
+    const staffToken='Bearer '+signJwt({sub:employee.id,email:tag+'@analytics.example.invalid',name:'Fixture employee',role:'employee',supplierId:null},process.env.JWT_SECRET||'kora_super_secret_jwt_key_2026',120);
+    await request(app.getHttpServer()).get('/commerce-analytics').expect(401);
+    await request(app.getHttpServer()).get('/commerce-analytics/export').expect(401);
+    await request(app.getHttpServer()).get('/commerce-analytics/costs').set('Authorization',staffToken).expect(403);
+    const staffView=await request(app.getHttpServer()).get('/commerce-analytics?governorate=Cairo').set('Authorization',staffToken).expect(200);
+    expect(staffView.body.profitability).toBeNull();
+    expect(staffView.body.products.find((p:{productId:number})=>p.productId===sku)).toMatchObject({orderedUnits:2,shippedUnits:2,inspectedUnits:2,saleableUnits:1,damagedUnits:1,netMerchandiseMinor:0});
+    expect(staffView.body.products.find((p:{productId:number})=>p.productId===other)).toMatchObject({discardedUnits:1,netMerchandiseMinor:0});
+    expect(staffView.body.returns).toMatchObject({cases:2,refundMinor:794700,shippingRefundMinor:5000});
+    expect(staffView.body.summary).toMatchObject({capturedMinor:794700,refundedMinor:794700,netMinor:0});
+    expect(staffView.body.cash).toMatchObject({capturedMinor:794700,refundedMinor:794700,netMinor:0});
+    expect(JSON.stringify(staffView.body)).not.toContain('fixture@example.invalid');
+    const config=(await request(app.getHttpServer()).get('/commerce-analytics/costs').set('Authorization',adminToken).expect(200)).body;
+    const setDefaults={kind:'defaults',revision:config.revision,packagingMinor:500,shippingMinor:15000};
+    await request(app.getHttpServer()).post('/commerce-analytics/costs').set('Authorization',staffToken).send(setDefaults).expect(403);
+    let next=await analytics.configure(setDefaults,actor.id);
+    await expect(analytics.configure(setDefaults,actor.id)).rejects.toThrow('changed');
+    next=await analytics.configure({kind:'sku',revision:next.revision,productId:sku,amountMinor:140000,sourceNote:'Fixture EGP'},actor.id);
+    await analytics.configure({kind:'sku',revision:next.revision,productId:other,amountMinor:48000,sourceNote:'Fixture EGP'},actor.id);
+    const metrics=await analytics.report(filters,true);
+    expect(metrics.profitability).toMatchObject({eligibleOrders:1,coveredOrders:1,landedCostMinor:188000,packagingCostMinor:500,shippingCostMinor:15000,estimatedContributionMinor:-203500});
+    const excel=await request(app.getHttpServer()).get('/commerce-analytics/export?governorate=Cairo').set('Authorization',adminToken).expect(200);
+    expect(excel.headers['content-type']).toContain('spreadsheetml.sheet');
+    expect(excel.headers['content-disposition']).toContain('.xlsx');
+    // Event timing is independent of order cohort timing (a refund may occur months later).
+    const [originalDate]=await db.query('SELECT created_at FROM commerce_orders WHERE id=$1',[order.id]);
+    await db.query("UPDATE commerce_orders SET created_at=clock_timestamp()-interval '60 days' WHERE id=$1",[order.id]);
+    try {
+      const delayed=await analytics.report(filters,false);
+      expect(delayed.summary.orders).toBe(0);
+      expect(delayed.cash).toMatchObject({capturedMinor:794700,refundedMinor:794700,netMinor:0});
+      const codOnly=await analytics.report({...filters,payment:'cod'},false);
+      expect(codOnly.cash).toMatchObject({capturedMinor:0,refundedMinor:0});
+    } finally { await db.query('UPDATE commerce_orders SET created_at=$2 WHERE id=$1',[order.id,originalDate.created_at]); }
     const second=await orders.create({...orderInput,requestKey:randomUUID(),items:[{productId:sku,quantity:1,expectedUnitPriceMinor:350000}]},actor.id);
     await expect(orders.transition(second.id,'confirm',{reference:payment.reference,amountMinor:second.totalMinor},actor.id)).rejects.toThrow('already recorded');
     expect((await commerce.get(second.reservationReference)).status).toBe('held');

@@ -1,0 +1,25 @@
+# S12 — Commerce analytics and reporting
+
+Location: E-commerce → Analytics & Reports. The existing storefront and checkout remain unchanged. No courier, Paymob, Brevo, Hostinger or new environment variables are required. Run the new migration using the existing deployment pipeline.
+
+## Measures and scope
+
+- Egypt (EGP minor units) online orders, inclusive Cairo calendar dates. Daily, Monday-based weekly, monthly and yearly grouping; date range limited to 1,096 days, 25,000 orders and 150,000 order/return lines per report. Narrow filters when limits are exceeded.
+- **Order cohort:** orders created within dates and selected payment method/governorate. Current cumulative captures and refunds from the verified transaction ledger, not the current payment-status flag. Booked values include cancelled/unpaid orders; not accounting revenue. Average captured order is gross captures / captured order count. No double-count after partial refunds.
+- **Payment events:** captures/refunds whose actual recorded timestamp falls within the report dates, including orders created earlier. These are separate from cohort totals and exclude unverified payments. All prices are tax-inclusive.
+- Product and variant performance: historical order-line price/name/size/color snapshots; discount allocation exactly matches S11's cumulative rounding. Ordered quantities include cancelled/unpaid orders; fulfilled quantities are physically issued. Net merchandise excludes shipping and verified refunds. Current product name may differ from the latest cohort snapshot. Legacy full refunds are allocated to the full merchandise; legacy returned shipments lack item-level non-saleable disposition.
+- Returns: status and quantities as of the snapshot for orders in the cohort (not date of request), including rejected requests as submitted quantities. Refund totals also include pre-dispatch cancellation refunds; shipping refunds are taken from the case ledger or original shipping for legacy full refunds. Promotion attribution is order-linked redemption, not causal lift; includes cancelled/unpaid redemptions and their recorded discount snapshots.
+- COD: collection and settlement balances from recorded order ledger and courier settlement, gross unsettled before refunds or fees. Failed/returned/cancelled orders excluded from active uncollected amounts. A COD settlement fee may overlap actual shipping cost; do not infer an extra expense.
+- Inventory: current canonical sellable quantity via WarehouseService, not historic availability. Active online SKUs are published, allocated or have live reservations. Low/out thresholds are report filters. Estimated cover uses shipped units in the selected order cohort divided by period days; not a demand forecast. Stock rows remain current even when historical filters are used.
+
+## Profitability (administrator only)
+
+Configure landed unit cost per SKU (EGP, with source note), estimated packaging per fulfilled order and fallback shipping per fulfilled order. No values are invented, no implicit conversion from product supplier-currency fields. Blank means unknown; zero is explicit. Settings changes use revision checks.
+
+The contribution estimate uses current assumptions across the selected historical cohort, not purchase-lot accounting or historical cost snapshots. Eligible orders are fulfilled and have a verified capture. Only orders with complete costs are included; coverage and missing-cost counts are visible. Landed cost is quantity issued less saleable returns, multiplied by current SKU estimate. Actual verified shipping booking cost takes precedence over fallback. Covered contribution = captured minus refunded minus estimated consumed landed cost, packaging and actual/fallback shipping. Damage/discard cost is not reversed. The estimate excludes unfulfilled/uncollected orders, separate VAT treatment, payment/COD fees (possible overlap with shipping), commissions, additional return postage, overhead and other costs. SKU contribution uses recorded net merchandise less landed costs for covered fulfilled/captured order lines, before order-level shipping and packaging. It is not allocated full order profitability. Do not book the estimates as gross profit or accounting journal. Staff cannot read cost assumptions or contribution reports/export sheets.
+
+## Excel and testing
+
+Export creates a genuine .xlsx workbook with summary, sales trend, SKU variants, governorates, COD, returns, promotions, inventory and (admin only) contribution estimate sheets. Exports use the applied filters, not pending form changes. Recomputed at download time, so recent transactions can change totals. Text cells are explicitly strings (no spreadsheet formula execution). No customer contact details are returned or exported.
+
+Run the API unit tests, Angular build and tests and disposable PostgreSQL rehearsal. Confirm both roles, partial/full refunds, the cohort vs event timing distinction, missing and explicit zero costs, low stock and all report sheets. Review production-scale performance with real data before broad reporting. No changes to order/payment/stock workflow or accounting journals.

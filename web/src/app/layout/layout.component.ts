@@ -118,6 +118,7 @@ export class LayoutComponent implements OnInit {
       roles: ['admin','employee'],
       subItems: [
         { label: 'Overview', route: '/ecommerce', icon: 'layout-dashboard' },
+        { label: 'Analytics & Reports', route: '/ecommerce/analytics', icon: 'bar-chart-3' },
         { label: 'Store Listings', route: '/ecommerce/listings', icon: 'package' },
         { label: 'Online Orders', route: '/online-orders', icon: 'shopping-cart' },
         { label: 'Online Inventory', route: '/ecommerce/inventory', icon: 'package' },
