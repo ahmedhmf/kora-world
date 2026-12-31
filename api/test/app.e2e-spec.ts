@@ -478,6 +478,10 @@ describe('AppController (e2e)', () => {
       await warehouse.setChannelAllocation(sku,{expectedRevision:0,online:3,b2b:2,retail:1,buffer:1},actor.id);
       const png=await sharp({create:{width:100,height:100,channels:3,background:'red'}}).png().toBuffer();
       const upload={originalname:'fixture.png',mimetype:'image/png',size:png.length,buffer:png};
+      const pixels=Buffer.alloc(64*64*2*4);
+      for(let i=0;i<64*64;i++){pixels[i*4]=255;pixels[i*4+3]=255;pixels[(64*64+i)*4+1]=255;pixels[(64*64+i)*4+3]=255;}
+      const gif=await sharp(pixels,{raw:{width:64,height:128,channels:4,pageHeight:64}}).gif({delay:[100,200]}).toBuffer();
+      const gifUpload={originalname:'fixture.gif',mimetype:'image/gif',size:gif.length,buffer:gif};
       const makeListing=async(kind:'group'|'sku',id:number,ids:number[],suffix:string,publish:boolean,featured:boolean)=>{
         const slug='storefront-'+tag+'-'+suffix;
         const content={en:{name:'Public English '+suffix,description:'Public description',shortDescription:'Short',seoTitle:'SEO',seoDescription:'Description'},
@@ -487,8 +491,22 @@ describe('AppController (e2e)', () => {
         const primary=await media.upload(listing.id,listing.revision,actor.id,upload);
         const approved=await media.approve(listing.id,primary.id,{revision:primary.revision,approved:true},actor.id);
         const extra=await media.upload(listing.id,approved.revision,actor.id,upload);
-        if(publish)await listings.transition(kind,id,{revision:extra.revision,state:'published'},actor.id);
-        return {slug,listingId:listing.id,image:primary.id,unapproved:extra.id};
+        let revision=extra.revision;
+        let modelRotation:string|undefined,skuRotation:string|undefined,unapprovedRotation:string|undefined;
+        if(suffix==='family'||suffix==='draft'){
+          const main=await media.uploadRotation(listing.id,revision,actor.id,gifUpload);
+          modelRotation=main.id;
+          revision=(await media.approveRotation(listing.id,main.id,{revision:main.revision,approved:true},actor.id)).revision;
+        }
+        if(suffix==='family'){
+          const variant=await media.uploadRotation(listing.id,revision,actor.id,gifUpload,sku);
+          skuRotation=variant.id;
+          revision=(await media.approveRotation(listing.id,variant.id,{revision:variant.revision,approved:true},actor.id)).revision;
+          const pending=await media.uploadRotation(listing.id,revision,actor.id,gifUpload,other);
+          unapprovedRotation=pending.id;revision=pending.revision;
+        }
+        if(publish)await listings.transition(kind,id,{revision,state:'published'},actor.id);
+        return {slug,listingId:listing.id,image:primary.id,unapproved:extra.id,modelRotation,skuRotation,unapprovedRotation};
       };
       const a=await makeListing('group',family.id,[sku,other],'family',true,true);
       const b=await makeListing('sku',second,[second],'second',true,false);
@@ -498,8 +516,21 @@ describe('AppController (e2e)', () => {
         {productId:sku,size:'5',color:'White',gtin:'4006381333931',price:{amountMinor:319900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'in_stock'},
         {productId:other,size:'4',color:'Blue',gtin:null,price:{amountMinor:299900,currency:'EGP',minorUnitExponent:2,taxInclusive:true},availability:'out_of_stock'}
       ],media:[{id:a.image,primary:true,path:path+'/'+a.slug+'/media/'+a.image}]});
-      expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale'].sort());
-      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability','maxOrderQuantity'].sort());
+      expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale','rotation'].sort());
+      expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability','maxOrderQuantity','rotation'].sort());
+      const rotationPath=(slug:string,id:string|undefined)=>path+'/'+slug+'/rotation/'+id;
+      expect(detail.body.rotation).toEqual({id:a.modelRotation,path:rotationPath(a.slug,a.modelRotation),width:64,height:64,columns:2,delays:[100,200]});
+      expect(detail.body.variants[0].rotation).toEqual({...detail.body.rotation,id:a.skuRotation,path:rotationPath(a.slug,a.skuRotation)});
+      expect(detail.body.variants[1].rotation).toBeUndefined();
+      expect((await request(app.getHttpServer()).get(path+'/'+b.slug).expect(200)).body.rotation).toBeUndefined();
+      for(const id of [a.modelRotation,a.skuRotation]){
+        await request(app.getHttpServer()).get(rotationPath(a.slug,id)).expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
+        await request(app.getHttpServer()).get(rotationPath(a.slug,id)+'/poster').expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
+      }
+      for(const [slug,id] of [[a.slug,a.unapprovedRotation],[b.slug,a.modelRotation],[hidden.slug,hidden.modelRotation]] as const){
+        await request(app.getHttpServer()).get(rotationPath(slug,id)).expect(404);
+        await request(app.getHttpServer()).get(rotationPath(slug,id)+'/poster').expect(404);
+      }
       expect(detail.body.variants.map((v:{maxOrderQuantity:number})=>v.maxOrderQuantity)).toEqual([3,0]);
       expect(detail.body.variants).toHaveLength(2);expect(detail.body.media).toHaveLength(1);
       expect(JSON.stringify(detail.body)).not.toContain('Private');
@@ -510,7 +541,12 @@ describe('AppController (e2e)', () => {
         const projections=await listings.publishedProjectionsInTransaction(m,[a.slug,b.slug,hidden.slug],'ar');
         expect([...projections.keys()].sort()).toEqual([a.slug,b.slug].sort());
         expect(projections.get(a.slug)).toMatchObject({name:'اسم عربي family'});
-        expect(spy).toHaveBeenCalledTimes(3);
+        // Listings, variants, approved photos and approved rotation metadata are each batched.
+        // Query count must remain constant regardless of the number of listings/SKUs.
+        expect(spy).toHaveBeenCalledTimes(4);
+        const rotationQueries=spy.mock.calls.filter(([sql])=>typeof sql==='string'&&sql.includes('catalog_ball_rotations'));
+        expect(rotationQueries).toHaveLength(1);
+        expect(rotationQueries[0][0]).toContain('listing_id=ANY($1::int[])');
         spy.mockRestore();
       });
       // A small bounded concurrent catalog burst checks consistency on the real fixture DB.
@@ -523,7 +559,7 @@ describe('AppController (e2e)', () => {
       timings.sort((a,b)=>a-b);
       console.log('S19 local catalog burst: '+timings.length+' requests, p95 '+Math.round(timings[Math.ceil(timings.length*.95)-1])+'ms (synthetic fixture only)');
       const page=await request(app.getHttpServer()).get(path+'?category=lifestyle&limit=1').expect(200);
-      expect(page.body.items[0]).toMatchObject({slug:a.slug,price:{minAmountMinor:299900,maxAmountMinor:319900},availability:'in_stock'});
+      expect(page.body.items[0]).toMatchObject({slug:a.slug,price:{minAmountMinor:299900,maxAmountMinor:319900},availability:'in_stock',rotation:detail.body.rotation});
       expect(page.body.nextCursor).toBeTruthy();
       const next=await request(app.getHttpServer()).get(path).query({category:'lifestyle',limit:'1',cursor:page.body.nextCursor}).expect(200);
       expect(next.body.items[0].slug).toBe(b.slug);expect(next.body.nextCursor).toBeNull();
@@ -805,6 +841,8 @@ describe('AppController (e2e)', () => {
       await request(app.getHttpServer()).get(path+'/'+a.slug).expect(404);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image+'?w=320').set('If-None-Match',derivative.headers.etag).expect(404);
       await request(app.getHttpServer()).get(path+'/'+a.slug+'/media/'+a.image).expect(404);
+      await request(app.getHttpServer()).get(rotationPath(a.slug,a.modelRotation)).expect(404);
+      await request(app.getHttpServer()).get(rotationPath(a.slug,a.skuRotation)+'/poster').expect(404);
       const stale=await request(app.getHttpServer()).get(path+'?category=lifestyle').expect(200);
       expect(stale.body.items.map((x:{slug:string})=>x.slug)).toEqual([b.slug]);
       const current=await listings.get('sku',second);
