@@ -36,6 +36,19 @@ export class ApiService {
     const form=new FormData(); form.append('revision',String(revision)); form.append('file',file);
     return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/upload${productId===undefined?'':'?productId='+productId}`,form);
   }
+  catalogRotationUrl(listingId:number,id:string):string {
+    return `${this.base}/catalog-media/${listingId}/rotation/${encodeURIComponent(id)}`;
+  }
+  uploadCatalogRotation(listingId:number,revision:number,file:File,productId?:number){
+    const form=new FormData();form.append('revision',String(revision));form.append('file',file);
+    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/rotation/upload${productId===undefined?'':'?productId='+productId}`,form);
+  }
+  approveCatalogRotation(listingId:number,id:string,input:{revision:number;approved:boolean}){
+    return this.http.put<{revision:number}>(this.catalogRotationUrl(listingId,id)+'/approval',input);
+  }
+  removeCatalogRotation(listingId:number,id:string,revision:number){
+    return this.http.delete<{revision:number}>(this.catalogRotationUrl(listingId,id)+'?revision='+revision);
+  }
   saveCatalogGallery(listingId:number,input:{revision:number;items:{id:string;isPrimary:boolean;altEn:string;altAr:string;variantIds?:number[]}[]}) {
     return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/gallery`,input);
   }

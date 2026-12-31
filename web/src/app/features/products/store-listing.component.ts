@@ -6,7 +6,7 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { DialogService } from '../../core/services/dialog.service';
 import { formatPriceMinor } from '../../core/models/commerce-pricing.model';
-import { ListingMedia, ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView, PUBLIC_SPEC_FIELDS, PublicSpecKey, PUBLIC_FAQ_FIELDS, PublicFaqKey } from '../../core/models/store-listing.model';
+import { ListingMedia, ListingRotation, ListingDraft, ListingLocale, ListingState, ListingTarget, ListingText, ListingView, PUBLIC_SPEC_FIELDS, PublicSpecKey, PUBLIC_FAQ_FIELDS, PublicFaqKey } from '../../core/models/store-listing.model';
 
 const emptyText = (): ListingText => ({name:'',description:'',shortDescription:'',seoTitle:'',seoDescription:''});
 const emptyDraft = (): ListingDraft => ({revision:0,slug:null,content:{en:emptyText(),ar:emptyText(),publicSpecifications:{},publicFaqs:{}},category:null,featured:false,sortOrder:0,
@@ -33,6 +33,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   readonly gallery = signal<ListingMedia[]>([]);
   readonly galleryDirty = signal(false);
   readonly selectedVariants = computed(() => this.view()?.variants.filter(v=>v.selected)??[]);
+  readonly rotationTargets=computed(()=>[{productId:null as number|null,label:'Product / model',article:''},...this.selectedVariants().map(v=>({productId:v.productId,label:[v.sizeLabel||'Standard',v.colorLabel].filter(Boolean).join(' · '),article:v.articleNumber}))]);
   readonly mediaEditable = computed(() => this.view()?.listing?.state === 'draft' && !this.busy() && !this.dirty());
   readonly locale = signal<ListingLocale>('en');
   readonly previewLocale = signal<ListingLocale>('en');
@@ -146,6 +147,37 @@ export class StoreListingComponent implements OnInit, OnDestroy {
       this.error.set('Select a JPEG, PNG or WebP image up to 8 MB.'); return;
     }
     this.mutateMedia(this.api.uploadCatalogImage(listing.id,listing.revision,file,productId),'Image uploaded; administrator approval is required.');
+  }
+  rotationFor(productId:number|null):ListingRotation|undefined{
+    return this.view()?.rotations?.find(r=>r.productId===productId);
+  }
+  rotationUrl(id:string):string{
+    const listing=this.view()?.listing;return listing?this.api.catalogRotationUrl(listing.id,id):'';
+  }
+  async uploadRotation(event:Event,productId:number|null){
+    const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
+    const listing=this.view()?.listing;
+    if(!file||!listing||!this.mediaEditable()||this.galleryDirty()||(productId!==null&&!this.selectedVariants().some(v=>v.productId===productId)))return;
+    if(file.size>8*1024*1024||file.type!=='image/gif'||!file.name.toLowerCase().endsWith('.gif')){
+      this.error.set('Select an animated GIF up to 8 MB.');return;
+    }
+    if(this.rotationFor(productId)&&!await this.dialog.confirm('Replace rotation GIF','The current rotation will be replaced and the new one will need approval.'))return;
+    if(!this.mediaEditable()||this.galleryDirty()||this.view()?.listing?.revision!==listing.revision)return;
+    this.mutateMedia(this.api.uploadCatalogRotation(listing.id,listing.revision,file,productId??undefined),'Rotation uploaded; administrator approval is required.');
+  }
+  async approveRotation(asset:ListingRotation,approved:boolean){
+    const listing=this.view()?.listing;
+    if(!listing||!this.admin()||!this.mediaEditable()||this.galleryDirty())return;
+    if(!await this.dialog.confirm(approved?'Approve rotation':'Revoke rotation approval',approved?'Make this rotation eligible for the public store when the listing is published?':'Remove this rotation from the approved storefront?'))return;
+    if(!this.mediaEditable()||this.galleryDirty()||this.view()?.listing?.revision!==listing.revision)return;
+    this.mutateMedia(this.api.approveCatalogRotation(listing.id,asset.id,{revision:listing.revision,approved}),approved?'Rotation approved.':'Rotation approval revoked.');
+  }
+  async removeRotation(asset:ListingRotation){
+    const listing=this.view()?.listing;
+    if(!listing||!this.mediaEditable()||this.galleryDirty())return;
+    if(!await this.dialog.confirm('Remove rotation','Remove this rotation GIF? The static product photos will remain.'))return;
+    if(!this.mediaEditable()||this.galleryDirty()||this.view()?.listing?.revision!==listing.revision)return;
+    this.mutateMedia(this.api.removeCatalogRotation(listing.id,asset.id,listing.revision),'Rotation removed.');
   }
   moveImage(index:number,offset:number) {
     if (!this.mediaEditable()) return;

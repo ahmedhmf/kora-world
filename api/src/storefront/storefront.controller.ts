@@ -14,6 +14,20 @@ export class StorefrontController {
   @Get(':slug')
   @Header('Cache-Control','no-store')
   product(@Param('slug') slug:string,@Query('locale') locale:unknown){return this.storefront.product(slug,locale);}
+  @Get(':slug/rotation/:id/poster')
+  @Header('Cache-Control','no-store')
+  @Header('X-Content-Type-Options','nosniff')
+  @Header('Cross-Origin-Resource-Policy','cross-origin')
+  async rotationPoster(@Param('slug') slug:string,@Param('id') id:string){
+    return new StreamableFile(await this.storefront.rotation(slug,id,true),{type:'image/webp',disposition:'inline'});
+  }
+  @Get(':slug/rotation/:id')
+  @Header('Cache-Control','no-store')
+  @Header('X-Content-Type-Options','nosniff')
+  @Header('Cross-Origin-Resource-Policy','cross-origin')
+  async rotation(@Param('slug') slug:string,@Param('id') id:string){
+    return new StreamableFile(await this.storefront.rotation(slug,id),{type:'image/webp',disposition:'inline'});
+  }
   @Get(':slug/media/:id')
   @Header('Cache-Control','no-store')
   @Header('X-Content-Type-Options','nosniff')

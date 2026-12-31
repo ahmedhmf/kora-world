@@ -73,12 +73,14 @@ export interface CatalogMedia {
 export interface ListingRecord extends Omit<ListingInput, 'variantIds'> {
   id: number; state: ListingState; updatedAt: Date; publishedAt: Date | null;
 }
+import type { CatalogRotation, RotationFrames } from '../commerce-media/catalog-rotation';
 export interface CatalogProjection {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   name: string; description: string; shortDescription: string; seoTitle: string; seoDescription: string;
   specifications?: PublicSpecification[];
   faqs?: PublicFaq[];
-  variants: { productId: number; size: string | null; color: string | null; mediaIds?: string[]; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
+  rotation?: RotationFrames;
+  variants: { productId: number; size: string | null; color: string | null; mediaIds?: string[]; rotation?: RotationFrames; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string; width?: number; height?: number }[];
 }
 export const emptyContent = (): LocalizedContent => ({ name: '', description: '', shortDescription: '', seoTitle: '', seoDescription: '' });
@@ -202,19 +204,27 @@ export function readiness(listing: ListingRecord, variants: ListingVariant[], me
   return issues;
 }
 // Explicit construction: never spread an ORM entity, content JSON or input row.
-export function project(listing: ListingRecord, variants: ListingVariant[], media: CatalogMedia[], locale: Locale): CatalogProjection {
+export function project(listing: ListingRecord, variants: ListingVariant[], media: CatalogMedia[], locale: Locale, rotations: CatalogRotation[] = []): CatalogProjection {
   const c = listing.content[locale] ?? emptyContent();
   const specifications = projectPublicSpecifications(listing.content.publicSpecifications,locale);
   const faqs = projectPublicFaqs(listing.content.publicFaqs,locale);
   const approvedMedia = media.filter(m => m.approved).sort((a,b) => a.position - b.position);
+  const rotationFor=(productId:number|null)=>{
+    const row=rotations.find(r=>r.approved&&r.productId===productId);
+    return row?{id:row.id,width:row.width,height:row.height,columns:row.columns,delays:row.delays}:undefined;
+  };
+  const eligibleVariants=variants.filter(eligible);
+  const rotation=rotationFor(null)??(eligibleVariants.length===1?rotationFor(eligibleVariants[0].productId):undefined);
   return {
+    ...(rotation?{rotation}:{}),
     slug: listing.slug, market: 'EG', category: listing.category, featured: listing.featured, sortOrder: listing.sortOrder,
     name: c.name, description: c.description, shortDescription: c.shortDescription, seoTitle: c.seoTitle, seoDescription: c.seoDescription,
     ...(specifications.length ? {specifications} : {}),
     ...(faqs.length ? {faqs} : {}),
     variants: variants.filter(eligible).map(v => {
       const mediaIds=approvedMedia.filter(m=>m.variantIds?.includes(v.productId)).map(m=>m.id);
-      return { productId:v.productId,size:v.sizeLabel,color:v.colorLabel,
+      const rotation=rotationFor(v.productId);
+      return { ...(rotation?{rotation}:{}), productId:v.productId,size:v.sizeLabel,color:v.colorLabel,
         price:{amountMinor:v.amountMinor!,currency:'EGP',minorUnitExponent:2,taxInclusive:true},
         ...(mediaIds.length?{mediaIds}:{}) };
     }),
