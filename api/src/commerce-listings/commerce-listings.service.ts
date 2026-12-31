@@ -194,7 +194,8 @@ export class CommerceListingsService {
     const media:(CatalogMedia&{listingId:number})[]=await m.query(`
       SELECT m.listing_id AS "listingId",m.id,(m.approved AND f.approved_at IS NOT NULL AND f.media_id IS NOT NULL) AS approved,
         m.is_primary AS "isPrimary",m.position,m.alt_en AS "altEn",m.alt_ar AS "altAr",
-        (f.media_id IS NOT NULL) AS "hasFile",f.width,f.height
+        (f.media_id IS NOT NULL) AS "hasFile",f.width,f.height,
+        ARRAY(SELECT a.product_id FROM catalog_variant_media a WHERE a.listing_id=m.listing_id AND a.media_id=m.id ORDER BY a.product_id) AS "variantIds"
       FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
       WHERE m.listing_id=ANY($1::int[]) ORDER BY m.listing_id,m.position`,[ids]);
     const byListing=<T extends {listingId:number}>(rows:T[])=>{
