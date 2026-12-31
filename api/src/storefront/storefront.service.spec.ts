@@ -30,12 +30,15 @@ describe('Public SKU purchasable quantities',()=>{
     try {
       const m={query:jest.fn().mockResolvedValue([])};
       const db={transaction:jest.fn().mockImplementation((_level,cb)=>cb(m))};
-      const listings={publishedProjectionInTransaction:jest.fn().mockResolvedValue({slug:'fixture',variants:[1,2,3,4].map(productId=>({productId,price:{amountMinor:100}})),media:[]})};
+      const image={id:'11111111-1111-4111-8111-111111111111',primary:true,alt:'Model',width:100,height:100};
+      const listings={publishedProjectionInTransaction:jest.fn().mockResolvedValue({slug:'fixture',variants:[1,2,3,4].map(productId=>({productId,price:{amountMinor:100},...(productId===1?{mediaIds:[image.id,'not-approved']}:{})})),media:[image]})};
       const warehouse={onlineStockQuantities:jest.fn().mockResolvedValue(new Map([[1,2],[2,0],[3,80]]))};
       const service=new StorefrontService(db as any,listings as any,warehouse as any);
       const result=await service.product('fixture','en');
       expect(warehouse.onlineStockQuantities).toHaveBeenCalledWith(m,[1,2,3,4]);
       expect(result.variants.map(v=>[v.maxOrderQuantity,v.availability])).toEqual([[2,'in_stock'],[0,'out_of_stock'],[20,'in_stock'],[0,'out_of_stock']]);
+      expect(result.variants[0].media).toEqual([{...image,path:'/storefront/v1/products/fixture/media/'+image.id}]);
+      expect(result.variants[1].media).toBeUndefined();
     } finally {if(old===undefined)delete process.env.COMMERCE_STOREFRONT_ENABLED;else process.env.COMMERCE_STOREFRONT_ENABLED=old;}
   });
 });

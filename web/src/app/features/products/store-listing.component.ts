@@ -32,6 +32,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   readonly dirty = signal(false);
   readonly gallery = signal<ListingMedia[]>([]);
   readonly galleryDirty = signal(false);
+  readonly selectedVariants = computed(() => this.view()?.variants.filter(v=>v.selected)??[]);
   readonly mediaEditable = computed(() => this.view()?.listing?.state === 'draft' && !this.busy() && !this.dirty());
   readonly locale = signal<ListingLocale>('en');
   readonly previewLocale = signal<ListingLocale>('en');
@@ -136,15 +137,15 @@ export class StoreListingComponent implements OnInit, OnDestroy {
     if (!target) return;
     this.mutate(request.pipe(switchMap(()=>this.api.getStoreListing(target.kind,target.id))),message);
   }
-  uploadImage(event:Event) {
+  uploadImage(event:Event,productId?:number) {
     const input=event.target as HTMLInputElement;
     const file=input.files?.[0]; input.value='';
     const listing=this.view()?.listing;
-    if (!file || !listing || !this.mediaEditable() || this.galleryDirty()) return;
+    if (!file || !listing || !this.mediaEditable() || this.galleryDirty() || this.gallery().length>=12 || (productId!==undefined&&!this.selectedVariants().some(v=>v.productId===productId))) return;
     if (file.size>8*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)) {
       this.error.set('Select a JPEG, PNG or WebP image up to 8 MB.'); return;
     }
-    this.mutateMedia(this.api.uploadCatalogImage(listing.id,listing.revision,file),'Image uploaded; administrator approval is required.');
+    this.mutateMedia(this.api.uploadCatalogImage(listing.id,listing.revision,file,productId),'Image uploaded; administrator approval is required.');
   }
   moveImage(index:number,offset:number) {
     if (!this.mediaEditable()) return;
@@ -161,13 +162,21 @@ export class StoreListingComponent implements OnInit, OnDestroy {
     if (!this.mediaEditable()) return;
     this.gallery.update(items=>items.map(m=>m.id===id?{...m,[key]:value}:m)); this.galleryDirty.set(true);
   }
+  variantImages(productId:number):ListingMedia[] {
+    return this.gallery().filter(m=>m.variantIds?.includes(productId));
+  }
+  assignImage(mediaId:string,productId:number,checked:boolean) {
+    if (!this.mediaEditable() || !this.selectedVariants().some(v=>v.productId===productId)) return;
+    this.gallery.update(items=>items.map(m=>m.id===mediaId?{...m,variantIds:checked?[...new Set([...(m.variantIds??[]),productId])]:(m.variantIds??[]).filter(id=>id!==productId)}:m));
+    this.galleryDirty.set(true);
+  }
   cancelGallery() {
     this.gallery.set((this.view()?.media??[]).map(m=>({...m}))); this.galleryDirty.set(false);
   }
   saveGallery() {
     const listing=this.view()?.listing;
     if (!listing||!this.mediaEditable()||!this.galleryDirty()) return;
-    this.mutateMedia(this.api.saveCatalogGallery(listing.id,{revision:listing.revision,items:this.gallery().map(({id,isPrimary,altEn,altAr})=>({id,isPrimary,altEn,altAr}))}),'Gallery saved.');
+    this.mutateMedia(this.api.saveCatalogGallery(listing.id,{revision:listing.revision,items:this.gallery().map(({id,isPrimary,altEn,altAr,variantIds})=>({id,isPrimary,altEn,altAr,...(variantIds!==undefined?{variantIds}:{})}))}),'Gallery saved.');
   }
   async approveImage(asset:ListingMedia,approved:boolean) {
     const listing=this.view()?.listing;

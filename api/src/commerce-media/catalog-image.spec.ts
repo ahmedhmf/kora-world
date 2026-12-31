@@ -40,5 +40,9 @@ describe('Catalog image validation and sanitization',()=>{
     expect(()=>parseGallery({revision:1,items:[item,{...item,id:'22222222-2222-4222-8222-222222222222'}]})).toThrow();
     expect(()=>parseGallery({revision:1,items:[{...item,id:'../invoice.pdf'}]})).toThrow();
     expect(()=>parseGallery({revision:1,items:[{...item,approved:true}]})).toThrow();
+    expect(parseGallery({revision:1,items:[{...item,variantIds:[1,2]}]}).items[0].variantIds).toEqual([1,2]);
+    for (const variantIds of [[1,1],[0],['1'],null]) {
+      expect(()=>parseGallery({revision:1,items:[{...item,variantIds}]})).toThrow();
+    }
   });
 });

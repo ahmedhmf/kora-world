@@ -74,12 +74,12 @@ export interface ListingPreview extends ListingText {
   slug: string | null; market: 'EG'; category: string | null; featured: boolean; sortOrder: number;
   specifications?: {key:PublicSpecKey;label:string;value:string}[];
   faqs?: {key:PublicFaqKey;question:string;answer:string}[];
-  variants: { productId: number; size: string | null; color: string | null; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
+  variants: { productId: number; size: string | null; color: string | null; mediaIds?: string[]; price: { amountMinor: number; currency: 'EGP'; minorUnitExponent: 2; taxInclusive: true } }[];
   media: { id: string; primary: boolean; alt: string }[];
 }
 export interface ListingMedia {
   id:string; approved:boolean; isPrimary:boolean; position:number; altEn:string; altAr:string;
-  hasFile:boolean; width:number|null; height:number|null;
+  hasFile:boolean; variantIds?:number[]; width:number|null; height:number|null;
 }
 export interface ListingView {
   target: { kind: 'sku' | 'group'; id: number; label: string };

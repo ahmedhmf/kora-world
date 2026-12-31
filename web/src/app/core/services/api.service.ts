@@ -32,11 +32,11 @@ export class ApiService {
   catalogImageUrl(listingId:number,mediaId:string):string {
     return `${this.base}/catalog-media/${listingId}/${encodeURIComponent(mediaId)}/image`;
   }
-  uploadCatalogImage(listingId:number,revision:number,file:File) {
+  uploadCatalogImage(listingId:number,revision:number,file:File,productId?:number) {
     const form=new FormData(); form.append('revision',String(revision)); form.append('file',file);
-    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/upload`,form);
+    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/upload${productId===undefined?'':'?productId='+productId}`,form);
   }
-  saveCatalogGallery(listingId:number,input:{revision:number;items:{id:string;isPrimary:boolean;altEn:string;altAr:string}[]}) {
+  saveCatalogGallery(listingId:number,input:{revision:number;items:{id:string;isPrimary:boolean;altEn:string;altAr:string;variantIds?:number[]}[]}) {
     return this.http.put<{revision:number}>(`${this.base}/catalog-media/${listingId}/gallery`,input);
   }
   approveCatalogImage(listingId:number,mediaId:string,input:{revision:number;approved:boolean}) {

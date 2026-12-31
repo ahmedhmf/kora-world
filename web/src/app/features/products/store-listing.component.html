@@ -153,6 +153,37 @@
               <input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="!mediaEditable() || galleryDirty() || gallery().length >= 12" (change)="uploadImage($event)" class="block w-full text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
               <span class="block text-xs text-zinc-500 mt-2">JPEG, PNG or WebP · up to 8 MB</span>
             </label>
+            @if (selectedVariants().length) {
+              <div class="space-y-3 rounded-xl border border-zinc-800 p-3">
+                <div>
+                  <h3 class="font-semibold text-white">Variant images</h3>
+                  <p class="text-xs text-zinc-400 mt-1">Upload a photo for a specific SKU, or assign shared photos below. The first approved assigned image in gallery order is the variant's main image.</p>
+                </div>
+                @for (variant of selectedVariants(); track variant.productId) {
+                  <div class="rounded-lg bg-zinc-950 border border-zinc-800 p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="text-sm font-semibold text-white">{{variant.sizeLabel || 'Standard'}} @if (variant.colorLabel) { · {{variant.colorLabel}} }</p>
+                        <p class="text-xs text-zinc-400 break-words">{{variant.articleNumber}}</p>
+                      </div>
+                      <span class="text-xs text-zinc-400">{{variantImages(variant.productId).length}} linked</span>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                      @for (asset of variantImages(variant.productId); track asset.id) {
+                        <div class="relative w-16 h-16 rounded border border-zinc-700 bg-zinc-900 overflow-hidden">
+                          @if(asset.hasFile){<img [src]="imageUrl(asset.id)" [alt]="asset.altEn || 'Variant image'" class="w-full h-full object-contain" loading="lazy">}
+                          @if(!asset.approved){<span class="absolute inset-x-0 bottom-0 bg-amber-900 text-amber-100 text-[9px] text-center">Pending</span>}
+                        </div>
+                      } @empty { <p class="text-xs text-zinc-400">Uses the model image until an assigned photo is approved.</p> }
+                    </div>
+                    <label class="block text-xs text-zinc-300">
+                      Upload variant photo
+                      <input type="file" accept="image/jpeg,image/png,image/webp" [attr.data-variant-upload]="variant.productId" [disabled]="!mediaEditable() || galleryDirty() || gallery().length >= 12" (change)="uploadImage($event,variant.productId)" class="block w-full mt-1 text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
+                    </label>
+                  </div>
+                }
+              </div>
+            }
             @for (asset of gallery(); track asset.id; let i = $index) {
               <article class="rounded-xl border border-zinc-800 overflow-hidden">
                 <div class="relative aspect-[4/3] bg-zinc-950">
@@ -173,6 +204,17 @@
                   </div>
                   <label class="block text-xs text-zinc-400">English alt text<input maxlength="200" [value]="asset.altEn" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altEn',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
                   <label class="block text-xs text-zinc-400">Arabic alt text<input maxlength="200" dir="rtl" lang="ar" [value]="asset.altAr" [disabled]="!mediaEditable()" (input)="editAlt(asset.id,'altAr',$any($event.target).value)" class="block w-full bg-zinc-950 border border-zinc-700 rounded-md p-2 text-sm text-white mt-1"></label>
+                  @if (selectedVariants().length) {
+                    <fieldset class="rounded border border-zinc-800 p-2 space-y-1">
+                      <legend class="text-xs font-semibold text-zinc-300 px-1">Assign to variants</legend>
+                      @for (variant of selectedVariants(); track variant.productId) {
+                        <label class="flex items-center gap-2 text-xs text-zinc-300">
+                          <input type="checkbox" [checked]="asset.variantIds?.includes(variant.productId) || false" [disabled]="!mediaEditable() || !asset.hasFile" (change)="assignImage(asset.id,variant.productId,$any($event.target).checked)">
+                          <span>{{variant.sizeLabel || 'Standard'}} @if (variant.colorLabel) { · {{variant.colorLabel}} } <span class="text-zinc-500">({{variant.articleNumber}})</span></span>
+                        </label>
+                      }
+                    </fieldset>
+                  }
                   <div class="flex flex-wrap gap-2">
                     @if (!asset.isPrimary) { <button type="button" [disabled]="!mediaEditable() || !asset.hasFile" (click)="setPrimary(asset.id)" class="border border-zinc-700 rounded-md px-2 py-1.5 text-xs text-white disabled:opacity-40">Set primary</button> }
                     @if (admin()) { <button type="button" [disabled]="!mediaEditable() || galleryDirty() || !asset.hasFile" (click)="approveImage(asset,!asset.approved)" class="border border-emerald-800 text-emerald-300 rounded-md px-2 py-1.5 text-xs disabled:opacity-40">{{asset.approved ? 'Revoke approval' : 'Approve'}}</button> }

@@ -54,7 +54,8 @@ export class CommerceListingsService {
     const media: CatalogMedia[] = listing ? await m.query(`
       SELECT m.id, (m.approved AND f.approved_at IS NOT NULL AND f.media_id IS NOT NULL) AS approved,
         m.is_primary AS "isPrimary", m.position, m.alt_en AS "altEn", m.alt_ar AS "altAr",
-        (f.media_id IS NOT NULL) AS "hasFile", f.width, f.height
+        (f.media_id IS NOT NULL) AS "hasFile", f.width, f.height,
+        ARRAY(SELECT a.product_id FROM catalog_variant_media a WHERE a.listing_id=m.listing_id AND a.media_id=m.id ORDER BY a.product_id) AS "variantIds"
       FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
       WHERE m.listing_id = $1 ORDER BY m.position
     `, [listing.id]) : [];
@@ -133,8 +134,8 @@ export class CommerceListingsService {
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, [...values, id]);
           listingId = row.id;
         }
-        await m.query('DELETE FROM store_listing_variants WHERE listing_id=$1', [listingId]);
-        if (input.variantIds.length) await m.query('INSERT INTO store_listing_variants (listing_id,product_id) SELECT $1, unnest($2::int[])', [listingId, input.variantIds]);
+        await m.query('DELETE FROM store_listing_variants WHERE listing_id=$1 AND NOT(product_id=ANY($2::int[]))', [listingId,input.variantIds]);
+        if (input.variantIds.length) await m.query('INSERT INTO store_listing_variants (listing_id,product_id) SELECT $1, unnest($2::int[]) ON CONFLICT DO NOTHING', [listingId, input.variantIds]);
         return this.read(m, target);
       });
     } catch (error) {
@@ -193,7 +194,8 @@ export class CommerceListingsService {
     const media:(CatalogMedia&{listingId:number})[]=await m.query(`
       SELECT m.listing_id AS "listingId",m.id,(m.approved AND f.approved_at IS NOT NULL AND f.media_id IS NOT NULL) AS approved,
         m.is_primary AS "isPrimary",m.position,m.alt_en AS "altEn",m.alt_ar AS "altAr",
-        (f.media_id IS NOT NULL) AS "hasFile",f.width,f.height
+        (f.media_id IS NOT NULL) AS "hasFile",f.width,f.height,
+        ARRAY(SELECT a.product_id FROM catalog_variant_media a WHERE a.listing_id=m.listing_id AND a.media_id=m.id ORDER BY a.product_id) AS "variantIds"
       FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
       WHERE m.listing_id=ANY($1::int[]) ORDER BY m.listing_id,m.position`,[ids]);
     const byListing=<T extends {listingId:number}>(rows:T[])=>{

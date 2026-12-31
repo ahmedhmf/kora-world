@@ -14,7 +14,7 @@ const b:ListingMedia={...a,id:'22222222-2222-4222-8222-222222222222',isPrimary:f
 const text={name:'Sample',description:'Sample',shortDescription:'',seoTitle:'',seoDescription:''};
 const view:ListingView={target:{kind:'group',id:10,label:'Sample'},listing:{id:5,revision:1,slug:'sample',content:{en:text,ar:text},
   category:'football',featured:false,sortOrder:0,packedWeightG:null,packedLengthMm:null,packedWidthMm:null,packedHeightMm:null,state:'draft',updatedAt:'',publishedAt:null},
-  variants:[],media:[a,b],staleVariantIds:[],issues:['Approve image'],preview:null};
+  variants:[{productId:23,articleNumber:'SAMPLE-RED',sizeLabel:'5',colorLabel:'Red',isActive:true,amountMinor:100,selected:true}],media:[a,b],staleVariantIds:[],issues:['Approve image'],preview:null};
 describe('Store listing catalog gallery UI',()=>{
   let fixture:ComponentFixture<StoreListingComponent>;let http:HttpTestingController;
   const user=signal({role:'admin'});
@@ -42,6 +42,20 @@ describe('Store listing catalog gallery UI',()=>{
     const req=http.expectOne(base+'/catalog-media/5/gallery');
     expect(req.request.body).toEqual({revision:1,items:[{id:b.id,isPrimary:true,altEn:'',altAr:'كرة'},{id:a.id,isPrimary:false,altEn:'',altAr:''}]});
     req.flush({revision:2});reload();
+  });
+  it('uploads directly for a selected SKU and assigns an existing image',()=>{
+    const c=mount();const file=new File(['sample'],'red.png',{type:'image/png'});
+    expect(fixture.nativeElement.querySelector('[data-variant-upload="23"]')).not.toBeNull();
+    c.uploadImage({target:{files:[file],value:'red.png'}} as unknown as Event,23);
+    const upload=http.expectOne(base+'/catalog-media/5/upload?productId=23');
+    expect(upload.request.body.get('file').name).toBe('red.png');
+    upload.flush({revision:2});reload();
+    c.assignImage(b.id,23,true);
+    expect(c.variantImages(23).map(m=>m.id)).toEqual([b.id]);
+    c.saveGallery();
+    const save=http.expectOne(base+'/catalog-media/5/gallery');
+    expect(save.request.body.items[1].variantIds).toEqual([23]);
+    save.flush({revision:3});reload();
   });
   it('approves only as administrator and removes with confirmation',async()=>{
     const c=mount();user.set({role:'employee'});await c.approveImage(a,true);http.expectNone(base+'/catalog-media/5/'+a.id+'/approval');
