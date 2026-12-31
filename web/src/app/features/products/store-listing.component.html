@@ -231,6 +231,43 @@
           }
         </section>
         <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
+          <div><h2 class="text-white font-bold text-lg">360° rotation GIFs</h2>
+            <p class="text-xs text-zinc-400 mt-1">Upload a turning-ball GIF for the model and each selected SKU. The store starts at the first frame and pauses exactly where the shopper stops hovering. Use transparent backgrounds for the Arena.</p>
+          </div>
+          @if (!v.listing) {<p class="text-sm text-zinc-400">Save a listing draft before uploading rotations.</p>}
+          @else {
+            @if(state()!=='draft'){<p class="text-xs text-zinc-400">Return to draft to manage rotations.</p>}
+            @for(target of rotationTargets();track target.productId){
+              @let asset=rotationFor(target.productId);
+              <article class="rounded-lg bg-zinc-950 border border-zinc-800 p-3 space-y-3">
+                <div class="flex gap-3 items-center">
+                  @if(asset){
+                    <div class="w-20 shrink-0 rounded border border-zinc-700 overflow-hidden bg-zinc-900" [style.aspect-ratio]="asset.width+'/'+asset.height">
+                      <img [src]="rotationUrl(asset.id)+'/poster'" class="w-full h-full object-contain block" alt="First rotation frame" loading="lazy">
+                    </div>
+                  }
+                  <div class="min-w-0">
+                    <p class="text-sm text-white font-semibold">{{target.label}}</p>
+                    @if(target.article){<p class="text-xs text-zinc-400 break-words">{{target.article}}</p>}
+                    @if(asset){<p class="text-xs" [class.text-emerald-300]="asset.approved" [class.text-amber-300]="!asset.approved">{{asset.approved?'Approved':'Pending approval'}} · {{asset.delays.length}} frames</p>}
+                    @else{<p class="text-xs text-zinc-400">No GIF — static photo shown</p>}
+                  </div>
+                </div>
+                <label class="block text-xs text-zinc-300">{{asset?'Replace GIF':'Upload GIF'}}
+                  <input type="file" accept="image/gif,.gif" [attr.data-rotation-upload]="target.productId??'model'" [disabled]="!mediaEditable() || galleryDirty()" (change)="uploadRotation($event,target.productId)" class="block w-full mt-1 text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
+                </label>
+                @if(asset){
+                  <div class="flex flex-wrap gap-2">
+                    @if(admin()){<button type="button" class="border border-emerald-800 text-emerald-300 rounded-md px-2 py-1.5 text-xs disabled:opacity-40" [disabled]="!mediaEditable()||galleryDirty()" (click)="approveRotation(asset,!asset.approved)">{{asset.approved?'Revoke approval':'Approve'}}</button>}
+                    <button type="button" class="border border-red-900 rounded-md px-2 py-1.5 text-xs text-red-300 disabled:opacity-40" [disabled]="!mediaEditable()||galleryDirty()" (click)="removeRotation(asset)">Remove</button>
+                  </div>
+                }
+              </article>
+            }
+            <p class="text-xs text-zinc-400">Animated GIF · up to 8 MB · 2–180 frames · 64–2400 px per side · 80 million decoded pixels maximum. Static catalog photos remain required.</p>
+          }
+        </section>
+        <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="text-white font-bold text-lg">Store preview</h2>
             <div class="flex gap-1 border border-zinc-700 rounded-lg p-1">
               @for (l of ['en','ar']; track l) { <button type="button" [attr.aria-pressed]="previewLocale() === l" [class.bg-zinc-700]="previewLocale() === l" class="text-xs text-white rounded px-2 py-1" (click)="previewLocale.set($any(l))">{{l === 'en' ? 'EN' : 'AR'}}</button> }

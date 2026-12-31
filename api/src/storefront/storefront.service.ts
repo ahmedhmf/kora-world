@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DataSource, EntityManager } from 'typeorm';
 import { CommerceListingsService } from '../commerce-listings/commerce-listings.service';
 import { CatalogProjection, Locale } from '../commerce-listings/listing-policy';
+import type { RotationFrames } from '../commerce-media/catalog-rotation';
 import { PublicImageVariants } from './public-image-variants';
 import { MAX_GUEST_ORDER_ITEMS } from './guest-checkout-policy';
 import { WarehouseService } from '../warehouse/warehouse.service';
@@ -57,10 +58,11 @@ export class StorefrontService {
     return p;
   }
   private imagePath(slug:string,id:string){return '/storefront/v1/products/'+slug+'/media/'+id;}
+  private rotationPath(slug:string,r:RotationFrames){return {id:r.id,width:r.width,height:r.height,columns:r.columns,delays:r.delays,path:'/storefront/v1/products/'+slug+'/rotation/'+r.id};}
   private detailProjection(p:CatalogProjection,quantities:Map<number,number>,gtins:Map<number,string|null>){
     // p is already the explicit public projection; construct response fields again for the v1 contract.
     const media=p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}));
-    return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
+    return {...(p.rotation?{rotation:this.rotationPath(p.slug!,p.rotation)}:{}),slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
       ...(p.specifications?.length ? {specifications:p.specifications} : {}),
       ...(p.faqs?.length ? {faqs:p.faqs} : {}),
@@ -68,7 +70,7 @@ export class StorefrontService {
         const maxOrderQuantity=Math.min(MAX_GUEST_ORDER_ITEMS,Math.max(0,quantities.get(v.productId)??0));
         const variantMedia=(v.mediaIds??[]).flatMap(id=>{const image=media.find(i=>i.id===id);return image?[image]:[];})
           .map((image,index)=>({...image,primary:index===0}));
-        return {productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,
+        return {...(v.rotation?{rotation:this.rotationPath(p.slug!,v.rotation)}:{}),productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,
           ...(variantMedia.length?{media:variantMedia}:{}),
           availability:maxOrderQuantity>0?'in_stock':'out_of_stock',maxOrderQuantity};
       }),
@@ -77,7 +79,7 @@ export class StorefrontService {
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
     const image=p.media.find(i=>i.primary)!;
     const amounts=p.variants.map(v=>v.price.amountMinor);
-    return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,shortDescription:p.shortDescription,
+    return {...(p.rotation?{rotation:this.rotationPath(p.slug!,p.rotation)}:{}),slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,shortDescription:p.shortDescription,
       price:{minAmountMinor:Math.min(...amounts),maxAmountMinor:Math.max(...amounts),currency:'EGP',minorUnitExponent:2,taxInclusive:true},
       availability:p.variants.some(v=>flags.get(v.productId))?'in_stock':'out_of_stock',
       image:{id:image.id,alt:image.alt,path:this.imagePath(p.slug!,image.id),...(image.width&&image.height?{width:image.width,height:image.height}:{})}};
@@ -116,6 +118,17 @@ export class StorefrontService {
         [p.variants.map(v=>v.productId)]);
       const gtins=new Map(rows.map(row=>[row.id,publicGtin(row.barcode)]));
       return {...this.detailProjection(p,quantities,gtins),locale:lang};
+    });
+  }
+  async rotation(slug:string,id:string,poster=false):Promise<Buffer>{
+    this.enabled();slugCheck(slug);
+    if(!uuidPattern.test(id))throw new NotFoundException('Rotation not found');
+    return this.db.transaction('REPEATABLE READ',async m=>{
+      const p=await this.getProjection(m,slug,'en');
+      if(p.rotation?.id!==id&&!p.variants.some(v=>v.rotation?.id===id))throw new NotFoundException('Rotation not found');
+      const [row]=await m.query(`SELECT r.${poster?'poster':'data'} AS data FROM catalog_ball_rotations r JOIN store_listings s ON s.id=r.listing_id
+        WHERE s.slug=$1 AND s.market_code='EG' AND s.state='published' AND r.id=$2 AND r.approved_at IS NOT NULL`,[slug,id]);
+      if(!row)throw new NotFoundException('Rotation not found');return row.data;
     });
   }
   async media(slug:string,id:string,width?:number):Promise<Buffer>{

@@ -81,9 +81,10 @@ export interface ListingMedia {
   id:string; approved:boolean; isPrimary:boolean; position:number; altEn:string; altAr:string;
   hasFile:boolean; variantIds?:number[]; width:number|null; height:number|null;
 }
+export interface ListingRotation {id:string;productId:number|null;approved:boolean;width:number;height:number;columns:number;delays:number[]}
 export interface ListingView {
   target: { kind: 'sku' | 'group'; id: number; label: string };
   listing: ListingRecord | null; variants: ListingVariant[];
-  media: ListingMedia[];
+  media: ListingMedia[]; rotations?:ListingRotation[];
   staleVariantIds: number[]; issues: string[]; preview: Record<ListingLocale, ListingPreview> | null;
 }

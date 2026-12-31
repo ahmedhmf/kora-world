@@ -63,6 +63,18 @@ describe('Store listing catalog gallery UI',()=>{
     expect(req.request.body).toEqual({revision:1,approved:true});req.flush({revision:2});reload();
     await c.removeImage(a);const del=http.expectOne(base+'/catalog-media/5/'+a.id+'?revision=2');expect(del.request.method).toBe('DELETE');del.flush({revision:3});reload();
   });
+  it('provides separate model and SKU GIF slots and uploads the selected SKU',async()=>{
+    const c=mount();
+    expect(fixture.nativeElement.querySelector('[data-rotation-upload="model"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-rotation-upload="23"]')).not.toBeNull();
+    const file=new File(['sample'],'red.gif',{type:'image/gif'});
+    await c.uploadRotation({target:{files:[file],value:'red.gif'}} as unknown as Event,23);
+    const req=http.expectOne(base+'/catalog-media/5/rotation/upload?productId=23');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.get('file').name).toBe('red.gif');
+    expect(req.request.body.get('revision')).toBe('1');
+    req.flush({revision:2});reload();
+  });
   it('protects unsaved listing edits from gallery actions',()=>{
     const c=mount();c.update('slug','unsaved');c.moveImage(1,-1);expect(c.galleryDirty()).toBe(false);expect(c.mediaEditable()).toBe(false);
   });

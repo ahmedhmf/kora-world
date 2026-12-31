@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { DataSource, EntityManager } from 'typeorm';
+import { sanitizeRotation } from './catalog-rotation';
 import { CatalogUpload, MAX_IMAGES, sanitizeImage } from './catalog-image';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -126,6 +127,46 @@ export class CommerceMediaService {
       // No automatic promotion/approval: staff select the replacement primary image explicitly.
       return this.bump(m,listingId,userId);
     });
+  }
+  async uploadRotation(listingId:number,revision:number,userId:number,file:CatalogUpload|undefined,productId?:number) {
+    positive(listingId);positive(revision);positive(userId);if(productId!==undefined)positive(productId);
+    const asset=await sanitizeRotation(file);
+    return this.db.transaction(async m=>{
+      await this.lock(m,listingId,revision,userId);
+      if(productId!==undefined)await this.validateVariants(m,listingId,[productId]);
+      // Replacing an upload creates a new ID and requires fresh approval.
+      await m.query('DELETE FROM catalog_ball_rotations WHERE listing_id=$1 AND product_id IS NOT DISTINCT FROM $2::integer',[listingId,productId??null]);
+      const id=randomUUID();
+      await m.query('INSERT INTO catalog_ball_rotations(id,listing_id,product_id,width,height,columns,delays,data,poster,uploaded_by_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+        [id,listingId,productId??null,asset.width,asset.height,asset.columns,asset.delays,asset.data,asset.poster,userId]);
+      return {...await this.bump(m,listingId,userId),id};
+    });
+  }
+  async approveRotation(listingId:number,id:string,body:unknown,userId:number){
+    const x=object(body,['revision','approved']);positive(x.revision);uuid(id);
+    if(typeof x.approved!=='boolean')throw new BadRequestException('Approved must be boolean');
+    return this.db.transaction(async m=>{
+      await this.lock(m,listingId,x.revision as number,userId);
+      const [row]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2',[listingId,id]);
+      if(!row)throw new NotFoundException('Rotation not found');
+      await m.query('UPDATE catalog_ball_rotations SET approved_at=CASE WHEN $3::boolean THEN NOW() ELSE NULL END,approved_by_id=CASE WHEN $3::boolean THEN $4::integer ELSE NULL END WHERE listing_id=$1 AND id=$2',[listingId,id,x.approved,userId]);
+      return this.bump(m,listingId,userId);
+    });
+  }
+  async removeRotation(listingId:number,id:string,revision:number,userId:number){
+    uuid(id);
+    return this.db.transaction(async m=>{
+      await this.lock(m,listingId,revision,userId);
+      const [row]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2',[listingId,id]);
+      if(!row)throw new NotFoundException('Rotation not found');
+      await m.query('DELETE FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2',[listingId,id]);
+      return this.bump(m,listingId,userId);
+    });
+  }
+  async rotation(listingId:number,id:string,poster=false):Promise<Buffer>{
+    positive(listingId);uuid(id);
+    const [row]=await this.db.query('SELECT '+(poster?'poster':'data')+' AS data FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2',[listingId,id]);
+    if(!row)throw new NotFoundException('Rotation not found');return row.data;
   }
   async image(listingId:number,mediaId:string):Promise<Buffer> {
     positive(listingId);uuid(mediaId);

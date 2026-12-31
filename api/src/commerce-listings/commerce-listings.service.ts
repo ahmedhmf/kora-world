@@ -2,6 +2,8 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { DataSource, EntityManager } from 'typeorm';
 import { CatalogMedia, ListingRecord, ListingVariant, Locale, emptyContent, parseListing, parseTransition, project, readiness } from './listing-policy';
 
+import type { CatalogRotation } from '../commerce-media/catalog-rotation';
+
 type Target = { kind: 'group' | 'sku'; id: number; label: string };
 const LISTING_SQL = `SELECT id, slug, content, category, featured, sort_order AS "sortOrder",
   packed_weight_g AS "packedWeightG", packed_length_mm AS "packedLengthMm",
@@ -59,11 +61,12 @@ export class CommerceListingsService {
       FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
       WHERE m.listing_id = $1 ORDER BY m.position
     `, [listing.id]) : [];
+    const rotations:CatalogRotation[]=listing?await m.query('SELECT id,product_id AS "productId",width,height,columns,delays,(approved_at IS NOT NULL) AS approved FROM catalog_ball_rotations WHERE listing_id=$1',[listing.id]):[];
     const selectedRows: { product_id: number }[] = listing ? await m.query('SELECT product_id FROM store_listing_variants WHERE listing_id = $1', [listing.id]) : [];
     const staleVariantIds = selectedRows.map(r => r.product_id).filter(id => !variants.some(v => v.productId === id));
     const issues = listing ? readiness(listing, variants, media, staleVariantIds.length) : ['Save a draft to check publication readiness.'];
-    return { target, listing: listing ?? null, variants, media, staleVariantIds, issues,
-      preview: listing ? { en: project(listing, variants, media, 'en'), ar: project(listing, variants, media, 'ar') } : null };
+    return { target, listing: listing ?? null, variants, media, rotations, staleVariantIds, issues,
+      preview: listing ? { en: project(listing, variants, media, 'en',rotations), ar: project(listing, variants, media, 'ar',rotations) } : null };
   }
 
   // Staff directory: use exactly the same publication-readiness policy as the editor.
@@ -198,16 +201,17 @@ export class CommerceListingsService {
         ARRAY(SELECT a.product_id FROM catalog_variant_media a WHERE a.listing_id=m.listing_id AND a.media_id=m.id ORDER BY a.product_id) AS "variantIds"
       FROM catalog_media m LEFT JOIN catalog_media_files f ON f.media_id=m.id
       WHERE m.listing_id=ANY($1::int[]) ORDER BY m.listing_id,m.position`,[ids]);
+    const rotations:(CatalogRotation&{listingId:number})[]=await m.query('SELECT listing_id AS "listingId",id,product_id AS "productId",width,height,columns,delays,true AS approved FROM catalog_ball_rotations WHERE listing_id=ANY($1::int[]) AND approved_at IS NOT NULL',[ids]);
     const byListing=<T extends {listingId:number}>(rows:T[])=>{
       const grouped=new Map<number,T[]>();
       for(const row of rows){const list=grouped.get(row.listingId);if(list)list.push(row);else grouped.set(row.listingId,[row]);}
       return grouped;
     };
-    const byVariant=byListing(variants),byMedia=byListing(media);
+    const byVariant=byListing(variants),byMedia=byListing(media),byRotation=byListing(rotations);
     for(const listing of listings){
       const selected=byVariant.get(listing.id)??[],valid=selected.filter(v=>v.validTarget),images=byMedia.get(listing.id)??[];
       if(listing.slug&&!readiness(listing,valid,images,selected.length-valid.length).length)
-        result.set(listing.slug,project(listing,valid,images,locale));
+        result.set(listing.slug,project(listing,valid,images,locale,byRotation.get(listing.id)??[]));
     }
     return result;
   }

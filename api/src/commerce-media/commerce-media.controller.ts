@@ -17,6 +17,32 @@ export class CommerceMediaController {
   upload(@Param('listingId',ParseIntPipe) id:number,@Body('revision',ParseIntPipe) revision:number,@UploadedFile() file:CatalogUpload|undefined,@Req() req:AuthenticatedRequest,@Query('productId',new ParseIntPipe({optional:true})) productId?:number) {
     return this.media.upload(id,revision,req.user.sub,file,productId);
   }
+  @Post('rotation/upload')
+  @UseInterceptors(FileInterceptor('file',{limits:{fileSize:MAX_UPLOAD_BYTES,files:1,fields:1,parts:3}}))
+  uploadRotation(@Param('listingId',ParseIntPipe) id:number,@Body('revision',ParseIntPipe) revision:number,@UploadedFile() file:CatalogUpload|undefined,@Req() req:AuthenticatedRequest,@Query('productId',new ParseIntPipe({optional:true})) productId?:number) {
+    return this.media.uploadRotation(id,revision,req.user.sub,file,productId);
+  }
+  @Put('rotation/:id/approval')
+  @Roles('admin')
+  approveRotation(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string,@Body() body:unknown,@Req() req:AuthenticatedRequest){
+    return this.media.approveRotation(listingId,id,body,req.user.sub);
+  }
+  @Delete('rotation/:id')
+  removeRotation(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string,@Query('revision',ParseIntPipe) revision:number,@Req() req:AuthenticatedRequest){
+    return this.media.removeRotation(listingId,id,revision,req.user.sub);
+  }
+  @Get('rotation/:id/poster')
+  @Header('Cache-Control','private, no-store')
+  @Header('X-Content-Type-Options','nosniff')
+  async rotationPoster(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string){
+    return new StreamableFile(await this.media.rotation(listingId,id,true),{type:'image/webp',disposition:'inline'});
+  }
+  @Get('rotation/:id')
+  @Header('Cache-Control','private, no-store')
+  @Header('X-Content-Type-Options','nosniff')
+  async rotation(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string){
+    return new StreamableFile(await this.media.rotation(listingId,id),{type:'image/webp',disposition:'inline'});
+  }
   @Put('gallery')
   gallery(@Param('listingId',ParseIntPipe) id:number,@Body() body:unknown,@Req() req:AuthenticatedRequest) { return this.media.gallery(id,body,req.user.sub); }
   @Put(':mediaId/approval')
