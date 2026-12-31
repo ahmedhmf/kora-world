@@ -59,16 +59,20 @@ export class StorefrontService {
   private imagePath(slug:string,id:string){return '/storefront/v1/products/'+slug+'/media/'+id;}
   private detailProjection(p:CatalogProjection,quantities:Map<number,number>,gtins:Map<number,string|null>){
     // p is already the explicit public projection; construct response fields again for the v1 contract.
+    const media=p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}));
     return {slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,description:p.description,
       shortDescription:p.shortDescription,seoTitle:p.seoTitle,seoDescription:p.seoDescription,
       ...(p.specifications?.length ? {specifications:p.specifications} : {}),
       ...(p.faqs?.length ? {faqs:p.faqs} : {}),
       variants:p.variants.map(v=>{
         const maxOrderQuantity=Math.min(MAX_GUEST_ORDER_ITEMS,Math.max(0,quantities.get(v.productId)??0));
+        const variantMedia=(v.mediaIds??[]).flatMap(id=>{const image=media.find(i=>i.id===id);return image?[image]:[];})
+          .map((image,index)=>({...image,primary:index===0}));
         return {productId:v.productId,size:v.size,color:v.color,gtin:gtins.get(v.productId)??null,price:v.price,
+          ...(variantMedia.length?{media:variantMedia}:{}),
           availability:maxOrderQuantity>0?'in_stock':'out_of_stock',maxOrderQuantity};
       }),
-      media:p.media.map(i=>({id:i.id,primary:i.primary,alt:i.alt,path:this.imagePath(p.slug!,i.id),...(i.width&&i.height?{width:i.width,height:i.height}:{})}))};
+      media};
   }
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
     const image=p.media.find(i=>i.primary)!;

@@ -14,8 +14,8 @@ export class CommerceMediaController {
   constructor(private readonly media:CommerceMediaService) {}
   @Post('upload')
   @UseInterceptors(FileInterceptor('file',{limits:{fileSize:MAX_UPLOAD_BYTES,files:1,fields:1,parts:3}}))
-  upload(@Param('listingId',ParseIntPipe) id:number,@Body('revision',ParseIntPipe) revision:number,@UploadedFile() file:CatalogUpload|undefined,@Req() req:AuthenticatedRequest) {
-    return this.media.upload(id,revision,req.user.sub,file);
+  upload(@Param('listingId',ParseIntPipe) id:number,@Body('revision',ParseIntPipe) revision:number,@UploadedFile() file:CatalogUpload|undefined,@Req() req:AuthenticatedRequest,@Query('productId',new ParseIntPipe({optional:true})) productId?:number) {
+    return this.media.upload(id,revision,req.user.sub,file,productId);
   }
   @Put('gallery')
   gallery(@Param('listingId',ParseIntPipe) id:number,@Body() body:unknown,@Req() req:AuthenticatedRequest) { return this.media.gallery(id,body,req.user.sub); }

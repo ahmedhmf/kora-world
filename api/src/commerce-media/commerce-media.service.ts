@@ -24,9 +24,15 @@ export function parseGallery(body: unknown) {
   const x = object(body,['revision','items']); positive(x.revision);
   if (!Array.isArray(x.items) || x.items.length > MAX_IMAGES) throw new BadRequestException('Invalid image gallery');
   const items = x.items.map(value=>{
-    const v=object(value,['id','isPrimary','altEn','altAr']); uuid(v.id);
+    const v=object(value,['id','isPrimary','altEn','altAr','variantIds']); uuid(v.id);
     if (typeof v.isPrimary !== 'boolean') throw new BadRequestException('Invalid primary image flag');
-    return {id:v.id,isPrimary:v.isPrimary,altEn:alt(v.altEn),altAr:alt(v.altAr)};
+    let variantIds:number[] | undefined;
+    if (Object.hasOwn(v,'variantIds')) {
+      if (!Array.isArray(v.variantIds) || v.variantIds.length>1000) throw new BadRequestException('Invalid image variant IDs');
+      variantIds=v.variantIds.map(id=>{positive(id);return id;});
+      if (new Set(variantIds).size!==variantIds.length) throw new BadRequestException('Duplicate image variant ID');
+    }
+    return {id:v.id,isPrimary:v.isPrimary,altEn:alt(v.altEn),altAr:alt(v.altAr),...(variantIds!==undefined?{variantIds}:{})};
   });
   if (new Set(items.map(i=>i.id)).size !== items.length || items.filter(i=>i.isPrimary).length > 1)
     throw new BadRequestException('Duplicate image or multiple primary images');
@@ -52,18 +58,30 @@ export class CommerceMediaService {
     const [row] = await m.query('SELECT id FROM catalog_media WHERE listing_id=$1 AND id=$2',[listingId,mediaId]);
     if (!row) throw new NotFoundException('Catalog image not found');
   }
-  async upload(listingId:number,revision:number,userId:number,file:CatalogUpload|undefined) {
+  private async validateVariants(m:EntityManager,listingId:number,ids:number[]) {
+    if (!ids.length) return;
+    const rows:{product_id:number}[]=await m.query('SELECT product_id FROM store_listing_variants WHERE listing_id=$1 AND product_id=ANY($2::int[])',[listingId,ids]);
+    if (rows.length!==ids.length) throw new BadRequestException('Assign images only to selected variants of this listing');
+  }
+  private async assign(m:EntityManager,listingId:number,mediaId:string,ids:number[]) {
+    await m.query('DELETE FROM catalog_variant_media WHERE listing_id=$1 AND media_id=$2',[listingId,mediaId]);
+    if (ids.length) await m.query('INSERT INTO catalog_variant_media(listing_id,media_id,product_id) SELECT $1,$2,unnest($3::int[])',[listingId,mediaId,ids]);
+  }
+  async upload(listingId:number,revision:number,userId:number,file:CatalogUpload|undefined,productId?:number) {
     // Decode outside the transaction; validate listing/revision again under lock before writing.
     positive(listingId);positive(revision);positive(userId);
+    if (productId!==undefined) positive(productId);
     const image=await sanitizeImage(file);
     return this.db.transaction(async m=>{
       await this.lock(m,listingId,revision,userId);
+      if (productId!==undefined) await this.validateVariants(m,listingId,[productId]);
       const [row] = await m.query('SELECT count(*)::int AS count,COALESCE(max(position),-1)::int AS last FROM catalog_media WHERE listing_id=$1',[listingId]);
       if (row.count >= MAX_IMAGES) throw new BadRequestException('A listing can have at most 12 images');
       const id=randomUUID();
       await m.query('INSERT INTO catalog_media(id,listing_id,position,is_primary) VALUES($1,$2,$3,$4)',[id,listingId,row.last+1,row.count===0]);
       await m.query('INSERT INTO catalog_media_files(media_id,content_type,width,height,data,uploaded_by_id) VALUES($1,$2,$3,$4,$5,$6)',
         [id,image.contentType,image.width,image.height,image.data,userId]);
+      if (productId!==undefined) await this.assign(m,listingId,id,[productId]);
       return {...await this.bump(m,listingId,userId),id};
     });
   }
@@ -74,11 +92,14 @@ export class CommerceMediaService {
       const rows:{id:string}[]=await m.query('SELECT id FROM catalog_media WHERE listing_id=$1',[listingId]);
       if (rows.length!==input.items.length || input.items.some(i=>!rows.some(r=>r.id===i.id)))
         throw new ConflictException('Gallery changed or contains an image from another listing; reload');
+      await this.validateVariants(m,listingId,[...new Set(input.items.flatMap(i=>i.variantIds??[]))]);
       // Temporary positions avoid unique-index collisions when swapping two rows.
       await m.query('UPDATE catalog_media SET position=position+100000, is_primary=FALSE WHERE listing_id=$1',[listingId]);
       for (const [position,item] of input.items.entries()) {
         await m.query('UPDATE catalog_media SET position=$3,is_primary=$4,alt_en=$5,alt_ar=$6 WHERE listing_id=$1 AND id=$2',
           [listingId,item.id,position,item.isPrimary,item.altEn,item.altAr]);
+        // Omitted by legacy editors: preserve the existing assignments.
+        if (item.variantIds!==undefined) await this.assign(m,listingId,item.id,item.variantIds);
       }
       return this.bump(m,listingId,userId);
     });
