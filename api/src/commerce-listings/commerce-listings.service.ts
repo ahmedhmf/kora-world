@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-import { CatalogMedia, ListingRecord, ListingVariant, Locale, emptyContent, parseListing, parseTransition, project, readiness } from './listing-policy';
+import { CatalogMedia, ListingRecord, ListingVariant, Locale, parseListing, parseTransition, project, readiness } from './listing-policy';
 
 import type { CatalogRotation } from '../commerce-media/catalog-rotation';
 

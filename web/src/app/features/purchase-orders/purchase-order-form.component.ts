@@ -7,7 +7,7 @@ import { PurchaseOrdersStore } from '../../store/purchase-orders.store';
 import { SuppliersStore } from '../../store/suppliers.store';
 import { ProductsStore } from '../../store/products.store';
 import { ApiService } from '../../core/services/api.service';
-import { CreatePurchaseOrderDto, POStatus } from '../../core/models/purchase-order.model';
+import { CreatePurchaseOrderDto } from '../../core/models/purchase-order.model';
 import { DialogService } from '../../core/services/dialog.service';
 
 @Component({

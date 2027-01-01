@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { B2cRequestsStore } from '../../store/b2c-requests.store';
-import { B2cRequest, B2cChannelType, B2cStatusType } from '../../core/models/b2c-request.model';
+import { B2cRequest } from '../../core/models/b2c-request.model';
 import { DialogService } from '../../core/services/dialog.service';
 
 @Component({

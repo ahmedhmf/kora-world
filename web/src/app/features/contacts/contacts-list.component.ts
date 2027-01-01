@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ContactsStore } from '../../store/contacts.store';
-import { Contact, ContactType } from '../../core/models/contact.model';
 
 @Component({
   selector: 'app-contacts-list',

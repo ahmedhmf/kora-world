@@ -1,8 +1,7 @@
-import { Component, inject, OnInit, signal, computed } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AccountingStore } from '../../store/accounting.store';
-import { AccountingAccount } from '../../core/services/accounting-api.service';
 import { LucideAngularModule } from 'lucide-angular';
 
 @Component({

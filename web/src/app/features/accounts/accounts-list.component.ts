@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AccountsStore } from '../../store/accounts.store';
-import { B2BAccount, AccountStatus } from '../../core/models/account.model';
 import { AuthService } from '../../core/services/auth.service';
 
 @Component({

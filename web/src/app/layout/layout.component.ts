@@ -2,7 +2,6 @@ import { ChangeDetectorRef, Component, inject, signal, OnInit } from '@angular/c
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from '../core/services/auth.service';
 import { FormsModule } from '@angular/forms';
-import { Observable } from 'rxjs';
 import {
   LucideAngularModule,
 } from 'lucide-angular';

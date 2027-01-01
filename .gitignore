@@ -6,3 +6,4 @@ dist/
 
 # Runtime uploads are stored outside the repository in production
 api/uploads/
+.DS_Store
