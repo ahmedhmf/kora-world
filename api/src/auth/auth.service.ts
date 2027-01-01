@@ -13,19 +13,19 @@ export class AuthService {
   ) {
     const secret = this.configService.get<string>('JWT_SECRET');
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    const defaultSecret = 'kora_super_secret_jwt_key_2026';
-
-    if (isProd && (!secret || secret === defaultSecret)) {
+    if (!secret?.trim() || (isProd && secret.trim().length < 32)) {
       throw new Error(
-        'PRODUCTION SECURITY VIOLATION: JWT_SECRET must be set to a secure custom value in production environments.',
+        isProd
+          ? 'PRODUCTION SECURITY VIOLATION: JWT_SECRET must be a custom value of at least 32 characters.'
+          : 'JWT_SECRET must be explicitly configured.',
       );
     }
 
-    this.jwtSecret = secret || defaultSecret;
+    this.jwtSecret = secret;
   }
 
   async login(email: string, pass: string) {
-    const user = await this.usersService.findByEmail(email);
+    const user = await this.usersService.findByEmail(email, true);
     if (!user || !user.password) {
       throw new UnauthorizedException('Invalid email or password');
     }

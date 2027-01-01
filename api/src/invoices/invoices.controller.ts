@@ -14,12 +14,15 @@ import {
 } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
 import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 import { CreateInvoiceDto } from './dto/create-invoice.dto';
 import { UpdateInvoiceDto } from './dto/update-invoice.dto';
 
 @Controller('invoices')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class InvoicesController {
   constructor(private readonly invoicesService: InvoicesService) {}
 
@@ -44,8 +47,8 @@ export class InvoicesController {
   }
 
   @Put(':id')
-  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateInvoiceDto) {
-    return this.invoicesService.update(id, dto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateInvoiceDto, @Req() req: AuthenticatedRequest) {
+    return this.invoicesService.update(id, dto, req.user.sub);
   }
 
   @Delete(':id')

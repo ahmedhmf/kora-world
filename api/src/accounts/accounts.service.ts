@@ -25,6 +25,25 @@ export class AccountsService {
     });
   }
 
+  async findSupplierForecasts(supplierId: number) {
+    const products = await this.productsService.findAll(supplierId);
+    const productIds = new Set(products.map(product => product.id));
+    const accounts = await this.accountRepo.find({
+      select: { id: true, companyName: true, accountNumber: true, forecasts: true },
+      order: { companyName: 'ASC' },
+    });
+    return accounts.map(({ id, companyName, accountNumber, forecasts }) => ({
+      id, companyName, accountNumber,
+      forecasts: (forecasts ?? []).map(forecast => ({
+        id: forecast.id,
+        year: forecast.year,
+        status: forecast.status,
+        items: (forecast.items ?? []).filter(item => productIds.has(item.productId))
+          .map(({ productId, quantity, orderedQuantity }) => ({ productId, quantity, orderedQuantity })),
+      })).filter(forecast => forecast.items.length > 0),
+    })).filter(account => account.forecasts.length > 0);
+  }
+
   async findOne(id: number): Promise<Account> {
     const account = await this.accountRepo.findOne({
       where: { id },

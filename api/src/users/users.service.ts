@@ -28,9 +28,12 @@ export class UsersService {
     return { ...value };
   }
 
-  async findByEmail(email: string): Promise<User | null> {
-    return this.usersRepository.findOneBy({
-      email: email.toLowerCase().trim(),
+  async findByEmail(email: string, includePassword = false): Promise<User | null> {
+    const where = { email: email.toLowerCase().trim() };
+    if (!includePassword) return this.usersRepository.findOneBy(where);
+    return this.usersRepository.findOne({
+      where,
+      select: { id: true, email: true, name: true, role: true, permissions: true, supplierId: true, password: true },
     });
   }
 
@@ -84,6 +87,9 @@ export class UsersService {
       throw new BadRequestException('Password is required');
     }
 
+    if (dto.role === 'supplier' && (!Number.isSafeInteger(dto.supplierId) || dto.supplierId! <= 0)) {
+      throw new BadRequestException('Supplier account must have a valid supplier assignment');
+    }
     const hashedPassword = hashPassword(dto.password);
     const user = this.usersRepository.create({
       email,
@@ -125,7 +131,7 @@ export class UsersService {
     if (dto.role) {
       user.role = dto.role;
       if (dto.role === 'supplier') {
-        user.supplierId = dto.supplierId || null;
+        if (dto.supplierId !== undefined) user.supplierId = dto.supplierId;
       } else {
         user.supplierId = null;
       }
@@ -133,6 +139,9 @@ export class UsersService {
       user.supplierId = dto.supplierId;
     }
 
+    if (user.role === 'supplier' && (!Number.isSafeInteger(user.supplierId) || user.supplierId! <= 0)) {
+      throw new BadRequestException('Supplier account must have a valid supplier assignment');
+    }
     if (user.role !== 'accountant') user.permissions = {};
     else if (dto.permissions !== undefined) user.permissions = this.validatePermissions(dto.permissions);
 

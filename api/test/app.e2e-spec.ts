@@ -2,7 +2,9 @@ import * as supportMailer from '../src/storefront/order-confirmation-email';
 import {SupportNotification} from '../src/commerce-support/support-notification';
 import {CommerceAnalyticsService} from '../src/commerce-analytics/analytics.service';
 import {parseAnalyticsFilters} from '../src/commerce-analytics/analytics-policy';
-import {signJwt} from '../src/auth/crypto-auth.helper';
+import {signJwt, hashPassword} from '../src/auth/crypto-auth.helper';
+import { User } from '../src/users/entities/user.entity';
+import { Account } from '../src/accounts/entities/account.entity';
 import {ReturnsService} from '../src/commerce-returns/returns.service';
 import {ShippingOperationsService} from '../src/commerce-shipping/shipping-operations.service';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -42,6 +44,44 @@ describe('AppController (e2e)', () => {
       .get('/')
       .expect(200)
       .expect('Hello World!');
+  });
+
+  it('enforces supplier access and excludes password hashes from loaded user relations', async () => {
+    const db = app.get(DataSource);
+    const tag = randomUUID();
+    const [supplier] = await db.query('INSERT INTO suppliers(name) VALUES ($1) RETURNING id', ['Audit fixture ' + tag]);
+    const password = 'Fixture-password-123!';
+    const [actor] = await db.query(
+      'INSERT INTO users(email,name,password,role,supplier_id) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      [tag + '@audit.example.invalid', 'Audit supplier', hashPassword(password), 'supplier', supplier.id],
+    );
+    const [account] = await db.query(
+      'INSERT INTO accounts(company_name,account_number,customer_type,primary_contact_name,assigned_sales_rep_id) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+      ['Audit fixture', 'AUD-' + tag, 'Distributor', 'Private contact', actor.id],
+    );
+    try {
+      const loaded = await db.getRepository(Account).findOne({ where: { id: account.id }, relations: { assignedSalesRep: true } });
+      expect(loaded?.assignedSalesRep?.id).toBe(actor.id);
+      expect(loaded?.assignedSalesRep?.password).toBeUndefined();
+      expect((await db.getRepository(User).findOneBy({ id: actor.id }))?.password).toBeUndefined();
+      const login = await request(app.getHttpServer()).post('/auth/login').send({ email: tag + '@audit.example.invalid', password }).expect(200);
+      expect(login.body.user).not.toHaveProperty('password');
+      const cookie = (login.headers['set-cookie'] as unknown as string[])[0].split(';')[0];
+      // The application fixture omits main.ts cookie parser middleware; exercise bearer fallback instead.
+      const bearer = 'Bearer ' + cookie.slice(cookie.indexOf('=') + 1);
+      await request(app.getHttpServer()).get('/payments').set('Authorization', bearer).expect(403);
+      await request(app.getHttpServer()).get('/accounts/' + account.id).set('Authorization', bearer).expect(403);
+      await request(app.getHttpServer()).get('/suppliers').set('Authorization', bearer).expect(403);
+      await request(app.getHttpServer()).get('/attachments/public/missing.pdf').expect(401);
+      await request(app.getHttpServer()).get('/attachments/download/missing.pdf').set('Authorization', bearer).expect(403);
+      await request(app.getHttpServer()).get('/accounts').set('Authorization', bearer).expect(200);
+      await db.query('UPDATE users SET supplier_id=NULL WHERE id=$1', [actor.id]);
+      await request(app.getHttpServer()).get('/samples').set('Authorization', bearer).expect(403);
+    } finally {
+      await db.query('DELETE FROM accounts WHERE id=$1', [account.id]);
+      await db.query('DELETE FROM users WHERE id=$1', [actor.id]);
+      await db.query('DELETE FROM suppliers WHERE id=$1', [supplier.id]);
+    }
   });
 
   it('exposes minimal liveness and readiness without private details',async()=>{

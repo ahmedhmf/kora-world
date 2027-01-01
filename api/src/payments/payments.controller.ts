@@ -22,6 +22,7 @@ import { CreatePaymentDto } from './dto/create-payment.dto';
 
 @Controller('payments')
 @UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class PaymentsController {
   constructor(
     private readonly paymentsService: PaymentsService,

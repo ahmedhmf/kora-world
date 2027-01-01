@@ -8,6 +8,7 @@ import { DeliveryNotesService } from './delivery-notes.service';
 
 @Controller('delivery-notes')
 @UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class DeliveryNotesController {
   constructor(private readonly service: DeliveryNotesService, private readonly ledger: InventoryLedgerService) {}
 

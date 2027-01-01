@@ -21,6 +21,7 @@ describe('AccountsService', () => {
   };
 
   const mockProductsService = {
+    findAll: jest.fn(),
     findOne: jest.fn(),
   };
 
@@ -74,6 +75,19 @@ describe('AccountsService', () => {
         order: { companyName: 'ASC' },
       });
     });
+  });
+
+  it('returns only projected forecasts for the requesting supplier', async () => {
+    mockProductsService.findAll.mockResolvedValue([{ id: 1 }]);
+    mockAccountRepo.find.mockResolvedValue([
+      { id: 1, companyName: 'Customer', accountNumber: 'A1', primaryContactEmail: 'private@example.test',
+        forecasts: [{ id: 'f1', year: 2027, status: 'draft', items: [{ productId: 1, quantity: 5, orderedQuantity: 2, privateValue: 3 }, { productId: 2, quantity: 9 }] }] },
+      { id: 2, companyName: 'Other', forecasts: [{ id: 'f2', year: 2027, items: [{ productId: 2, quantity: 9 }] }] },
+    ]);
+    expect(await service.findSupplierForecasts(7)).toEqual([
+      { id: 1, companyName: 'Customer', accountNumber: 'A1', forecasts: [{ id: 'f1', year: 2027, status: 'draft', items: [{ productId: 1, quantity: 5, orderedQuantity: 2 }] }] },
+    ]);
+    expect(mockProductsService.findAll).toHaveBeenCalledWith(7);
   });
 
   // ─── findOne ────────────────────────────────────────────────────────────────

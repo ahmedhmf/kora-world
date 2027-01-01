@@ -3,6 +3,8 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
 import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 import { EventDocumentsService } from './event-documents.service';
 import { EventReportsService } from './event-reports.service';
@@ -10,7 +12,8 @@ import { EventDuplicateService } from './event-duplicate.service';
 import type { OfferUpload } from './event-offer-files.service';
 
 @Controller('events/:eventId')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class EventOperationsController {
   constructor(
     private readonly documents: EventDocumentsService,

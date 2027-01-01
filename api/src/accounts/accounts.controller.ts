@@ -10,19 +10,32 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  Req,
+  ForbiddenException,
 } from '@nestjs/common';
 import { AccountsService } from './accounts.service';
 import { CreateAccountDto } from './dto/create-account.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 
+import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface';
+
 @Controller('accounts')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class AccountsController {
   constructor(private readonly accountsService: AccountsService) {}
 
   @Get()
-  findAll() {
+  @Roles('admin', 'employee', 'accountant', 'supplier')
+  findAll(@Req() req: AuthenticatedRequest) {
+    if (req.user.role === 'supplier') {
+      const supplierId = req.user.supplierId;
+      if (!Number.isSafeInteger(supplierId) || supplierId! <= 0) throw new ForbiddenException('Supplier assignment required');
+      return this.accountsService.findSupplierForecasts(supplierId!);
+    }
     return this.accountsService.findAll();
   }
 

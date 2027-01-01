@@ -38,7 +38,7 @@ export class ProductsListComponent implements OnInit {
     const user = this.authService.currentUser();
     const supplierId = user?.role === 'supplier' ? user.supplierId : undefined;
     this.store.loadProducts({ supplierId });
-    this.suppliersStore.loadSuppliers();
+    if (user?.role !== 'supplier') this.suppliersStore.loadSuppliers();
     this.fetchExchangeRates();
   }
 

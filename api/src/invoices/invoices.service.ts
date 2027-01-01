@@ -144,7 +144,11 @@ export class InvoicesService {
     return savedInvoice;
   }
 
-  async update(id: number, dto: UpdateInvoiceDto): Promise<Invoice> {
+  async update(id: number, dto: UpdateInvoiceDto, actorId?: number): Promise<Invoice> {
+    if (actorId !== undefined && dto.status === InvoiceStatus.PAID) {
+      const actor = await this.invoiceRepo.manager.findOne(User, { where: { id: actorId } });
+      if (actor?.role === 'accountant' && !hasPermission(actor, 'payments')) throw new ForbiddenException('Payment permission required');
+    }
     const invoice = await this.invoiceRepo.findOne({
       where: { id },
       relations: { lines: true },
