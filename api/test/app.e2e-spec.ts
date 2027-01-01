@@ -494,9 +494,10 @@ describe('AppController (e2e)', () => {
         let revision=extra.revision;
         let modelRotation:string|undefined,skuRotation:string|undefined,unapprovedRotation:string|undefined;
         if(suffix==='family'||suffix==='draft'){
-          const main=await media.uploadRotation(listing.id,revision,actor.id,gifUpload);
+          const main=await media.uploadRotation(listing.id,revision,actor.id,gifUpload,ids[0]);
           modelRotation=main.id;
           revision=(await media.approveRotation(listing.id,main.id,{revision:main.revision,approved:true},actor.id)).revision;
+          if(suffix==='family')await db.query('UPDATE catalog_ball_rotations SET product_id=NULL WHERE id=$1',[main.id]);
         }
         if(suffix==='family'){
           const variant=await media.uploadRotation(listing.id,revision,actor.id,gifUpload,sku);
@@ -519,15 +520,15 @@ describe('AppController (e2e)', () => {
       expect(Object.keys(detail.body).sort()).toEqual(['slug','market','category','featured','name','description','shortDescription','seoTitle','seoDescription','variants','media','locale','rotation'].sort());
       expect(Object.keys(detail.body.variants[0]).sort()).toEqual(['productId','size','color','gtin','price','availability','maxOrderQuantity','rotation'].sort());
       const rotationPath=(slug:string,id:string|undefined)=>path+'/'+slug+'/rotation/'+id;
-      expect(detail.body.rotation).toEqual({id:a.modelRotation,path:rotationPath(a.slug,a.modelRotation),width:64,height:64,columns:2,delays:[100,200]});
+      expect(detail.body.rotation).toEqual({id:a.skuRotation,path:rotationPath(a.slug,a.skuRotation),width:64,height:64,columns:2,delays:[100,200]});
       expect(detail.body.variants[0].rotation).toEqual({...detail.body.rotation,id:a.skuRotation,path:rotationPath(a.slug,a.skuRotation)});
       expect(detail.body.variants[1].rotation).toBeUndefined();
       expect((await request(app.getHttpServer()).get(path+'/'+b.slug).expect(200)).body.rotation).toBeUndefined();
-      for(const id of [a.modelRotation,a.skuRotation]){
+      for(const id of [a.skuRotation]){
         await request(app.getHttpServer()).get(rotationPath(a.slug,id)).expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
         await request(app.getHttpServer()).get(rotationPath(a.slug,id)+'/poster').expect(200).expect('Content-Type',/image\/webp/).expect('Cache-Control','no-store');
       }
-      for(const [slug,id] of [[a.slug,a.unapprovedRotation],[b.slug,a.modelRotation],[hidden.slug,hidden.modelRotation]] as const){
+      for(const [slug,id] of [[a.slug,a.unapprovedRotation],[a.slug,a.modelRotation],[b.slug,a.skuRotation],[hidden.slug,hidden.modelRotation]] as const){
         await request(app.getHttpServer()).get(rotationPath(slug,id)).expect(404);
         await request(app.getHttpServer()).get(rotationPath(slug,id)+'/poster').expect(404);
       }

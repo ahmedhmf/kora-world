@@ -53,6 +53,20 @@ describe('Store listing policy', () => {
       [{ ...variant, amountMinor: null }],[{ ...media, approved: false }])).toHaveLength(9);
     expect(readiness(listing,[variant],[media],1)).toContain('Remove or correct selected SKUs that are inactive, moved or missing a retail price.');
   });
+  it('never borrows a model or another variant rotation for the representative SKU',()=>{
+    const second={...variant,productId:2,colorLabel:'Gold'};
+    const frames={width:64,height:64,columns:2,delays:[100,200],approved:true};
+    const legacy={...frames,id:'legacy',productId:null};
+    const gold={...frames,id:'gold',productId:2};
+    const white={...frames,id:'white',productId:1};
+    const p=project(listing,[variant,second],[media],'en',[legacy,gold]);
+    expect(p.rotation).toBeUndefined();
+    expect(p.variants[0].rotation).toBeUndefined();
+    expect(p.variants[1].rotation?.id).toBe('gold');
+    expect(project(listing,[variant,second],[media],'en',[legacy,gold,white]).rotation?.id).toBe('white');
+    expect(project(listing,[variant],[media],'en',[legacy]).rotation).toBeUndefined();
+    expect(project(listing,[variant],[media],'en',[{...white,approved:false}]).rotation).toBeUndefined();
+  });
   it('projects only eligible variants and approved media with an explicit allowlist', () => {
     const privateListing = { ...listing, supplier: { name: 'Secret' }, cost: 12, content: { ...content, ar: { ...content.ar, hidden: 'secret' } } };
     const view = project(privateListing,[{ ...variant, unitCost: 12 } as ListingVariant, { ...variant, productId: 2, isActive: false },

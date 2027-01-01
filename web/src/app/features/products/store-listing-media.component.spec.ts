@@ -26,7 +26,7 @@ describe('Store listing catalog gallery UI',()=>{
     http=TestBed.inject(HttpTestingController);
   });
   afterEach(()=>{fixture?.destroy();http.verify();});
-  function mount(){fixture=TestBed.createComponent(StoreListingComponent);fixture.detectChanges();http.expectOne(base+'/store-listings/group/10').flush(view);fixture.detectChanges();return fixture.componentInstance;}
+  function mount(initial:ListingView=view){fixture=TestBed.createComponent(StoreListingComponent);fixture.detectChanges();http.expectOne(base+'/store-listings/group/10').flush(initial);fixture.detectChanges();return fixture.componentInstance;}
   function reload(){http.expectOne(base+'/store-listings/group/10').flush({...view,listing:{...view.listing!,revision:2}});fixture.detectChanges();}
   it('uploads multipart file with listing revision, then refreshes',()=>{
     const c=mount();const file=new File(['sample'],'sample.png',{type:'image/png'});
@@ -63,9 +63,9 @@ describe('Store listing catalog gallery UI',()=>{
     expect(req.request.body).toEqual({revision:1,approved:true});req.flush({revision:2});reload();
     await c.removeImage(a);const del=http.expectOne(base+'/catalog-media/5/'+a.id+'?revision=2');expect(del.request.method).toBe('DELETE');del.flush({revision:3});reload();
   });
-  it('provides separate model and SKU GIF slots and uploads the selected SKU',async()=>{
+  it('provides only SKU GIF slots and uploads the selected SKU',async()=>{
     const c=mount();
-    expect(fixture.nativeElement.querySelector('[data-rotation-upload="model"]')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-rotation-upload="model"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-rotation-upload="23"]')).not.toBeNull();
     const file=new File(['sample'],'red.gif',{type:'image/gif'});
     await c.uploadRotation({target:{files:[file],value:'red.gif'}} as unknown as Event,23);
@@ -73,6 +73,15 @@ describe('Store listing catalog gallery UI',()=>{
     expect(req.request.method).toBe('POST');
     expect(req.request.body.get('file').name).toBe('red.gif');
     expect(req.request.body.get('revision')).toBe('1');
+    req.flush({revision:2});reload();
+  });
+  it('reassigns a saved legacy GIF explicitly instead of offering a model upload',async()=>{
+    const saved={id:a.id,productId:null,approved:true,width:64,height:64,columns:2,delays:[100,200]};
+    const c=mount({...view,rotations:[saved]});
+    expect(fixture.nativeElement.querySelectorAll('[data-rotation-upload]').length).toBe(1);
+    await c.assignLegacyRotation(23);
+    const req=http.expectOne(base+'/catalog-media/5/rotation/'+a.id+'/assign');
+    expect(req.request.method).toBe('PUT');expect(req.request.body).toEqual({revision:1,productId:23});
     req.flush({revision:2});reload();
   });
   it('protects unsaved listing edits from gallery actions',()=>{

@@ -39,9 +39,12 @@ export class ApiService {
   catalogRotationUrl(listingId:number,id:string):string {
     return `${this.base}/catalog-media/${listingId}/rotation/${encodeURIComponent(id)}`;
   }
-  uploadCatalogRotation(listingId:number,revision:number,file:File,productId?:number){
+  uploadCatalogRotation(listingId:number,revision:number,file:File,productId:number){
     const form=new FormData();form.append('revision',String(revision));form.append('file',file);
-    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/rotation/upload${productId===undefined?'':'?productId='+productId}`,form);
+    return this.http.post<{revision:number;id:string}>(`${this.base}/catalog-media/${listingId}/rotation/upload?productId=${productId}`,form);
+  }
+  assignCatalogRotation(listingId:number,id:string,input:{revision:number;productId:number}){
+    return this.http.put<{revision:number}>(this.catalogRotationUrl(listingId,id)+'/assign',input);
   }
   approveCatalogRotation(listingId:number,id:string,input:{revision:number;approved:boolean}){
     return this.http.put<{revision:number}>(this.catalogRotationUrl(listingId,id)+'/approval',input);
