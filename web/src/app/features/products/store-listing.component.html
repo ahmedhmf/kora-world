@@ -232,11 +232,18 @@
         </section>
         <section class="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 space-y-4">
           <div><h2 class="text-white font-bold text-lg">360° rotation GIFs</h2>
-            <p class="text-xs text-zinc-400 mt-1">Upload a turning-ball GIF for the model and each selected SKU. The store starts at the first frame and pauses exactly where the shopper stops hovering. Use transparent backgrounds for the Arena.</p>
+            <p class="text-xs text-zinc-400 mt-1">Upload one turning-ball GIF per selected variant. Without an approved GIF, the variant shows its static catalog photo. Use transparent backgrounds for the Arena.</p>
           </div>
           @if (!v.listing) {<p class="text-sm text-zinc-400">Save a listing draft before uploading rotations.</p>}
           @else {
             @if(state()!=='draft'){<p class="text-xs text-zinc-400">Return to draft to manage rotations.</p>}
+            @if(rotationFor(null);as saved){
+              <div class="flex items-center gap-3 rounded-lg border border-amber-900 p-3">
+                <img [src]="rotationUrl(saved.id)+'/poster'" class="w-16 h-16 object-contain" alt="Previously uploaded GIF">
+                <p class="text-xs text-amber-200">A previously uploaded model GIF is saved but no longer shown in the shop. Assign it to the correct variant below, or remove it.</p>
+                <button type="button" class="text-xs text-red-300 disabled:opacity-40" [disabled]="!mediaEditable()||galleryDirty()" (click)="removeRotation(saved)">Remove</button>
+              </div>
+            }
             @for(target of rotationTargets();track target.productId){
               @let asset=rotationFor(target.productId);
               <article class="rounded-lg bg-zinc-950 border border-zinc-800 p-3 space-y-3">
@@ -254,8 +261,11 @@
                   </div>
                 </div>
                 <label class="block text-xs text-zinc-300">{{asset?'Replace GIF':'Upload GIF'}}
-                  <input type="file" accept="image/gif,.gif" [attr.data-rotation-upload]="target.productId??'model'" [disabled]="!mediaEditable() || galleryDirty()" (change)="uploadRotation($event,target.productId)" class="block w-full mt-1 text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
+                  <input type="file" accept="image/gif,.gif" [attr.data-rotation-upload]="target.productId" [disabled]="!mediaEditable() || galleryDirty()" (change)="uploadRotation($event,target.productId)" class="block w-full mt-1 text-xs text-zinc-400 file:mr-2 file:rounded-md file:border-0 file:bg-white file:text-black file:px-2 file:py-1.5 disabled:opacity-40">
                 </label>
+                @if(!asset && rotationFor(null)){
+                  <button type="button" class="border border-amber-800 text-amber-200 rounded-md px-2 py-1.5 text-xs disabled:opacity-40" [disabled]="!mediaEditable()||galleryDirty()" (click)="assignLegacyRotation(target.productId)">Use previously uploaded GIF</button>
+                }
                 @if(asset){
                   <div class="flex flex-wrap gap-2">
                     @if(admin()){<button type="button" class="border border-emerald-800 text-emerald-300 rounded-md px-2 py-1.5 text-xs disabled:opacity-40" [disabled]="!mediaEditable()||galleryDirty()" (click)="approveRotation(asset,!asset.approved)">{{asset.approved?'Revoke approval':'Approve'}}</button>}

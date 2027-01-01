@@ -129,11 +129,13 @@ export class CommerceMediaService {
     });
   }
   async uploadRotation(listingId:number,revision:number,userId:number,file:CatalogUpload|undefined,productId?:number) {
-    positive(listingId);positive(revision);positive(userId);if(productId!==undefined)positive(productId);
+    positive(listingId);positive(revision);positive(userId);
+    if(productId===undefined)throw new BadRequestException('Select a product variant for this GIF');
+    positive(productId);
     const asset=await sanitizeRotation(file);
     return this.db.transaction(async m=>{
       await this.lock(m,listingId,revision,userId);
-      if(productId!==undefined)await this.validateVariants(m,listingId,[productId]);
+      await this.validateVariants(m,listingId,[productId]);
       // Replacing an upload creates a new ID and requires fresh approval.
       await m.query('DELETE FROM catalog_ball_rotations WHERE listing_id=$1 AND product_id IS NOT DISTINCT FROM $2::integer',[listingId,productId??null]);
       const id=randomUUID();
@@ -142,13 +144,28 @@ export class CommerceMediaService {
       return {...await this.bump(m,listingId,userId),id};
     });
   }
+  async assignLegacyRotation(listingId:number,id:string,body:unknown,userId:number){
+    const x=object(body,['revision','productId']);positive(x.revision);positive(x.productId);uuid(id);
+    const revision=x.revision,productId=x.productId;
+    return this.db.transaction(async m=>{
+      await this.lock(m,listingId,revision,userId);
+      await this.validateVariants(m,listingId,[productId]);
+      const [legacy]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2 AND product_id IS NULL',[listingId,id]);
+      if(!legacy)throw new NotFoundException('Unassigned rotation not found');
+      const [occupied]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND product_id=$2',[listingId,productId]);
+      if(occupied)throw new ConflictException('This variant already has a GIF. Remove it before assigning the saved GIF.');
+      // Do not guess its colour or inherit the approval of an unassigned asset.
+      await m.query('UPDATE catalog_ball_rotations SET product_id=$3,approved_at=NULL,approved_by_id=NULL WHERE listing_id=$1 AND id=$2',[listingId,id,productId]);
+      return this.bump(m,listingId,userId);
+    });
+  }
   async approveRotation(listingId:number,id:string,body:unknown,userId:number){
     const x=object(body,['revision','approved']);positive(x.revision);uuid(id);
     if(typeof x.approved!=='boolean')throw new BadRequestException('Approved must be boolean');
     return this.db.transaction(async m=>{
       await this.lock(m,listingId,x.revision as number,userId);
-      const [row]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2',[listingId,id]);
-      if(!row)throw new NotFoundException('Rotation not found');
+      const [row]=await m.query('SELECT id FROM catalog_ball_rotations WHERE listing_id=$1 AND id=$2 AND product_id IS NOT NULL',[listingId,id]);
+      if(!row)throw new NotFoundException('Assigned rotation not found');
       await m.query('UPDATE catalog_ball_rotations SET approved_at=CASE WHEN $3::boolean THEN NOW() ELSE NULL END,approved_by_id=CASE WHEN $3::boolean THEN $4::integer ELSE NULL END WHERE listing_id=$1 AND id=$2',[listingId,id,x.approved,userId]);
       return this.bump(m,listingId,userId);
     });

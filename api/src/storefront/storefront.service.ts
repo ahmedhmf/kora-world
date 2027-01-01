@@ -77,7 +77,7 @@ export class StorefrontService {
       media};
   }
   private summary(p:CatalogProjection,flags:Map<number,boolean>){
-    const image=p.media.find(i=>i.primary)!;
+    const image=p.media.find(i=>i.id===p.variants[0]?.mediaIds?.[0])??p.media.find(i=>i.primary)!;
     const amounts=p.variants.map(v=>v.price.amountMinor);
     return {...(p.rotation?{rotation:this.rotationPath(p.slug!,p.rotation)}:{}),slug:p.slug,market:p.market,category:p.category,featured:p.featured,name:p.name,shortDescription:p.shortDescription,
       price:{minAmountMinor:Math.min(...amounts),maxAmountMinor:Math.max(...amounts),currency:'EGP',minorUnitExponent:2,taxInclusive:true},
@@ -125,7 +125,7 @@ export class StorefrontService {
     if(!uuidPattern.test(id))throw new NotFoundException('Rotation not found');
     return this.db.transaction('REPEATABLE READ',async m=>{
       const p=await this.getProjection(m,slug,'en');
-      if(p.rotation?.id!==id&&!p.variants.some(v=>v.rotation?.id===id))throw new NotFoundException('Rotation not found');
+      if(!p.variants.some(v=>v.rotation?.id===id))throw new NotFoundException('Rotation not found');
       const [row]=await m.query(`SELECT r.${poster?'poster':'data'} AS data FROM catalog_ball_rotations r JOIN store_listings s ON s.id=r.listing_id
         WHERE s.slug=$1 AND s.market_code='EG' AND s.state='published' AND r.id=$2 AND r.approved_at IS NOT NULL`,[slug,id]);
       if(!row)throw new NotFoundException('Rotation not found');return row.data;

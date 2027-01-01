@@ -209,19 +209,21 @@ export function project(listing: ListingRecord, variants: ListingVariant[], medi
   const specifications = projectPublicSpecifications(listing.content.publicSpecifications,locale);
   const faqs = projectPublicFaqs(listing.content.publicFaqs,locale);
   const approvedMedia = media.filter(m => m.approved).sort((a,b) => a.position - b.position);
-  const rotationFor=(productId:number|null)=>{
+  const rotationFor=(productId:number)=>{
     const row=rotations.find(r=>r.approved&&r.productId===productId);
     return row?{id:row.id,width:row.width,height:row.height,columns:row.columns,delays:row.delays}:undefined;
   };
   const eligibleVariants=variants.filter(eligible);
-  const rotation=rotationFor(null)??(eligibleVariants.length===1?rotationFor(eligibleVariants[0].productId):undefined);
+  // The representative ball is the first eligible SKU (stable product ID order).
+  // Legacy model-level uploads remain private until explicitly assigned to a SKU.
+  const rotation=eligibleVariants.length?rotationFor(eligibleVariants[0].productId):undefined;
   return {
     ...(rotation?{rotation}:{}),
     slug: listing.slug, market: 'EG', category: listing.category, featured: listing.featured, sortOrder: listing.sortOrder,
     name: c.name, description: c.description, shortDescription: c.shortDescription, seoTitle: c.seoTitle, seoDescription: c.seoDescription,
     ...(specifications.length ? {specifications} : {}),
     ...(faqs.length ? {faqs} : {}),
-    variants: variants.filter(eligible).map(v => {
+    variants: eligibleVariants.map(v => {
       const mediaIds=approvedMedia.filter(m=>m.variantIds?.includes(v.productId)).map(m=>m.id);
       const rotation=rotationFor(v.productId);
       return { ...(rotation?{rotation}:{}), productId:v.productId,size:v.sizeLabel,color:v.colorLabel,

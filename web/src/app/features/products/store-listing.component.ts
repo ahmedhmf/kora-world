@@ -33,7 +33,7 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   readonly gallery = signal<ListingMedia[]>([]);
   readonly galleryDirty = signal(false);
   readonly selectedVariants = computed(() => this.view()?.variants.filter(v=>v.selected)??[]);
-  readonly rotationTargets=computed(()=>[{productId:null as number|null,label:'Product / model',article:''},...this.selectedVariants().map(v=>({productId:v.productId,label:[v.sizeLabel||'Standard',v.colorLabel].filter(Boolean).join(' · '),article:v.articleNumber}))]);
+  readonly rotationTargets=computed(()=>this.selectedVariants().map(v=>({productId:v.productId,label:[v.sizeLabel||'Standard',v.colorLabel].filter(Boolean).join(' · '),article:v.articleNumber})));
   readonly mediaEditable = computed(() => this.view()?.listing?.state === 'draft' && !this.busy() && !this.dirty());
   readonly locale = signal<ListingLocale>('en');
   readonly previewLocale = signal<ListingLocale>('en');
@@ -154,16 +154,23 @@ export class StoreListingComponent implements OnInit, OnDestroy {
   rotationUrl(id:string):string{
     const listing=this.view()?.listing;return listing?this.api.catalogRotationUrl(listing.id,id):'';
   }
-  async uploadRotation(event:Event,productId:number|null){
+  async uploadRotation(event:Event,productId:number){
     const input=event.target as HTMLInputElement,file=input.files?.[0];input.value='';
     const listing=this.view()?.listing;
-    if(!file||!listing||!this.mediaEditable()||this.galleryDirty()||(productId!==null&&!this.selectedVariants().some(v=>v.productId===productId)))return;
+    if(!file||!listing||!this.mediaEditable()||this.galleryDirty()||!this.selectedVariants().some(v=>v.productId===productId))return;
     if(file.size>8*1024*1024||file.type!=='image/gif'||!file.name.toLowerCase().endsWith('.gif')){
       this.error.set('Select an animated GIF up to 8 MB.');return;
     }
     if(this.rotationFor(productId)&&!await this.dialog.confirm('Replace rotation GIF','The current rotation will be replaced and the new one will need approval.'))return;
     if(!this.mediaEditable()||this.galleryDirty()||this.view()?.listing?.revision!==listing.revision)return;
-    this.mutateMedia(this.api.uploadCatalogRotation(listing.id,listing.revision,file,productId??undefined),'Rotation uploaded; administrator approval is required.');
+    this.mutateMedia(this.api.uploadCatalogRotation(listing.id,listing.revision,file,productId),'Rotation uploaded; administrator approval is required.');
+  }
+  async assignLegacyRotation(productId:number){
+    const listing=this.view()?.listing,asset=this.rotationFor(null);
+    if(!listing||!asset||!this.mediaEditable()||this.galleryDirty()||this.rotationFor(productId)||!this.selectedVariants().some(v=>v.productId===productId))return;
+    if(!await this.dialog.confirm('Assign saved GIF','Move the previously uploaded GIF to this variant? It will require approval again.'))return;
+    if(!this.mediaEditable()||this.galleryDirty()||this.view()?.listing?.revision!==listing.revision)return;
+    this.mutateMedia(this.api.assignCatalogRotation(listing.id,asset.id,{revision:listing.revision,productId}),'GIF assigned; administrator approval is required.');
   }
   async approveRotation(asset:ListingRotation,approved:boolean){
     const listing=this.view()?.listing;

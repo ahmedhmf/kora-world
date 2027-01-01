@@ -22,6 +22,10 @@ export class CommerceMediaController {
   uploadRotation(@Param('listingId',ParseIntPipe) id:number,@Body('revision',ParseIntPipe) revision:number,@UploadedFile() file:CatalogUpload|undefined,@Req() req:AuthenticatedRequest,@Query('productId',new ParseIntPipe({optional:true})) productId?:number) {
     return this.media.uploadRotation(id,revision,req.user.sub,file,productId);
   }
+  @Put('rotation/:id/assign')
+  assignLegacyRotation(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string,@Body() body:unknown,@Req() req:AuthenticatedRequest){
+    return this.media.assignLegacyRotation(listingId,id,body,req.user.sub);
+  }
   @Put('rotation/:id/approval')
   @Roles('admin')
   approveRotation(@Param('listingId',ParseIntPipe) listingId:number,@Param('id') id:string,@Body() body:unknown,@Req() req:AuthenticatedRequest){
