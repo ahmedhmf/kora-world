@@ -33,7 +33,10 @@ export class SamplesController {
     @Query('supplierId') supplierId?: number,
   ) {
     if (req.user.role === 'supplier') {
-      supplierId = req.user.supplierId ?? undefined;
+      if (!Number.isSafeInteger(req.user.supplierId) || req.user.supplierId! <= 0) {
+        throw new ForbiddenException('Supplier assignment required');
+      }
+      supplierId = req.user.supplierId!;
     }
     return this.samplesService.findAll(supplierId);
   }
@@ -72,6 +75,9 @@ export class SamplesController {
         'You do not have permission to view this sample',
       );
     }
+    if (req.user.role === 'supplier' && sample.parentSample?.supplierId !== req.user.supplierId) {
+      delete sample.parentSample;
+    }
     return sample;
   }
 
@@ -89,7 +95,7 @@ export class SamplesController {
         'You do not have permission to view this sample rounds',
       );
     }
-    return this.samplesService.findRoundsChain(id);
+    return this.samplesService.findRoundsChain(id, req.user.role === 'supplier' ? req.user.supplierId! : undefined);
   }
 
   @Post()

@@ -256,8 +256,8 @@ export class AccountingService {
       attachment: dto.attachment,
     });
 
-    let totalDebitEur = 0;
-    let totalCreditEur = 0;
+    let totalDebitEgp = 0;
+    let totalCreditEgp = 0;
 
     const lines: JournalLine[] = [];
 
@@ -284,8 +284,8 @@ export class AccountingService {
       const debitBase = Number((debit * rate).toFixed(2));
       const creditBase = Number((credit * rate).toFixed(2));
 
-      totalDebitEur += debitBase;
-      totalCreditEur += creditBase;
+      totalDebitEgp += debitBase;
+      totalCreditEgp += creditBase;
 
       const line = lineRepo.create({
         accountId: account.id,
@@ -301,17 +301,17 @@ export class AccountingService {
     }
 
     // Allow tiny rounding differences (e.g. up to 0.02 EGP)
-    const diff = Math.abs(totalDebitEur - totalCreditEur);
+    const diff = Math.abs(totalDebitEgp - totalCreditEgp);
     if (diff > 0.02) {
       throw new BadRequestException(
-        `Journal entry is unbalanced. Total Debit: ${totalDebitEur.toFixed(2)} EGP, Total Credit: ${totalCreditEur.toFixed(2)} EGP. Difference: ${diff.toFixed(2)} EGP.`,
+        `Journal entry is unbalanced. Total Debit: ${totalDebitEgp.toFixed(2)} EGP, Total Credit: ${totalCreditEgp.toFixed(2)} EGP. Difference: ${diff.toFixed(2)} EGP.`,
       );
     }
 
     // Adjust any tiny rounding difference in the last line to make it perfectly balance
     if (diff > 0 && diff <= 0.02 && lines.length > 0) {
       const lastLine = lines[lines.length - 1];
-      if (totalDebitEur > totalCreditEur) {
+      if (totalDebitEgp > totalCreditEgp) {
         // Debit is higher, increase credit of the last line
         if (lastLine.credit > 0) {
           lastLine.credit = Number((lastLine.credit + diff).toFixed(2));

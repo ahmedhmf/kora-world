@@ -14,10 +14,13 @@ import {
 import { ContactsService } from './contacts.service.js';
 import { CreateContactDto } from './dto/create-contact.dto.js';
 import { UpdateContactDto } from './dto/update-contact.dto.js';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard.js';
 
 @Controller('contacts')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class ContactsController {
   constructor(private readonly contactsService: ContactsService) {}
 

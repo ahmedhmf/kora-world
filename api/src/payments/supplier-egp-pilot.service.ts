@@ -5,7 +5,7 @@ import {
 import { DataSource, EntityManager } from 'typeorm';
 import { Payment } from './entities/payment.entity';
 import { Invoice, InvoiceType, InvoiceStatus } from '../invoices/entities/invoice.entity';
-import { AccountingAccount, AccountType } from '../accounting/entities/accounting-account.entity';
+import { AccountingAccount } from '../accounting/entities/accounting-account.entity';
 import { JournalEntry, JournalEntryType } from '../accounting/entities/journal-entry.entity';
 import { JournalLine } from '../accounting/entities/journal-line.entity';
 import { User } from '../users/entities/user.entity';

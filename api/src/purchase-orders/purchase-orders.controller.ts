@@ -30,7 +30,10 @@ export class PurchaseOrdersController {
   findAll(@Req() req: AuthenticatedRequest) {
     let supplierId: number | undefined;
     if (req.user.role === 'supplier') {
-      supplierId = req.user.supplierId ?? undefined;
+      if (!Number.isSafeInteger(req.user.supplierId) || req.user.supplierId! <= 0) {
+        throw new ForbiddenException('Supplier assignment required');
+      }
+      supplierId = req.user.supplierId!;
     }
     return this.purchaseOrdersService.findAll(supplierId);
   }
@@ -45,6 +48,16 @@ export class PurchaseOrdersController {
       throw new ForbiddenException(
         'You do not have permission to view this purchase order',
       );
+    }
+    if (req.user.role === 'supplier') {
+      for (const { product } of po.lineItems ?? []) {
+        if (!product) continue;
+        delete product.landingPrice;
+        delete product.onePcPrice;
+        delete product.bulkPrice;
+        delete product.pricepoint;
+        if (product.supplierId !== req.user.supplierId) delete (product as Partial<typeof product>).unitPrice;
+      }
     }
     return po;
   }

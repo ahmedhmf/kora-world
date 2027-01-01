@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InvoicesService } from './invoices.service';
 import { Invoice, InvoiceStatus, InvoiceType } from './entities/invoice.entity';
 import { InvoiceLine } from './entities/invoice-line.entity';
@@ -18,6 +18,7 @@ describe('InvoicesService', () => {
   };
 
   const mockInvoiceRepo = {
+    manager: { findOne: jest.fn() },
     createQueryBuilder: jest.fn().mockReturnValue(mockQueryBuilder),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -63,6 +64,12 @@ describe('InvoicesService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('rejects an accountant setting PAID without payment permission', async () => {
+    mockInvoiceRepo.manager.findOne.mockResolvedValue({ role: 'accountant', permissions: { payments: false } });
+    await expect(service.update(5, { status: InvoiceStatus.PAID }, 42)).rejects.toThrow(ForbiddenException);
+    expect(mockInvoiceRepo.save).not.toHaveBeenCalled();
   });
 
   describe('generateNextNumber', () => {

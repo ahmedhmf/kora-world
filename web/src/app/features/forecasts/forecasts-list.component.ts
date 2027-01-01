@@ -119,7 +119,6 @@ export class ForecastsListComponent implements OnInit {
         });
 
         if (displayItems.length > 0) {
-          const groupKey = `${acc.id}-${fc.id || fc.year}`;
           groups.push({
             accountId: acc.id,
             companyName: acc.companyName,

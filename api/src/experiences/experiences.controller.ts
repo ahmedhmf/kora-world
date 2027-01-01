@@ -1,9 +1,12 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 import { ExperiencesService } from './experiences.service';
 
 @Controller('experiences')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class ExperiencesController {
   constructor(private readonly service: ExperiencesService) {}
   @Get() list() { return this.service.list(); }
@@ -13,7 +16,8 @@ export class ExperiencesController {
 }
 
 @Controller('events')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class EventExperiencesController {
   constructor(private readonly service: ExperiencesService) {}
   @Get(':id/experiences') selected(@Param('id', ParseIntPipe) id: number) { return this.service.selected(id); }

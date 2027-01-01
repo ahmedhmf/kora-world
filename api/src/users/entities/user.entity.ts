@@ -17,7 +17,7 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  @Column({ select: false })
   password?: string; // Optional because we don't want to expose or return it
 
   @Column()

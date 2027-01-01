@@ -20,15 +20,15 @@ export class AuthGuard implements CanActivate {
   constructor(private configService: ConfigService, private readonly db: DataSource) {
     const secret = this.configService.get<string>('JWT_SECRET');
     const isProd = this.configService.get<string>('NODE_ENV') === 'production';
-    const defaultSecret = 'kora_super_secret_jwt_key_2026';
-
-    if (isProd && (!secret || secret === defaultSecret)) {
+    if (!secret?.trim() || (isProd && secret.trim().length < 32)) {
       throw new Error(
-        'PRODUCTION SECURITY VIOLATION: JWT_SECRET must be set to a secure custom value in production environments.',
+        isProd
+          ? 'PRODUCTION SECURITY VIOLATION: JWT_SECRET must be a custom value of at least 32 characters.'
+          : 'JWT_SECRET must be explicitly configured.',
       );
     }
 
-    this.jwtSecret = secret || defaultSecret;
+    this.jwtSecret = secret;
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -48,6 +48,9 @@ export class AuthGuard implements CanActivate {
     // Attach user payload to request
     const actor = await this.db.getRepository(User).findOne({ where: { id: payload.sub }, select: { id: true, role: true, name: true, email: true, supplierId: true, permissions: true } });
     if (!actor) throw new UnauthorizedException('User no longer exists');
+    if (actor.role === 'supplier' && (!Number.isSafeInteger(actor.supplierId) || actor.supplierId! <= 0)) {
+      throw new ForbiddenException('Supplier account must have a valid supplier assignment');
+    }
     request.user = { ...payload, role: actor.role, name: actor.name, email: actor.email, supplierId: actor.supplierId, permissions: actor.permissions ?? {} };
     if (actor.role === 'accountant') {
       const required = permissionForRequest(context.getClass().name, context.getHandler().name, request.method);

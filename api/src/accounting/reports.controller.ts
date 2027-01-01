@@ -6,10 +6,13 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { ReportsService } from './reports.service';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('accounting/reports')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class ReportsController {
   constructor(private readonly reportsService: ReportsService) {}
 

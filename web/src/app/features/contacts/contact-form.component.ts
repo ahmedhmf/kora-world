@@ -6,7 +6,7 @@ import { ContactsStore } from '../../store/contacts.store';
 import { SuppliersStore } from '../../store/suppliers.store';
 import { AccountsStore } from '../../store/accounts.store';
 import { ApiService } from '../../core/services/api.service';
-import { Contact, ContactPhone, ContactType, CreateContactDto } from '../../core/models/contact.model';
+import { ContactPhone, ContactType, CreateContactDto } from '../../core/models/contact.model';
 import { Supplier } from '../../core/models/supplier.model';
 import { B2BAccount } from '../../core/models/account.model';
 

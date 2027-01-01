@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { ContactsStore } from '../../store/contacts.store';
-import { Contact, ContactType } from '../../core/models/contact.model';
+import { Contact } from '../../core/models/contact.model';
 import { DialogService } from '../../core/services/dialog.service';
 
 @Component({

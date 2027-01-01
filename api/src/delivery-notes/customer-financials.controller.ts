@@ -9,6 +9,7 @@ import type { PricingKind } from './customer-pricing-rule.entity';
 
 @Controller('customer-financials')
 @UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class CustomerFinancialsController {
   constructor(private readonly service: CustomerFinancialsService, private readonly statements: CustomerStatementsService) {}
 

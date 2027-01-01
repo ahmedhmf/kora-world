@@ -14,6 +14,8 @@ import {
 import { AccountingService } from './accounting.service';
 import { JournalWorkflowService } from './journal-workflow.service';
 import type { AuthenticatedRequest } from '../auth/interfaces/authenticated-request.interface';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 import { CreateAccountingAccountDto } from './dto/create-accounting-account.dto';
 import { UpdateAccountingAccountDto } from './dto/update-accounting-account.dto';
@@ -21,7 +23,8 @@ import { CreateJournalEntryDto } from './dto/create-journal-entry.dto';
 import { CreateExchangeRateDto } from './dto/create-exchange-rate.dto';
 
 @Controller('accounting')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class AccountingController {
   constructor(
     private readonly accountingService: AccountingService,

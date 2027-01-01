@@ -4,11 +4,14 @@ const path = require('path');
 
 dotenv.config({ path: path.join(__dirname, '../.env') });
 
+const password = process.env.DATABASE_PASSWORD || process.env.DB_PASSWORD;
+if (!password) throw new Error('DATABASE_PASSWORD or DB_PASSWORD is required');
+
 const client = new Client({
   host: process.env.DATABASE_HOST || 'localhost',
   port: parseInt(process.env.DATABASE_PORT || '5432'),
   user: process.env.DATABASE_USER || process.env.DB_USER || 'kora_admin',
-  password: process.env.DATABASE_PASSWORD || process.env.DB_PASSWORD || 'Ahmedhmf35',
+  password,
   database: process.env.DATABASE_NAME || process.env.DB_NAME || 'kora_world',
 });
 

@@ -3,11 +3,14 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
 import { EventOfferFilesService, OfferUpload } from './event-offer-files.service';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
 import { AuthGuard } from '../auth/auth.guard';
 import { EventOffersService } from './event-offers.service';
 
 @Controller('events/:eventId/offers')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, RolesGuard)
+@Roles('admin', 'employee', 'accountant')
 export class EventOffersController {
   constructor(
     private readonly service: EventOffersService,

@@ -51,6 +51,20 @@ describe('UsersService', () => {
     expect(service).toBeDefined();
   });
 
+  it('explicitly selects the password only when requested for login', async () => {
+    repository.findOne?.mockResolvedValue(mockUser);
+    await service.findByEmail('test@example.com', true);
+    expect(repository.findOne).toHaveBeenCalledWith(expect.objectContaining({
+      where: { email: 'test@example.com' }, select: expect.objectContaining({ password: true }),
+    }));
+  });
+
+  it('rejects creating an unassigned supplier account', async () => {
+    repository.findOneBy?.mockResolvedValue(null);
+    await expect(service.create({ email: 'test@example.com', name: 'Supplier', role: 'supplier', password: 'Password123!' })).rejects.toThrow(BadRequestException);
+    expect(repository.save).not.toHaveBeenCalled();
+  });
+
   describe('findByEmail', () => {
     it('should query lowercased and trimmed email', async () => {
       repository.findOneBy?.mockResolvedValue(mockUser);

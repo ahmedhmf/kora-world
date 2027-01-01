@@ -3,7 +3,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AccountsStore } from '../../store/accounts.store';
 import { ApiService } from '../../core/services/api.service';
-import { CreateAccountDto, AccountContact, AccountAddress, AccountStatus, CustomerType } from '../../core/models/account.model';
+import { CreateAccountDto, AccountContact, AccountAddress, CustomerType } from '../../core/models/account.model';
 import { DropdownOptionsService } from '../../core/services/dropdown-options.service';
 import { DropdownOption } from '../../core/models/dropdown-option.model';
 import { DialogService } from '../../core/services/dialog.service';

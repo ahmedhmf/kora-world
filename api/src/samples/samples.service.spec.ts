@@ -4,7 +4,7 @@ import { Repository } from 'typeorm';
 import { SamplesService } from './samples.service';
 import { Sample, SampleStatus } from './entities/sample.entity';
 import { SuppliersService } from '../suppliers/suppliers.service';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, BadRequestException } from '@nestjs/common';
 import { CreateSampleDto } from './dto/create-sample.dto';
 import { UpdateSampleDto } from './dto/update-sample.dto';
 import { ProductCategory } from '../products/entities/product.entity';
@@ -22,6 +22,7 @@ describe('SamplesService', () => {
   const mockSampleRepo = {
     find: jest.fn(),
     findOne: jest.fn(),
+    existsBy: jest.fn().mockResolvedValue(false),
     create: jest.fn(),
     save: jest.fn(),
     remove: jest.fn(),
@@ -84,6 +85,25 @@ describe('SamplesService', () => {
         order: { createdAt: 'DESC' },
       });
     });
+  });
+
+  it('does not expose cross-supplier parent data', async () => {
+    mockSampleRepo.find.mockResolvedValue([{ id: 1, supplierId: 3, parentSample: { id: 2, supplierId: 4 } }]);
+    expect(await service.findAll(3)).toEqual([{ id: 1, supplierId: 3 }]);
+  });
+
+  it('scopes every rounds query to the requesting supplier', async () => {
+    mockSampleRepo.findOne.mockImplementation(async ({ where }) => where.id === 1 ? { id: 1, supplierId: 3, parentSampleId: 2, roundNumber: 1 } : null);
+    mockSampleRepo.find.mockResolvedValue([]);
+    expect(await service.findRoundsChain(1, 3)).toHaveLength(1);
+    expect(mockSampleRepo.findOne).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 2, supplierId: 3 } }));
+    expect(mockSampleRepo.find).toHaveBeenCalledWith(expect.objectContaining({ where: { parentSampleId: 1, supplierId: 3 } }));
+  });
+
+  it('rejects linking a sample to a parent of another supplier', async () => {
+    mockSampleRepo.findOne.mockResolvedValue({ id: 2, supplierId: 4 });
+    await expect(service.create({ supplierId: 3, parentSampleId: 2 } as CreateSampleDto)).rejects.toThrow(BadRequestException);
+    expect(mockSampleRepo.save).not.toHaveBeenCalled();
   });
 
   describe('findOne', () => {

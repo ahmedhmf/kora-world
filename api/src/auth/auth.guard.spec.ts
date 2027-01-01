@@ -1,4 +1,4 @@
-import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
+import { ExecutionContext, UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -103,6 +103,18 @@ describe('AuthGuard', () => {
 
       expect(() => new AuthGuard(configService as ConfigService, db)).not.toThrow();
     });
+  });
+
+  it('requires an explicitly configured JWT secret in development', () => {
+    configService.get?.mockImplementation(key => key === 'NODE_ENV' ? 'development' : undefined);
+    expect(() => new AuthGuard(configService as ConfigService, db)).toThrow('JWT_SECRET');
+  });
+
+  it('rejects a supplier with no supplier assignment', async () => {
+    (verifyJwt as jest.Mock).mockReturnValue(mockActiveUser);
+    const unassignedDb = { getRepository: () => ({ findOne: async () => ({ ...mockActiveUser, role: 'supplier', supplierId: null }) }) } as unknown as DataSource;
+    const unassignedGuard = new AuthGuard(configService as ConfigService, unassignedDb);
+    await expect(unassignedGuard.canActivate(createMockExecutionContext({ headers: { authorization: 'Bearer fixture' } } as unknown as AuthenticatedRequest))).rejects.toThrow(ForbiddenException);
   });
 
   describe('canActivate', () => {
